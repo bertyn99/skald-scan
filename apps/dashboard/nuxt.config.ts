@@ -25,6 +25,19 @@ export default defineNuxtConfig({
     },
   },
 
+  runtimeConfig: {
+    public: {
+      // Canonical dashboard URL — used by the browser-side Better Auth client
+      // so SSR fetches have an absolute origin to hit. Without this, the auth
+      // middlewares throw "Failed to parse URL from /api/auth/get-session"
+      // because Node fetch requires an absolute URL.
+      // Override via NUXT_PUBLIC_DASHBOARD_URL or BETTER_AUTH_URL.
+      dashboardUrl: process.env.NUXT_PUBLIC_DASHBOARD_URL
+        ?? process.env.BETTER_AUTH_URL
+        ?? 'http://localhost:3000'
+    }
+  },
+
   devtools: {
     enabled: true,
   },

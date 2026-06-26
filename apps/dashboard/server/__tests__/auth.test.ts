@@ -65,11 +65,13 @@ describe('auth scaffold', () => {
     expect(typeof authContext?.handler).toBe('function')
   })
 
-  it('exports client auth object', async () => {
-    const { authClient } = await import('../../lib/auth')
+  it('exports a client factory that builds a configured auth client', async () => {
+    const { createDashboardAuthClient } = await import('../../lib/auth')
 
-    expect(authClient).toBeDefined()
-    expect(typeof authClient).toBe('function')
+    expect(typeof createDashboardAuthClient).toBe('function')
+    const client = createDashboardAuthClient('http://localhost:3000')
+    expect(client).toBeDefined()
+    expect(typeof client.getSession).toBe('function')
   })
 
   it('auth session types are inferred from Better Auth config', () => {

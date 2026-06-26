@@ -26,6 +26,7 @@
 definePageMeta({ layout: false, middleware: 'guest' })
 
 const route = useRoute()
+const authClient = useAuthClient()
 const email = ref('')
 const password = ref('')
 const loading = ref(false)

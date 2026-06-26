@@ -1,6 +1,7 @@
-import { authClient } from '../../lib/auth'
+import { useAuthClient } from '../composables/useAuthClient'
 
 export default defineNuxtRouteMiddleware(async (to) => {
+  const authClient = useAuthClient()
   const { data: session } = await authClient.getSession({
     fetchOptions: { headers: useRequestHeaders(['cookie']) }
   })
