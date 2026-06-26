@@ -375,7 +375,10 @@ describe('handleSyncChapters', () => {
 
     expect(mockClient.getAllMangaChapters).toHaveBeenCalledWith(
       'md-1',
-      expect.objectContaining({ language: expect.any(Array) })
+      expect.objectContaining({
+        language: expect.any(Array),
+        includeUnavailable: true
+      })
     )
 
     const removedUpdate = allBinds.find(args => args.includes(ChapterStatus.Unavailable))

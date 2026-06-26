@@ -51,6 +51,9 @@ export interface MangaChapterOptions {
   limit?: number
   offset?: number
   language?: string | string[]
+  contentRating?: string[]
+  /** Include DMCA/removed chapters (isUnavailable). Required to see titles like Pandora Hearts. */
+  includeUnavailable?: boolean
 }
 
 export class MangaDexClientError extends Error {
@@ -144,6 +147,15 @@ export class MangaDexClient {
       for (const lang of langs) {
         params.append('translatedLanguage[]', lang)
       }
+    }
+
+    const ratings = options.contentRating ?? [...DEFAULT_CONTENT_RATING]
+    for (const rating of ratings) {
+      params.append('contentRating[]', rating)
+    }
+
+    if (options.includeUnavailable) {
+      params.set('includeUnavailable', '1')
     }
 
     return this.request<MangaDexSearchResponse<MangaDexChapter>>(

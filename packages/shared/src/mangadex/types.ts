@@ -54,6 +54,8 @@ export interface MangaDexChapterAttributes {
   pages: number
   translatedLanguage: string
   externalUrl?: string | null
+  /** True when MangaDex removed page data (DMCA etc.). Only present when includeUnavailable=1. */
+  isUnavailable?: boolean
   publishAt?: string
   readableAt?: string
   createdAt?: string

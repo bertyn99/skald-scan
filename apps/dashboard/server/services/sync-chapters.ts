@@ -49,7 +49,12 @@ export async function handleSyncChapters(
     // trips and dedups against the union naturally.
     const { data: allMdChapters, total } = await client.getAllMangaChapters(
       message.mangaDexId,
-      { language: configuredLanguages }
+      {
+        language: configuredLanguages,
+        // MangaDex hides DMCA/removed chapters unless includeUnavailable=1.
+        // Pandora Hearts etc. still list chapters on the site with isUnavailable.
+        includeUnavailable: true
+      }
     )
 
     // Bounded lazy metadata refresh: when translations are sparse AND the last
@@ -82,6 +87,7 @@ export async function handleSyncChapters(
       .map((mdChapter) => {
         const chapterNumber = Number.parseFloat(mdChapter.attributes.chapter ?? '0')
         if (!Number.isFinite(chapterNumber)) return null
+        const unavailable = mdChapter.attributes.isUnavailable === true
         return {
           id: crypto.randomUUID(),
           mangaId: message.mangaId,
@@ -89,7 +95,7 @@ export async function handleSyncChapters(
           chapterNumber,
           language: mdChapter.attributes.translatedLanguage ?? 'en',
           pagesCount: mdChapter.attributes.pages ?? 0,
-          status: ChapterStatus.Processing,
+          status: unavailable ? ChapterStatus.Unavailable : ChapterStatus.Processing,
           scanlator: mdChapter.relationships?.find(r => r.type === 'scanlation_group')?.id ?? null,
           mangaDexChapterId: mdChapter.id
         }
@@ -103,10 +109,12 @@ export async function handleSyncChapters(
       await db.insert(chapters).values(chunk).onConflictDoNothing()
     }
 
-    // Enqueue download-pages for each new chapter that actually has pages.
-    // MangaDex returns 0-page chapters for deleted uploads — skip them or they
-    // get stuck in Processing. Dispatch in parallel; queue send is cheap.
-    const downloadable = chapterRecords.filter(r => (r.pagesCount ?? 0) > 0)
+    // Enqueue download-pages only for available chapters with pages.
+    // Unavailable (DMCA) chapters keep metadata but at-home returns 404.
+    // MangaDex also returns 0-page external-link chapters — skip those too.
+    const downloadable = chapterRecords.filter(
+      r => r.status === ChapterStatus.Processing && (r.pagesCount ?? 0) > 0
+    )
     await Promise.all(downloadable.map((record) =>
       dispatchSyncQueueMessage(env, {
         jobId: crypto.randomUUID(),

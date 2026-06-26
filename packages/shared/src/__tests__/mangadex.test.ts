@@ -247,4 +247,25 @@ describe('MangaDexClient', () => {
     expect(firstSleepCall).toBeDefined()
     expect(firstSleepCall?.[0]).toBeGreaterThan(0)
   })
+
+  it('requests manga feed with content ratings and includeUnavailable', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse({ ...okCollection, limit: 100, offset: 0 }))
+
+    const client = new MangaDexClient({ fetch: fetchMock })
+    await client.getMangaChapters('manga-1', {
+      language: ['en', 'fr'],
+      includeUnavailable: true,
+      limit: 100
+    })
+
+    const parsed = new URL(String(fetchMock.mock.calls[0][0]))
+    expect(parsed.pathname).toBe('/manga/manga-1/feed')
+    expect(parsed.searchParams.getAll('translatedLanguage[]').sort()).toEqual(['en', 'fr'])
+    expect(parsed.searchParams.getAll('contentRating[]').sort()).toEqual(
+      ['safe', 'suggestive', 'pornographic'].sort()
+    )
+    expect(parsed.searchParams.get('includeUnavailable')).toBe('1')
+  })
 })
