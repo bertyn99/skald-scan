@@ -3,9 +3,9 @@
     variant="ghost"
     color="neutral"
     class="text-white hover:bg-white/10"
-    icon="i-lucide-download"
+    :icon="caching ? 'i-lucide-loader-circle' : 'i-lucide-download-spin'"
     size="sm"
-    :loading="downloading"
+    :loading="downloading || caching"
     @click="download"
   />
 </template>
@@ -16,11 +16,15 @@ const props = defineProps<{
   chapterId: string
 }>()
 
+const { cacheChapter, isCached } = useOfflineCache()
+
 const downloading = ref(false)
+const caching = ref(false)
 
 async function download() {
   downloading.value = true
   try {
+    // 1. Download CBZ file
     const response = await fetch(`/api/proxy/manga/${props.mangaId}/chapters/${props.chapterId}/download`)
     if (!response.ok) throw new Error('Download failed')
 
@@ -33,6 +37,14 @@ async function download() {
     a.click()
     document.body.removeChild(a)
     URL.revokeObjectURL(url)
+
+    // 2. Also cache pages in-app for offline reading (non-blocking)
+    if (!isCached(props.mangaId, props.chapterId)) {
+      caching.value = true
+      cacheChapter(props.mangaId, props.chapterId).finally(() => {
+        caching.value = false
+      })
+    }
   } catch {
     // Download failure — UI stays in place, user can retry
   } finally {

@@ -1,0 +1,65 @@
+# Task 15: Offline Downloads — CBZ Export + In-App Cache
+
+## Date
+2025-06-27
+
+## Summary
+Implemented offline download support for the Skald Scan manga reader:
+- CBZ chapter download endpoint (already existed, verified with 8 new tests)
+- Enhanced Service Worker with stale-while-revalidate for page images
+- Full offline cache composable with IndexedDB metadata + LRU eviction
+- UI integration: OfflineBadge in chapter list, DownloadButton caches in-app, OfflineBanner global
+
+## Files Changed
+
+### New Files
+- `apps/dashboard/server/__tests__/cbz-download.test.ts` — 8 tests covering CBZ endpoint
+
+### Modified Files
+- `apps/reader/public/sw.js` — Enhanced: stale-while-revalidate for images, cache-first for static, LRU eviction, non-GET skip
+- `apps/reader/app/composables/useOfflineCache.ts` — Full rewrite: IndexedDB metadata, cacheChapter(), isCached(), getCacheSize(), removeChapter(), clearCache(), 500MB LRU eviction
+- `apps/reader/app/components/reader/DownloadButton.vue` — Now triggers cacheChapter() alongside CBZ download
+- `apps/reader/app/components/reader/OfflineBadge.vue` — Uses composable's isCached() instead of prop
+- `apps/reader/app/pages/manga/[id].vue` — Wired OfflineBadge + DownloadButton into chapter list rows
+- `apps/reader/app/app.vue` — Added global OfflineBanner
+
+## Verification
+
+### Dashboard Tests
+```
+Test Files  10 passed (10)
+Tests       106 passed (106)
+```
+
+### Reader Tests
+```
+Test Files  1 passed (1)
+Tests       4 passed (4)
+```
+
+### Dashboard Typecheck
+Passed (only pre-existing duplicate import warnings for D1Binding/useDrizzle)
+
+### Reader Typecheck
+Passed (fixed one error: `const totalSize` → `let totalSize` in enforceSizeLimit)
+
+### CBZ Download Tests (8/8)
+1. Streams valid CBZ with sequential zero-padded page names
+2. Handles single-page chapters
+3. Zero-pads to 3 digits for 10+ pages
+4. Falls back to computed R2 key when r2Key is null
+5. Returns 404 when no pages in DB
+6. Returns 404 when all R2 objects missing (stream errors)
+7. Skips missing R2 objects but includes rest
+8. Returns 400 when mangaId/chapterId missing
+
+## Key Decisions
+- CBZ endpoint left PUBLIC (no admin auth) — reader's DownloadButton calls it via proxy
+- VueUse `useOnline()` NOT used — not in reader deps; manual `navigator.onLine` instead
+- `fflate`'s `unzipSync` used in tests to validate ZIP output (implicit CRC32 check)
+- Cache split: Cache API for image bodies, IndexedDB for chapter metadata
+- LRU eviction triggers at 500MB, evicts oldest chapters down to 90% of limit
+- SW uses stale-while-revalidate for page images (instant offline reads), cache-first for static assets
+
+## Known Issues
+- Root `eslint.config.mjs` fails due to missing root `.nuxt/eslint.config.mjs` — pre-existing, documented in AGENTS.md

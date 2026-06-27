@@ -114,10 +114,18 @@
               <span class="text-sm font-medium group-hover:text-primary transition-colors">{{ chapter.title }}</span>
             </div>
             <div class="flex items-center gap-3">
+              <ReaderOfflineBadge
+                :manga-id="mangaData.id"
+                :chapter-id="chapter.id"
+              />
               <span class="text-xs text-muted-foreground">{{ chapter.pagesCount }} pages</span>
               <UBadge :color="chapter.status === ChapterStatus.Available ? 'success' : 'neutral'" variant="subtle" size="xs">
                 {{ chapter.language.toUpperCase() }}
               </UBadge>
+              <ReaderDownloadButton
+                :manga-id="mangaData.id"
+                :chapter-id="chapter.id"
+              />
             </div>
           </NuxtLink>
         </div>
