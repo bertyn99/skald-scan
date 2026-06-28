@@ -9,12 +9,16 @@ pnpm + Turborepo monorepo for a self-hosted manga reader. Two Nuxt 3 apps deploy
 ## Layout
 
 ```
-apps/dashboard   Admin ops app (port 3000). Nuxt 3 + Better Auth + Drizzle. Owns all API routes.
-apps/reader      End-user reader (port 3001). Client auth via Bearer; proxies `/api/proxy/*` → dashboard `/api/*`.
-packages/shared  @skald-scan/shared: Drizzle schema, enums, MangaDex client, types. Source-of-truth for the DB.
-alchemy.run.ts   Root IaC: provisions DB (D1), STORAGE (R2), SESSIONS (KV), SYNC_QUEUE (Queue).
-                 Dashboard/reader each import these bindings in their own alchemy.run.ts.
+apps/dashboard     Admin ops app (port 3000). Nuxt 3 + Better Auth + Drizzle. Owns all API routes.
+apps/reader        End-user reader (port 3001). Client auth via Bearer; proxies `/api/proxy/*` → dashboard `/api/*`.
+packages/shared    @skald-scan/shared: Drizzle schema, enums, MangaDex client, types. Source-of-truth for the DB.
+packages/sources   @skald-scan/sources: Multi-source manga provider library (10 providers + fallback orchestrator). Standalone.
+packages/tmp       Gitignored reference clones (consumet.ts). Not tracked, not imported by app code.
+alchemy.run.ts     Root IaC: provisions DB (D1), STORAGE (R2), SESSIONS (KV), SYNC_QUEUE (Queue).
+                   Dashboard/reader each import these bindings in their own alchemy.run.ts.
 ```
+
+Both shared packages are consumed as `workspace:*` and their `main`/`exports` point **directly at `src/`** (no build step for local dev). `packages/sources` is fully standalone — it does NOT depend on `packages/shared` (has its own copy of the MangaDex client).
 
 The shared package is consumed as `workspace:*` and its `main`/`exports` point **directly at `src/`** (no build step needed for local dev; `build` runs `tsc` to `dist/` but apps import from `src`).
 

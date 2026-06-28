@@ -6,6 +6,27 @@
     />
 
     <UPageBody class="space-y-6">
+      <UCard variant="subtle">
+        <form class="flex items-end gap-3" @submit.prevent="inviteUser">
+          <UFormField label="Email" class="grow">
+            <UInput
+              v-model="inviteEmail"
+              type="email"
+              placeholder="newuser@example.com"
+              class="w-full"
+              :disabled="inviting"
+            />
+          </UFormField>
+          <UButton
+            type="submit"
+            :loading="inviting"
+            :disabled="!inviteEmail.trim()"
+          >
+            Invite
+          </UButton>
+        </form>
+      </UCard>
+
       <div v-if="pending" class="space-y-2">
         <USkeleton v-for="i in 5" :key="i" class="h-14 rounded-lg" />
       </div>
@@ -54,7 +75,8 @@ interface UserRow {
   role: string
   imageUrl: string | null
   createdAt: number | null
-}
+  disabled: boolean
+  }
 
 const UAvatar = resolveComponent('UAvatar')
 const UBadge = resolveComponent('UBadge')
@@ -87,6 +109,17 @@ const columns: TableColumn<UserRow>[] = [
       variant: 'subtle',
       size: 'xs'
     }, () => row.original.role)
+  },
+  {
+    accessorKey: 'disabled',
+    header: 'Status',
+    cell: ({ row }) => h(UButton, {
+      variant: 'ghost',
+      size: 'xs',
+      icon: row.original.disabled ? 'i-lucide-toggle-left' : 'i-lucide-toggle-right',
+      color: row.original.disabled ? 'neutral' : 'success',
+      onClick: () => toggleDisableUser(row.original)
+    }),
   },
   {
     accessorKey: 'createdAt',
@@ -124,6 +157,37 @@ async function changeRole(userId: string, role: string) {
   }
 }
 
+const inviteEmail = ref('')
+const inviting = ref(false)
+
+async function inviteUser() {
+  if (!inviteEmail.value.trim()) return
+  inviting.value = true
+  try {
+    await $fetch('/api/admin/users/invite', {
+      method: 'POST',
+      body: { email: inviteEmail.value.trim() }
+    })
+    inviteEmail.value = ''
+    useToast().add({ title: 'Invitation sent', description: 'The user will receive a sign-up link.', color: 'success' })
+  } catch {
+    useToast().add({ title: 'Invitation failed', description: 'Could not send invite. Check the email address.', color: 'error' })
+  } finally {
+    inviting.value = false
+  }
+}
+
+async function toggleDisableUser(user: UserRow) {
+  try {
+    await $fetch(`/api/admin/users/${user.id}`, {
+      method: 'PUT',
+      body: { disabled: !user.disabled }
+    })
+    user.disabled = !user.disabled
+  } catch {
+    console.error('Failed to toggle user disabled status')
+  }
+}
 function formatDate(ts: number | null): string {
   if (!ts) return '—'
   return new Date(ts).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })

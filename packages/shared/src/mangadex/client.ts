@@ -154,6 +154,12 @@ export class MangaDexClient {
       params.append('contentRating[]', rating)
     }
 
+    // Order by volume desc then chapter desc so pagination walks newest-first.
+    // Without this, MangaDex returns chapters in insertion order and the
+    // adapter's chapter-number guard trips over out-of-order oneshots.
+    params.set('order[volume]', 'desc')
+    params.set('order[chapter]', 'desc')
+
     if (options.includeUnavailable) {
       params.set('includeUnavailable', '1')
     }
@@ -173,11 +179,15 @@ export class MangaDexClient {
     options: Omit<MangaChapterOptions, 'offset' | 'limit'> = {},
   ): Promise<{ data: MangaDexChapter[]; total: number }> {
     const PAGE_SIZE = 100
+    // Hard stop at 50 pages (5000 chapters). Past this the loop is almost
+    // certainly stuck cycling empty pages due to an upstream bug.
+    const MAX_PAGES = 50
     const collected: MangaDexChapter[] = []
     let offset = 0
     let total = Number.POSITIVE_INFINITY
+    let pageCount = 0
 
-    while (offset < total) {
+    while (offset < total && pageCount < MAX_PAGES) {
       const page = await this.getMangaChapters(mangaId, {
         ...options,
         limit: PAGE_SIZE,
@@ -186,6 +196,7 @@ export class MangaDexClient {
       collected.push(...page.data)
       total = page.total
       offset += page.data.length
+      pageCount += 1
       if (page.data.length === 0) break
     }
 

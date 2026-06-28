@@ -6,6 +6,7 @@ import inviteHandler from '../api/admin/users/invite.post'
 import getProgressHandler from '../api/reading-progress/[mangaId].get'
 import putProgressHandler from '../api/reading-progress/index.put'
 
+import syncStatusHandler from '../api/manga/[mangaId]/sync-status.get'
 import {
   createAdminEvent,
   createAnonymousEvent,
@@ -218,5 +219,54 @@ describe('PUT /api/reading-progress', () => {
       body: { mangaId: 'm1', chapterId: 'c1', lastPageRead: 5 }
     })
     await expectThrowWithStatus(401)(() => putProgressHandler(event))
+  })
+})
+
+// ─── Sync-status endpoint ──────────────────────────────────
+
+describe('GET /api/manga/:mangaId/sync-status', () => {
+  it('returns sync row for manga with sync data', async () => {
+    const db = createMockD1([{
+      firstResult: {
+        id: 'sync-1',
+        manga_id: 'manga-1',
+        sync_status: 'idle',
+        last_synced_at: 1000,
+        last_error: null,
+        remote_chapter_count: 42,
+        auto_sync_enabled: 1,
+        languages: '["en","fr"]',
+        last_metadata_refresh_at: 2000
+      }
+    }])
+    const event = createReaderEvent({
+      env: { DB: db },
+      params: { mangaId: 'manga-1' }
+    })
+
+    const result = await syncStatusHandler(event)
+
+    expect(result).toMatchObject({
+      syncStatus: 'idle',
+      remoteChapterCount: 42,
+      autoSyncEnabled: true,
+      languages: '["en","fr"]'
+    })
+  })
+
+  it('returns 404 for manga without sync data', async () => {
+    const db = createMockD1([{ firstResult: null }])
+    const event = createReaderEvent({
+      env: { DB: db },
+      params: { mangaId: 'manga-404' }
+    })
+    await expectThrowWithStatus(404)(() => syncStatusHandler(event))
+  })
+
+  it('requires authentication', async () => {
+    const event = createAnonymousEvent({
+      params: { mangaId: 'manga-1' }
+    })
+    await expectThrowWithStatus(401)(() => syncStatusHandler(event))
   })
 })

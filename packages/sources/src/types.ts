@@ -1,0 +1,84 @@
+// Source-agnostic normalized entity types.
+//
+// These shapes are what services consume after a `MangaSource` adapter has
+// translated the upstream provider's response (MangaDex, AniList, future
+// sources). The goal is one stable contract: services stop importing
+// provider-specific types and read from these interfaces instead.
+
+import type { MangaStatus } from './constants'
+
+// Typed error thrown by source adapters. The `code` lets services route
+// failures (e.g. NOT_FOUND → 404 to the client) without inspecting messages.
+export class SourceError extends Error {
+  constructor(
+    message: string,
+    readonly code: 'NOT_FOUND' | 'UPSTREAM_ERROR' | 'RATE_LIMITED' | 'PARSE_ERROR',
+    readonly cause?: unknown,
+  ) {
+    super(message)
+    this.name = 'SourceError'
+  }
+}
+
+// Search
+export interface SourceSearchOptions {
+  limit?: number
+  offset?: number
+  contentRating?: string[]
+}
+
+export interface SourceSearchResult {
+  id: string
+  title: string
+  description: string | null
+  coverUrl: string | null
+  status: MangaStatus | null
+  tags: string[]
+}
+
+// Manga detail
+export interface SourceManga {
+  id: string
+  title: string
+  description: string | null
+  status: MangaStatus
+  tags: string[]
+  author: string | null
+  artist: string | null
+  coverUrl: string | null
+  translations: SourceMangaTranslations
+}
+
+// Per-language metadata for the translations table + FTS.
+// Keys are BCP-47-ish language codes. altTitles is grouped per language
+// so downstream can flatten to a JSON string array for FTS tokenization.
+export interface SourceMangaTranslations {
+  titles: Record<string, string>
+  descriptions: Record<string, string>
+  altTitles: Record<string, string[]>
+  tags: Record<string, string[]>
+}
+
+// Chapters
+export interface SourceChapterOptions {
+  language?: string | string[]
+  includeUnavailable?: boolean
+}
+
+export interface SourceChapter {
+  id: string
+  title: string | null
+  chapterNumber: number
+  language: string
+  pagesCount: number
+  isUnavailable: boolean
+  scanlatorId: string | null
+  volume: string | null
+  externalUrl: string | null
+}
+
+// Pages
+export interface SourceChapterPage {
+  url: string
+  dataSaverUrl?: string
+}

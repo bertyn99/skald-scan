@@ -8,7 +8,7 @@ export function useProgressSync(mangaId: () => string, chapterId: () => string, 
     lastSyncedPage = page
 
     if (timer) clearTimeout(timer)
-    timer = setTimeout(() => sync(page), 1000)
+    timer = setTimeout(() => sync(page), 500)
   }
 
   async function sync(page: number) {
@@ -17,7 +17,7 @@ export function useProgressSync(mangaId: () => string, chapterId: () => string, 
     const total = totalPages()
     if (!mId || !cId || total === 0) return
 
-    const read = page >= total
+    const read = page >= Math.ceil(total * 0.9)
     const updatedAt = Date.now()
 
     try {

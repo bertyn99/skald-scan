@@ -15,6 +15,7 @@ export const users = sqliteTable('users', {
   // Registered with Better Auth additionalFields in apps/dashboard/server/utils/auth.ts.
   preferredLanguage: text('preferred_language'),
   createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().$defaultFn(now),
+  disabled: integer('disabled', { mode: 'boolean' }).notNull().default(false),
   updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull().$defaultFn(now).$onUpdate(now)
 })
 

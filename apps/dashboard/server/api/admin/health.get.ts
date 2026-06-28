@@ -1,9 +1,12 @@
+import { mangaDexSync } from '@skald-scan/shared'
+import { desc } from 'drizzle-orm'
 import { createError, defineEventHandler } from 'h3'
 import {
   getDatabaseFromEvent,
   getStorageFromEvent,
   getSyncQueueFromEvent,
-  requireAdminRole
+  requireAdminRole,
+  useDrizzle
 } from '../../utils/storage'
 
 export default defineEventHandler(async (event) => {
@@ -35,14 +38,26 @@ export default defineEventHandler(async (event) => {
     checks.queue = 'error'
   }
 
-  const allOk = Object.values(checks).every(v => v === 'ok')
-  const dbOk = checks.db === 'ok'
+  let lastCronRun: string | null = null
 
-  if (!allOk) {
-    console.warn(JSON.stringify({ level: 'warn', message: 'health check degraded', checks }))
+  try {
+    const drizzleDb = useDrizzle(event)
+    const latestSync = await drizzleDb
+      .select({ lastSyncedAt: mangaDexSync.lastSyncedAt })
+      .from(mangaDexSync)
+      .orderBy(desc(mangaDexSync.lastSyncedAt))
+      .limit(1)
+      .get()
+    if (latestSync?.lastSyncedAt) {
+      lastCronRun = new Date(latestSync.lastSyncedAt).toISOString()
+    }
+  } catch {
+    // lastCronRun not available — non-critical
   }
 
-  if (!dbOk) {
+  const allOk = Object.values(checks).every(v => v === 'ok')
+
+  if (!allOk) {
     throw createError({
       statusCode: 503,
       statusMessage: 'Service unavailable',
@@ -51,8 +66,9 @@ export default defineEventHandler(async (event) => {
   }
 
   return {
-    status: allOk ? 'ok' : 'degraded',
+    status: 'ok',
     checks,
+    lastCronRun,
     timestamp: new Date().toISOString()
   }
 })

@@ -12,6 +12,9 @@ export const db = await D1Database("skald-db", {
   migrationsDir: resolve(repoRoot, "packages/shared/drizzle"),
 });
 
+// Note: Cloudflare Polish is not currently configurable via Alchemy.
+// To enable Polish (lossy/lossless/off) for this bucket's images,
+// configure it in the Cloudflare Dashboard under R2 → skald-scan-${app.stage}-manga → Settings.
 export const storage = await R2Bucket("skald-manga", {
   name: `skald-scan-${app.stage}-manga`,
 });

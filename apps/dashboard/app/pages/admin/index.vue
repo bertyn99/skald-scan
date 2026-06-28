@@ -7,8 +7,8 @@
 
     <UPageBody class="space-y-8">
       <div v-if="pending" class="rounded-lg ring ring-default bg-elevated/30 p-1">
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-1">
-          <USkeleton v-for="i in 3" :key="i" class="h-16 rounded-md" />
+        <div class="grid grid-cols-1 sm:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-default">
+          <USkeleton v-for="i in 5" :key="i" class="h-16 rounded-md" />
         </div>
       </div>
 
@@ -27,7 +27,7 @@
         variant="subtle"
         :ui="{ body: 'p-0 sm:p-0' }"
       >
-        <div class="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-default">
+        <div class="grid grid-cols-1 sm:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-default">
           <div
             v-for="item in statItems"
             :key="item.label"
@@ -103,14 +103,22 @@ const { data: stats, pending, error, refresh } = await useFetch<{
   totalManga: number
   totalChapters: number
   totalUsers: number
+  activeUsers: number
+  totalStorageBytes: number
 }>('/api/admin/stats')
 
 const statItems = computed(() => {
   if (!stats.value) return []
+  const bytes = stats.value.totalStorageBytes
+  const storageFormatted = bytes >= 1_073_741_824
+    ? `${(bytes / 1_073_741_824).toFixed(1)} GB`
+    : `${(bytes / 1_048_576).toFixed(1)} MB`
   return [
     { label: 'manga', value: stats.value.totalManga, icon: 'i-lucide-book-open' },
     { label: 'chapters', value: stats.value.totalChapters, icon: 'i-lucide-list' },
-    { label: 'users', value: stats.value.totalUsers, icon: 'i-lucide-users' }
+    { label: 'users', value: stats.value.totalUsers, icon: 'i-lucide-users' },
+    { label: 'Active Users (7d)', value: stats.value.activeUsers, icon: 'i-lucide-activity' },
+    { label: 'Storage Used', value: storageFormatted, icon: 'i-lucide-hard-drive' }
   ]
 })
 </script>

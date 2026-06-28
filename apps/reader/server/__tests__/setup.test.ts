@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import type { H3Event } from 'h3'
 import proxyHandler from '../api/proxy/[...]'
 import * as h3 from 'h3'
 
@@ -21,7 +22,7 @@ globalThis.useRuntimeConfig = vi.fn(() => ({
     dashboardUrl: 'http://localhost:3000',
     readerUrl: 'http://localhost:3001'
   }
-})) as any
+}))
 
 // Mock fetch
 globalThis.fetch = vi.fn(async () => {
@@ -31,7 +32,7 @@ globalThis.fetch = vi.fn(async () => {
     headers,
     body: 'mock body'
   }
-}) as any
+})
 
 describe('Proxy Handler', () => {
   beforeEach(() => {
@@ -48,7 +49,7 @@ describe('Proxy Handler', () => {
       node: {
         req: { url: '/api/proxy/manga' }
       }
-    } as any
+    } as Partial<H3Event>
 
     await proxyHandler(event)
 
@@ -65,7 +66,7 @@ describe('Proxy Handler', () => {
       node: {
         req: { url: '/api/proxy/api/manga' }
       }
-    } as any
+    } as Partial<H3Event>
 
     await proxyHandler(event)
 
@@ -83,7 +84,7 @@ describe('Proxy Handler', () => {
     const event = {
       path: '/api/proxy/reading-progress',
       node: { req: { url: '/api/proxy/reading-progress' } }
-    } as any
+    } as Partial<H3Event>
 
     await proxyHandler(event)
 
