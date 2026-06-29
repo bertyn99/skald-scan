@@ -461,7 +461,7 @@ Max Concurrent: 4 (Waves 5 and 6)
   - Files: `apps/reader/nuxt.config.ts`, `apps/reader/tailwind.config.ts`, `apps/reader/alchemy.run.ts`, `apps/reader/server/api/proxy/[...].ts`
   - Pre-commit: `cd apps/reader && bun test`
 
-- [ ] 5. **Storage API — R2 Upload + Image Serving**
+- [x] 5. **Storage API — R2 Upload + Image Serving**
 
   **What to do**:
   - Create R2 presigned URL generation endpoint: `POST /api/manga/upload-url` returns presigned upload URL
@@ -532,7 +532,7 @@ Max Concurrent: 4 (Waves 5 and 6)
   - Files: `apps/dashboard/server/api/manga/upload-url.post.ts`, `apps/dashboard/server/api/manga/[mangaId]/upload.post.ts`, `apps/dashboard/server/api/manga/[mangaId]/chapters/[chapterId]/pages/[pageId].get.ts`, `apps/dashboard/server/utils/r2.ts`
   - Pre-commit: `cd apps/dashboard && bun test`
 
-- [ ] 6. **MangaDex API Client in Shared Package**
+- [x] 6. **MangaDex API Client in Shared Package**
 
   **What to do**:
   - Create `packages/shared/src/mangadex/client.ts` — API client class with typed methods
@@ -600,7 +600,7 @@ Max Concurrent: 4 (Waves 5 and 6)
   - Files: `packages/shared/src/mangadex/client.ts`, `packages/shared/src/mangadex/types.ts`, `packages/shared/src/mangadex/index.ts`
   - Pre-commit: `cd packages/shared && bun test`
 
-- [ ] 7. **MangaDex Sync Engine — Queues + Cron**
+- [x] 7. **MangaDex Sync Engine — Queues + Cron**
 
   **What to do**:
   - Create Cloudflare Queue consumer in dashboard app: `apps/dashboard/server/queues/mangadex-sync.ts`
@@ -673,7 +673,7 @@ Max Concurrent: 4 (Waves 5 and 6)
   - Files: `apps/dashboard/server/queues/mangadex-sync.ts`, `apps/dashboard/server/services/import-manga.ts`, `apps/dashboard/server/services/sync-chapters.ts`, `apps/dashboard/server/services/download-pages.ts`, `apps/dashboard/server/cron/sync-check.ts`
   - Pre-commit: `cd apps/dashboard && bun test`
 
-- [ ] 8. **Admin Library Management UI**
+- [x] 8. **Admin Library Management UI**
 
   **What to do**:
   - Build admin pages in `apps/dashboard/pages/admin/`:
@@ -748,7 +748,7 @@ Max Concurrent: 4 (Waves 5 and 6)
   - Files: `apps/dashboard/pages/admin/library/index.vue`, `apps/dashboard/pages/admin/library/[id].vue`, `apps/dashboard/pages/admin/upload.vue`, `apps/dashboard/components/admin/MangaAdminCard.vue`, `apps/dashboard/components/admin/UploadDropzone.vue`, `apps/dashboard/components/admin/ChapterList.vue`, `apps/dashboard/components/admin/MetadataEditor.vue`
   - Pre-commit: `cd apps/dashboard && bun test`
 
-- [ ] 9. **Reader — Manga Library Browser**
+- [x] 9. **Reader — Manga Library Browser**
 
   **What to do**:
   - Build reader app pages:
@@ -824,7 +824,7 @@ Max Concurrent: 4 (Waves 5 and 6)
   - Files: `apps/reader/pages/index.vue`, `apps/reader/pages/manga/[id].vue`, `apps/reader/pages/shelf.vue`, `apps/reader/components/MangaGrid.vue`, `apps/reader/components/MangaCard.vue`, `apps/reader/components/ChapterAccordion.vue`, `apps/reader/components/ContinueReadingCard.vue`
   - Pre-commit: `cd apps/reader && bun test`
 
-- [ ] 10. **Reader — MangaDex Search & Import UI**
+- [x] 10. **Reader — MangaDex Search & Import UI**
 
   **What to do**:
   - Build search page (`/search`):
@@ -900,7 +900,7 @@ Max Concurrent: 4 (Waves 5 and 6)
   - Files: `apps/reader/pages/search.vue`, `apps/reader/server/api/mangadex/search.get.ts`, `apps/reader/server/api/mangadex/import.post.ts`, `apps/reader/components/SearchResultCard.vue`
   - Pre-commit: `cd apps/reader && bun test`
 
-- [ ] 11. **Vertical Scroll Reader Component**
+- [x] 11. **Vertical Scroll Reader Component**
 
   **What to do**:
   - Build reader page (`/read/[mangaId]/[chapterId]`):
@@ -978,7 +978,7 @@ Max Concurrent: 4 (Waves 5 and 6)
   - Files: `apps/reader/pages/read/[mangaId]/[chapterId].vue`, `apps/reader/components/reader/VerticalScroller.vue`, `apps/reader/components/reader/PageImage.vue`, `apps/reader/components/reader/PageOverlay.vue`, `apps/reader/composables/useReader.ts`
   - Pre-commit: `cd apps/reader && bun test`
 
-- [ ] 12. **Reading Progress Tracking**
+- [x] 12. **Reading Progress Tracking**
 
   **What to do**:
   - Create Pinia store: `stores/reading-progress.ts` — tracks current manga, chapter, page, scroll position
@@ -1051,7 +1051,7 @@ Max Concurrent: 4 (Waves 5 and 6)
   - Files: `apps/reader/stores/reading-progress.ts`, `apps/reader/composables/useProgressSync.ts`, `apps/dashboard/server/api/reading-progress.put.ts`, `apps/dashboard/server/api/reading-progress/[mangaId].get.ts`, `apps/reader/components/ContinueReadingCard.vue`
   - Pre-commit: `cd apps/reader && bun test`
 
-- [ ] 13. **Admin Dashboard Overview + User Management**
+- [x] 13. **Admin Dashboard Overview + User Management**
 
   **What to do**:
   - Build admin dashboard home page (`/admin`):
@@ -1132,7 +1132,7 @@ Max Concurrent: 4 (Waves 5 and 6)
   - Files: `apps/dashboard/pages/admin/index.vue`, `apps/dashboard/pages/admin/users.vue`, `apps/dashboard/server/api/admin/stats.get.ts`, `apps/dashboard/server/api/admin/users.get.ts`, `apps/dashboard/server/api/admin/users/[id]/role.put.ts`, `apps/dashboard/server/api/admin/users/invite.post.ts`
   - Pre-commit: `cd apps/dashboard && bun test`
 
-- [ ] 14. **Image Optimization Pipeline**
+- [x] 14. **Image Optimization Pipeline**
 
   **What to do**:
   - Configure Cloudflare Polish via Alchemy for automatic WebP/AVIF conversion
@@ -1201,7 +1201,7 @@ Max Concurrent: 4 (Waves 5 and 6)
   - Files: `apps/dashboard/server/api/manga/[mangaId]/chapters/[chapterId]/pages/[pageId].get.ts` (updated), `apps/dashboard/server/utils/image-optimization.ts`, `apps/dashboard/server/middleware/image-cache.ts`, `apps/dashboard/alchemy.run.ts` (updated with Polish config)
   - Pre-commit: `cd apps/dashboard && bun test`
 
-- [ ] 15. **Offline Downloads — CBZ Export + In-App Cache**
+- [x] 15. **Offline Downloads — CBZ Export + In-App Cache**
 
   **What to do**:
   - Implement CBZ export endpoint: `GET /api/manga/:mangaId/chapters/:chapterId/download` — generates ZIP with pages as sequential JPG/WebP files
@@ -1276,7 +1276,7 @@ Max Concurrent: 4 (Waves 5 and 6)
   - Files: `apps/dashboard/server/api/manga/[mangaId]/chapters/[chapterId]/download.get.ts`, `apps/reader/public/sw.js`, `apps/reader/composables/useOfflineCache.ts`, `apps/reader/components/reader/DownloadButton.vue`, `apps/reader/components/reader/OfflineBadge.vue`, `apps/reader/components/reader/OfflineBanner.vue`
   - Pre-commit: `cd apps/reader && bun test`
 
-- [ ] 16. **MangaDex Chapter Sync — Cron + New Chapter Detection**
+- [x] 16. **MangaDex Chapter Sync — Cron + New Chapter Detection**
 
   **What to do**:
   - Implement full Cron-triggered sync flow:
@@ -1443,7 +1443,7 @@ Changes to T16:
 
 ### A8. New Task — Observability Baseline (Wave 4.5, after T5)
 
-- [ ] **T17. Observability & Error Tracking Baseline**
+- [x] **T17. Observability & Error Tracking Baseline**
 
   **What to do**:
   - Add structured logging to all server routes: `{ timestamp, level, message, requestId, userId? }`
@@ -1908,19 +1908,19 @@ Update Must NOT Have exception: "Direct MangaDex CDN URLs OK for server-side pro
 
 > 4 review agents run in PARALLEL. ALL must APPROVE. Present consolidated results to user and get explicit "okay" before completing.
 
-- [ ] F1. **Plan Compliance Audit** — `oracle`
+- [x] F1. **Plan Compliance Audit** — `oracle`
   Read the plan end-to-end. For each "Must Have": verify implementation exists (read file, curl endpoint, run command). For each "Must NOT Have": search codebase for forbidden patterns — reject with file:line if found. Check evidence files exist in `.sisyphus/evidence/`. Compare deliverables against plan.
   Output: `Must Have [N/N] | Must NOT Have [N/N] | Tasks [N/N] | VERDICT: APPROVE/REJECT`
 
-- [ ] F2. **Code Quality Review** — `unspecified-high`
+- [x] F2. **Code Quality Review** — `unspecified-high`
   Run `pnpm turbo run build` + `pnpm turbo run lint` + `pnpm turbo run test`. Review all changed files for: `as any`/`@ts-ignore`, empty catches, console.log in prod, commented-out code, unused imports. Check AI slop: excessive comments, over-abstraction, generic names.
   Output: `Build [PASS/FAIL] | Lint [PASS/FAIL] | Tests [N pass/N fail] | Files [N clean/N issues] | VERDICT`
 
-- [ ] F3. **Real Manual QA** — `unspecified-high` (+ `playwright-local` skill)
+- [x] F3. **Real Manual QA** — `unspecified-high` (+ `playwright-local` skill)
   Start from clean state. Execute EVERY QA scenario from EVERY task — follow exact steps, capture evidence. Test cross-task integration (features working together). Test edge cases: empty state, invalid input, rapid actions. Save to `.sisyphus/evidence/final-qa/`.
   Output: `Scenarios [N/N pass] | Integration [N/N] | Edge Cases [N tested] | VERDICT`
 
-- [ ] F4. **Scope Fidelity Check** — `deep`
+- [x] F4. **Scope Fidelity Check** — `deep`
   For each task: read "What to do", read actual diff. Verify 1:1 — everything in spec was built, nothing beyond spec was built. Check "Must NOT do" compliance. Detect cross-task contamination. Flag unaccounted changes.
   Output: `Tasks [N/N compliant] | Contamination [CLEAN/N issues] | Unaccounted [CLEAN/N files] | VERDICT`
 
