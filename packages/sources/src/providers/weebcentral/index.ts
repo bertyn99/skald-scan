@@ -3,11 +3,12 @@
 // Scrapes https://weebcentral.com — a scanlation host built on HTMX. Most of its
 // data endpoints return HTML fragments (not JSON) intended to be swapped into
 // the page, so search results, the full chapter list, and the chapter image
-// list are all parsed with cheerio. The site also requires HTMX-specific request
+// list are all parsed with node-html-parser. The site also requires HTMX-specific request
 // headers (`HX-Request`, `HX-Target`, `HX-Current-URL`) — without them the
 // endpoints serve the full page shell instead of the fragment.
 
-import { load } from 'cheerio/slim'
+import { absolutize, load, wrap } from '../../html'
+import { BROWSER_USER_AGENT, HttpClient, SEC_FETCH_HEADERS, fetchText } from '../../http'
 
 import { MangaStatus } from '../../constants'
 import type { MangaSource } from '../../interface'
@@ -25,10 +26,6 @@ import { SourceError } from '../../types'
 /** Default base URL for the WeebCentral site. */
 const DEFAULT_BASE_URL = 'https://weebcentral.com'
 
-/** Browser-like User-Agent — the site blocks bare/default fetch clients. */
-const DEFAULT_USER_AGENT =
-  'Mozilla/5.0 (X11; Linux x86_64; rv:144.0) Gecko/20100101 Firefox/144.0'
-
 /** Page size used by WeebCentral's search endpoint. */
 const SEARCH_PAGE_SIZE = 32
 
@@ -40,8 +37,6 @@ export interface WeebCentralSourceOptions {
   baseUrl?: string
   /** Request timeout in ms. Default 20_000. */
   timeoutMs?: number
-  /** Override the User-Agent header. */
-  userAgent?: string
 }
 
 /**
@@ -65,19 +60,25 @@ export class WeebCentralSource implements MangaSource {
   readonly id = 'weebcentral'
   readonly name = 'WeebCentral'
 
-  private readonly fetchFn: typeof fetch
+  private readonly http: HttpClient
   private readonly baseUrl: string
-  private readonly timeoutMs: number
-  private readonly userAgent: string
 
   /**
-   * @param options - Optional overrides (fetch, baseUrl, timeoutMs, userAgent).
+   * @param options - Optional overrides (fetch, baseUrl, timeoutMs).
    */
   constructor(options: WeebCentralSourceOptions = {}) {
-    this.fetchFn = options.fetch ?? fetch
+    this.http = new HttpClient({
+      fetch: options.fetch,
+      timeoutMs: options.timeoutMs ?? 20_000,
+      headers: {
+        'User-Agent': BROWSER_USER_AGENT,
+        Accept: '*/*',
+        'Accept-Language': 'en-US,en;q=0.9',
+        ...SEC_FETCH_HEADERS,
+        Connection: 'keep-alive',
+      },
+    })
     this.baseUrl = (options.baseUrl ?? DEFAULT_BASE_URL).replace(/\/$/, '')
-    this.timeoutMs = options.timeoutMs ?? 20_000
-    this.userAgent = options.userAgent ?? DEFAULT_USER_AGENT
   }
 
   /**
@@ -117,16 +118,19 @@ export class WeebCentralSource implements MangaSource {
     const url = `${this.baseUrl}/search/data?${params.toString()}`
     const currentUrl = `${this.baseUrl}/search?text=${encodeURIComponent(query)}&sort=Best+Match&order=Descending&official=Any&anime=Any&adult=Any&display_mode=Full+Display`
 
-    const html = await this.fetchHtml(url, {
-      'HX-Request': 'true',
-      'HX-Current-URL': currentUrl,
+    const html = await fetchText(this.http, url, {
+      headers: {
+        'HX-Request': 'true',
+        'HX-Current-URL': currentUrl,
+      },
+      label: 'WeebCentral',
     })
 
     const $ = load(html)
     const results: SourceSearchResult[] = []
 
-    $('article.bg-base-300').each((_, el) => {
-      const $el = $(el)
+    $.find('article.bg-base-300').each((_, el) => {
+      const $el = wrap(el)
       const link = $el.find('section a').first()
       const href = link.attr('href') ?? ''
       const id = href.split('/series/')[1] ?? ''
@@ -145,7 +149,7 @@ export class WeebCentralSource implements MangaSource {
           id,
           title,
           description: null,
-          coverUrl: cover ? this.absolutize(cover) : null,
+          coverUrl: cover ? absolutize(this.baseUrl, cover) : null,
           status: null,
           tags: [],
         })
@@ -170,29 +174,29 @@ export class WeebCentralSource implements MangaSource {
    * ```
    */
   async getManga(mangaId: string): Promise<SourceManga> {
-    const html = await this.fetchHtml(`${this.baseUrl}/series/${mangaId.replace(/^\//, '')}`)
+    const html = await fetchText(this.http, `${this.baseUrl}/series/${mangaId.replace(/^\//, '')}`, { label: 'WeebCentral' })
     const $ = load(html)
 
     const title =
-      $('h1.text-2xl.font-bold').first().text().trim()
-      || $('h1').first().text().trim()
+      $.find('h1.text-2xl.font-bold').first().text().trim()
+      || $.find('h1').first().text().trim()
     if (!title) {
       throw new SourceError(`WeebCentral manga not found: ${mangaId}`, 'NOT_FOUND')
     }
 
     const cover =
-      $('picture source').attr('srcset')
-      || $('picture img').attr('src')
+      $.find('picture source').attr('srcset')
+      || $.find('picture img').attr('src')
       || null
-    const description = $('strong:contains("Description")').parent().find('p').text().trim() || null
+    const description = $.find('strong').contains('Description').parent().find('p').text().trim() || null
 
-    const author = $('strong:contains("Author(s)")').parent().find('a').map((_, el) => $(el).text().trim()).get().join(', ') || null
-    const tags = $('strong:contains("Tags(s)")').parent().find('a')
-      .map((_, el) => $(el).text().trim())
-      .get()
+    const author = $.find('strong').contains('Author(s)').parent().find('a')
+      .map((_, el) => wrap(el).text().trim())
+      .join(', ') || null
+    const tags = $.find('strong').contains('Tags(s)').parent().find('a')
+      .map((_, el) => wrap(el).text().trim())
       .filter((t): t is string => Boolean(t))
-
-    const statusText = $('strong:contains("Status")').parent().find('a').text().trim()
+    const statusText = $.find('strong').contains('Status').parent().find('a').text().trim()
 
     return {
       id: mangaId,
@@ -202,7 +206,7 @@ export class WeebCentralSource implements MangaSource {
       tags,
       author,
       artist: null,
-      coverUrl: cover ? this.absolutize(cover) : null,
+      coverUrl: cover ? absolutize(this.baseUrl, cover) : null,
       translations: singleLanguageTranslations(title, description, tags),
     }
   }
@@ -233,17 +237,20 @@ export class WeebCentralSource implements MangaSource {
 
     const cleanId = mangaId.split('/')[0]
     const url = `${this.baseUrl}/series/${cleanId}/full-chapter-list`
-    const html = await this.fetchHtml(url, {
-      'HX-Request': 'true',
-      'HX-Target': 'chapter-list',
-      'HX-Current-URL': `${this.baseUrl}/series/${mangaId}`,
+    const html = await fetchText(this.http, url, {
+      headers: {
+        'HX-Request': 'true',
+        'HX-Target': 'chapter-list',
+        'HX-Current-URL': `${this.baseUrl}/series/${mangaId}`,
+      },
+      label: 'WeebCentral',
     })
 
     const $ = load(html)
     const chapters: SourceChapter[] = []
 
-    $('a[href*="/chapters/"]').each((_, el) => {
-      const $el = $(el)
+    $.find('a[href*="/chapters/"]').each((_, el) => {
+      const $el = wrap(el)
       const href = $el.attr('href') ?? ''
       const chapterId = href.split('/chapters/')[1]
       if (!chapterId) return
@@ -283,76 +290,27 @@ export class WeebCentralSource implements MangaSource {
    */
   async getChapterPages(chapterId: string): Promise<SourceChapterPage[]> {
     const url = `${this.baseUrl}/chapters/${chapterId.replace(/^\//, '')}/images?is_prev=False&current_page=1&reading_style=long_strip`
-    const html = await this.fetchHtml(url, {
-      Referer: `${this.baseUrl}/chapters/${chapterId}`,
-      'HX-Request': 'true',
-      'HX-Current-URL': `${this.baseUrl}/chapters/${chapterId}`,
+    const html = await fetchText(this.http, url, {
+      headers: {
+        Referer: `${this.baseUrl}/chapters/${chapterId}`,
+        'HX-Request': 'true',
+        'HX-Current-URL': `${this.baseUrl}/chapters/${chapterId}`,
+      },
+      label: 'WeebCentral',
     })
 
     const $ = load(html)
     const pages: SourceChapterPage[] = []
 
-    $('img').each((_, el) => {
-      const src = $(el).attr('src')
+    $.find('img').each((_, el) => {
+      const src = wrap(el).attr('src')
       if (!src || src.includes('broken_image.jpg')) return
-      pages.push({ url: this.absolutize(src) })
+      pages.push({ url: absolutize(this.baseUrl, src) })
     })
 
     return pages
   }
 
-  /**
-   * Fetch a URL and return the response body as text.
-   *
-   * @param url - Absolute URL to fetch.
-   * @param extraHeaders - Additional headers merged on top of the browser defaults.
-   * @returns Promise of the HTML body string.
-   * @throws {SourceError} 'UPSTREAM_ERROR' on network failure / non-2xx,
-   *   'RATE_LIMITED' on 429.
-   */
-  private async fetchHtml(url: string, extraHeaders: Record<string, string> = {}): Promise<string> {
-    let response: Response
-    try {
-      response = await this.fetchFn(url, {
-        headers: {
-          'User-Agent': this.userAgent,
-          Accept: '*/*',
-          'Accept-Language': 'en-US,en;q=0.9',
-          'Sec-Fetch-Dest': 'empty',
-          'Sec-Fetch-Mode': 'cors',
-          'Sec-Fetch-Site': 'same-origin',
-          Connection: 'keep-alive',
-          ...extraHeaders,
-        },
-        signal: this.timeoutMs > 0 ? AbortSignal.timeout(this.timeoutMs) : undefined,
-      })
-    } catch (err) {
-      throw new SourceError(
-        `WeebCentral network error: ${err instanceof Error ? err.message : String(err)}`,
-        'UPSTREAM_ERROR',
-        err,
-      )
-    }
-
-    if (response.status === 429) {
-      throw new SourceError('WeebCentral rate limited (429)', 'RATE_LIMITED')
-    }
-    if (!response.ok) {
-      throw new SourceError(
-        `WeebCentral HTTP ${response.status} ${response.statusText}`,
-        'UPSTREAM_ERROR',
-      )
-    }
-
-    return response.text()
-  }
-
-  /** Resolve a possibly-relative URL against the site base URL. */
-  private absolutize(href: string): string {
-    if (/^https?:\/\//i.test(href)) return href
-    if (href.startsWith('//')) return `https:${href}`
-    return `${this.baseUrl}/${href.replace(/^\//, '')}`
-  }
 }
 
 /**

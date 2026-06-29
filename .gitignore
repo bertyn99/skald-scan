@@ -30,3 +30,4 @@ logs
 .alchemy/miniflare/
 .omo/run-continuation/
 **/bertyn
+packages/tmp/

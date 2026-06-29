@@ -3,15 +3,20 @@
 // MangaReader is a server-rendered HTML site with one AJAX-only escape hatch:
 // chapter pages are loaded by a JSON-shaped AJAX endpoint keyed off a
 // `data-reading-id` on the reader page. Every other method is plain HTML
-// scraping via `cheerio/slim`.
+// scraping via the shared `html.ts` wrapper.
 //
 // Selectors were re-derived from the current site markup (the reference impl
 // in `packages/tmp/consumet.ts` is the original source) and the adapter
 // shares the same network / error-handling skeleton as the other scrapers in
 // this package.
 
-import { load } from 'cheerio/slim'
-
+import { load, wrap, absolutize } from '../../html'
+import {
+  HttpClient,
+  fetchText,
+  fetchJson,
+  SKALD_USER_AGENT,
+} from '../../http'
 import { MangaStatus } from '../../constants'
 import type { MangaSource } from '../../interface'
 import type {
@@ -37,7 +42,7 @@ export interface MangaReaderSourceOptions {
   baseUrl?: string
   /** Override fetch implementation (used by tests). */
   fetch?: typeof fetch
-  /** Request timeout in ms. Default 15000. */
+  /** Request timeout in ms. Default 45000. */
   timeoutMs?: number
 }
 
@@ -54,16 +59,6 @@ function mapMangaReaderStatus(raw: string | null | undefined): MangaStatus {
   if (s.startsWith('cancel') || s.startsWith('discont')) return MangaStatus.Cancelled
   if (s.startsWith('hiatus') || s.startsWith('paused')) return MangaStatus.Hiatus
   return MangaStatus.Ongoing
-}
-
-/** Resolve a possibly-relative URL against the MangaReader base. */
-function resolveUrl(base: string, href: string | null | undefined): string | null {
-  if (!href) return null
-  try {
-    return new URL(href, base).toString()
-  } catch {
-    return null
-  }
 }
 
 /** Decode HTML entity-encoded ampersands (`&amp;` → `&`). */
@@ -115,16 +110,22 @@ export class MangaReaderSource implements MangaSource {
   readonly name = 'MangaReader'
 
   private readonly baseUrl: string
-  private readonly fetchFn: typeof fetch
-  private readonly timeoutMs: number
+  private readonly client: HttpClient
 
   /**
    * @param options - Optional overrides (baseUrl, fetch, timeoutMs).
    */
   constructor(options: MangaReaderSourceOptions = {}) {
     this.baseUrl = options.baseUrl ?? MANGAREADER_BASE_URL
-    this.fetchFn = options.fetch ?? fetch
-    this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
+    this.client = new HttpClient({
+      fetch: options.fetch,
+      timeoutMs: options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+      headers: {
+        Accept: 'text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8',
+        'User-Agent': SKALD_USER_AGENT,
+        Referer: this.baseUrl,
+      },
+    })
   }
 
   /**
@@ -157,8 +158,8 @@ export class MangaReaderSource implements MangaSource {
     const $ = load(html)
 
     const all: SourceSearchResult[] = []
-    $('div.manga_list-sbs div.mls-wrap div.item').each((_i, el) => {
-      const $card = $(el)
+    $.find('div.manga_list-sbs div.mls-wrap div.item').each((_i, el) => {
+      const $card = wrap(el)
       const posterHref = $card.find('a.manga-poster').first().attr('href') ?? ''
       const id = posterHref.split('/').filter(Boolean)[0]
       if (!id) return
@@ -167,11 +168,11 @@ export class MangaReaderSource implements MangaSource {
       const img = $card.find('a.manga-poster img').first().attr('src')
         ?? $card.find('a.manga-poster img').first().attr('data-src')
         ?? null
-      const coverUrl = resolveUrl(this.baseUrl, img)
+      const coverUrl = img ? absolutize(this.baseUrl, img) : null
 
       const tags: string[] = []
       $card.find('div.manga-detail div.fd-infor span > a').each((_j, g) => {
-        const t = $(g).text().trim()
+        const t = wrap(g).text().trim()
         if (t) tags.push(t)
       })
 
@@ -216,7 +217,7 @@ export class MangaReaderSource implements MangaSource {
     const html = await this.fetchHtml(url)
     const $ = load(html)
 
-    const container = $('div.container').first()
+    const container = $.find('div.container').first()
     const title = container.find('div.anisc-detail h2.manga-name').first().text().trim()
     if (!title) {
       throw new SourceError(
@@ -228,9 +229,9 @@ export class MangaReaderSource implements MangaSource {
     const img = container.find('img.manga-poster-img').first().attr('src')
       ?? container.find('img.manga-poster-img').first().attr('data-src')
       ?? null
-    const coverUrl = resolveUrl(this.baseUrl, img)
+    const coverUrl = img ? absolutize(this.baseUrl, img) : null
 
-    const descriptionRaw = $('div.modal-body div.description-modal').first().text()
+    const descriptionRaw = $.find('div.modal-body div.description-modal').first().text()
       .split('\n')
       .map(line => line.trim())
       .filter(line => line.length > 0)
@@ -239,14 +240,14 @@ export class MangaReaderSource implements MangaSource {
 
     const tags: string[] = []
     container.find('div.sort-desc div.genres a').each((_i, g) => {
-      const t = $(g).text().trim()
+      const t = wrap(g).text().trim()
       if (t) tags.push(t)
     })
 
     let status: MangaStatus = MangaStatus.Ongoing
     // Status lives in a labelled meta cell on MangaReader detail pages.
     container.find('div.sort-desc div.anisc-info div.item').each((_i, el) => {
-      const $item = $(el)
+      const $item = wrap(el)
       const label = $item.find('span.item-head').first().text().trim().toLowerCase()
       if (label === 'status') {
         status = mapMangaReaderStatus($item.find('span.name').first().text())
@@ -256,8 +257,8 @@ export class MangaReaderSource implements MangaSource {
     // Alt titles: defensively scrape from the detail page; MangaReader
     // sometimes lists them under "Alternative" but the block is optional.
     const altTitles: string[] = []
-    container.find('div:contains("Alternative")').each((_i, el) => {
-      const t = $(el).text().split('Alternative')[1]?.trim()
+    container.find('div').contains('Alternative').each((_i, el) => {
+      const t = wrap(el).text().split('Alternative')[1]?.trim()
       if (t) altTitles.push(...t.split(',').map(s => s.trim()).filter(Boolean))
     })
 
@@ -305,8 +306,8 @@ export class MangaReaderSource implements MangaSource {
     const filterLangs = langs.size > 0
 
     const chapters: SourceChapter[] = []
-    $('div.container div.chapters-list-ul ul li').each((_i, el) => {
-      const $li = $(el)
+    $.find('div.container div.chapters-list-ul ul li').each((_i, el) => {
+      const $li = wrap(el)
       const $a = $li.find('a').first()
       const href = $a.attr('href') ?? ''
       const chapterId = href.split('/read/')[1]
@@ -365,7 +366,7 @@ export class MangaReaderSource implements MangaSource {
     const readerUrl = `${this.baseUrl}/read/${encodeURIComponent(chapterId)}`
     const readerHtml = await this.fetchHtml(readerUrl)
     const $reader = load(readerHtml)
-    const readingId = $reader('div#wrapper').first().attr('data-reading-id')
+    const readingId = $reader.find('div#wrapper').first().attr('data-reading-id')
     if (!readingId) {
       throw new SourceError(
         `MangaReader: no data-reading-id on /read/${chapterId}`,
@@ -373,19 +374,11 @@ export class MangaReaderSource implements MangaSource {
       )
     }
 
-    // 2. Fetch the AJAX page list payload.
+    // 2. Fetch the AJAX page list payload (JSON with an embedded html string).
     const ajaxUrl = `${this.baseUrl}/ajax/image/list/chap/${encodeURIComponent(readingId)}?mode=vertical&quality=high`
-    const ajaxResponse = await this.rawGet(ajaxUrl)
-    let ajaxPayload: { html?: string }
-    try {
-      ajaxPayload = (await ajaxResponse.json()) as { html?: string }
-    } catch (err) {
-      throw new SourceError(
-        `MangaReader: AJAX payload is not JSON for chapter ${chapterId}`,
-        'PARSE_ERROR',
-        err,
-      )
-    }
+    const ajaxPayload = await fetchJson<{ html?: string }>(this.client, ajaxUrl, {
+      label: 'MangaReader',
+    })
 
     const html = typeof ajaxPayload?.html === 'string' ? ajaxPayload.html : ''
     if (html.length === 0) {
@@ -397,12 +390,11 @@ export class MangaReaderSource implements MangaSource {
 
     const $pages = load(html)
     const pages: SourceChapterPage[] = []
-    $pages('div#main-wrapper div.container-reader-chapter div.iv-card').each((_i, el) => {
-      const raw = $pages(el).attr('data-url')
+    $pages.find('div#main-wrapper div.container-reader-chapter div.iv-card').each((_i, el) => {
+      const raw = wrap(el).attr('data-url')
       if (!raw) return
       const url = decodeAmp(raw)
-      const resolved = resolveUrl(this.baseUrl, url)
-      if (resolved) pages.push({ url: resolved })
+      pages.push({ url: absolutize(this.baseUrl, url) })
     })
 
     if (pages.length === 0) {
@@ -421,63 +413,14 @@ export class MangaReaderSource implements MangaSource {
    * GET a URL and return the response body as HTML text.
    *
    * @throws {SourceError} 'UPSTREAM_ERROR' on network failure / non-2xx,
-   *   'RATE_LIMITED' on HTTP 429, 'PARSE_ERROR' on unreadable body.
+   *   'RATE_LIMITED' on HTTP 429, 'PARSE_ERROR' on unreadable or empty body.
    */
   private async fetchHtml(url: string): Promise<string> {
-    const response = await this.rawGet(url)
-    let text: string
-    try {
-      text = await response.text()
-    } catch (err) {
-      throw new SourceError(
-        `MangaReader: failed to read body from ${url}`,
-        'PARSE_ERROR',
-        err,
-      )
-    }
+    const text = await fetchText(this.client, url, { label: 'MangaReader' })
     if (text.length === 0) {
       throw new SourceError(`MangaReader: empty body from ${url}`, 'PARSE_ERROR')
     }
     return text
-  }
-
-  /**
-   * Issue a GET request with the adapter's standard headers + timeout and
-   * normalise non-2xx responses into `SourceError`.
-   */
-  private async rawGet(url: string): Promise<Response> {
-    let response: Response
-    try {
-      response = await this.fetchFn(url, {
-        method: 'GET',
-        headers: {
-          Accept: 'text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8',
-          'User-Agent': 'skald-scan/sources (+https://github.com/skald-scan)',
-          Referer: this.baseUrl,
-        },
-        signal: this.timeoutMs > 0 ? AbortSignal.timeout(this.timeoutMs) : undefined,
-      })
-    } catch (err) {
-      throw new SourceError(
-        `MangaReader network error: ${err instanceof Error ? err.message : String(err)}`,
-        'UPSTREAM_ERROR',
-        err,
-      )
-    }
-
-    if (response.status === 429) {
-      throw new SourceError(`MangaReader rate limited (429): ${url}`, 'RATE_LIMITED')
-    }
-    if (response.status === 404) {
-      throw new SourceError(`MangaReader: not found (404): ${url}`, 'NOT_FOUND')
-    }
-    if (!response.ok) {
-      throw new SourceError(
-        `MangaReader HTTP ${response.status} ${response.statusText}: ${url}`,
-        'UPSTREAM_ERROR',
-      )
-    }
-    return response
   }
 }
 

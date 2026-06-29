@@ -2,14 +2,14 @@
 //
 // MangaPill is a server-rendered HTML site: there is no public JSON API, so
 // every method in this adapter fetches an HTML page and scrapes it with
-// `cheerio/slim`. Selectors below were re-derived from the current site
-// markup (see the reference impl in `packages/tmp/consumet.ts` for the
-// original patterns) and intentionally avoid the full `cheerio` build to keep
-// the dependency footprint small.
+// the thin `node-html-parser` wrapper (`../../html`). Selectors below were
+// re-derived from the current site markup (see the reference impl in
+// `packages/tmp/consumet.ts` for the original patterns).
 //
-// All HTTP goes through the global `fetch` (constructor-injectable for tests).
+// All HTTP goes through the shared `HttpClient` (constructor-injectable for tests).
 
-import { load } from 'cheerio/slim'
+import { absolutize, load, wrap } from '../../html'
+import { assertOk, HttpClient, SKALD_USER_AGENT } from '../../http'
 
 import { MangaStatus } from '../../constants'
 import type { MangaSource } from '../../interface'
@@ -27,9 +27,6 @@ import { SourceError } from '../../types'
 /** MangaPill base URL. */
 const MANGAPILL_BASE_URL = 'https://mangapill.com'
 
-/** Default request timeout (ms). */
-const DEFAULT_TIMEOUT_MS = 15_000
-
 /** Options accepted by the MangaPill source constructor. */
 export interface MangaPillSourceOptions {
   /** Override the base URL (default `https://mangapill.com`). */
@@ -38,20 +35,6 @@ export interface MangaPillSourceOptions {
   fetch?: typeof fetch
   /** Request timeout in ms. Default 15000. */
   timeoutMs?: number
-}
-
-/**
- * Resolve a possibly-relative URL against the MangaPill base. Cheerio returns
- * whatever the markup has (often protocol-relative or root-relative), and we
- * want callers to get absolute URLs in `coverUrl` / page URLs.
- */
-function resolveUrl(base: string, href: string | null | undefined): string | null {
-  if (!href) return null
-  try {
-    return new URL(href, base).toString()
-  } catch {
-    return null
-  }
 }
 
 /**
@@ -113,16 +96,22 @@ export class MangaPillSource implements MangaSource {
   readonly name = 'MangaPill'
 
   private readonly baseUrl: string
-  private readonly fetchFn: typeof fetch
-  private readonly timeoutMs: number
+  private readonly client: HttpClient
 
   /**
    * @param options - Optional overrides (baseUrl, fetch, timeoutMs).
    */
   constructor(options: MangaPillSourceOptions = {}) {
     this.baseUrl = options.baseUrl ?? MANGAPILL_BASE_URL
-    this.fetchFn = options.fetch ?? fetch
-    this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
+    this.client = new HttpClient({
+      fetch: options.fetch,
+      timeoutMs: options.timeoutMs,
+      headers: {
+        Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        'User-Agent': SKALD_USER_AGENT,
+        Referer: this.baseUrl,
+      },
+    })
   }
 
   /**
@@ -154,11 +143,11 @@ export class MangaPillSource implements MangaSource {
     const html = await this.fetchHtml(url)
     const $ = load(html)
 
-    const cards = $('div.container div.my-3.justify-end > div').toArray()
+    const cards = $.find('div.container div.my-3.justify-end > div').toArray()
 
     const all: SourceSearchResult[] = []
     for (const el of cards) {
-      const $card = $(el)
+      const $card = wrap(el)
       const href = $card.find('a').first().attr('href') ?? ''
       const id = href.split('/manga/')[1]
       if (!id) continue
@@ -167,7 +156,7 @@ export class MangaPillSource implements MangaSource {
       const img = $card.find('a img').first().attr('data-src')
         ?? $card.find('a img').first().attr('src')
         ?? null
-      const coverUrl = resolveUrl(this.baseUrl, img)
+      const coverUrl = img ? absolutize(this.baseUrl, img) : null
 
       all.push({
         id,
@@ -210,7 +199,7 @@ export class MangaPillSource implements MangaSource {
     const html = await this.fetchHtml(url)
     const $ = load(html)
 
-    const title = $('div.container div.my-3 div.flex-col div.mb-3 h1').first().text().trim()
+    const title = $.find('div.container div.my-3 div.flex-col div.mb-3 h1').first().text().trim()
     if (!title) {
       throw new SourceError(
         `MangaPill: manga ${mangaId} not found (no <h1> on page)`,
@@ -218,7 +207,7 @@ export class MangaPillSource implements MangaSource {
       )
     }
 
-    const descriptionRaw = $('div.container div.my-3 div.flex-col p.text--secondary')
+    const descriptionRaw = $.find('div.container div.my-3 div.flex-col p.text--secondary')
       .first()
       .text()
       .split('\n')
@@ -230,8 +219,8 @@ export class MangaPillSource implements MangaSource {
     // Status lives in a label/value block; we scan the meta block for a cell
     // whose label contains "Status" and read the trailing value.
     let status: MangaStatus = MangaStatus.Ongoing
-    $('div.container div.my-3 div.flex-col div.gap-3.mb-3 div').each((_i, el) => {
-      const text = $(el).text()
+    $.find('div.container div.my-3 div.flex-col div.gap-3.mb-3 div').each((_i, el) => {
+      const text = wrap(el).text()
       if (text.includes('Status')) {
         const value = text.split('Status')[1] ?? ''
         status = mapMangaPillStatus(value.trim())
@@ -239,27 +228,28 @@ export class MangaPillSource implements MangaSource {
     })
 
     const genres: string[] = []
-    $('div.container div.my-3 div.flex-col div.mb-3')
-      .filter((_i, el) => $(el).text().includes('Genres'))
+    $.find('div.container div.my-3 div.flex-col div.mb-3')
+      .filter(el => wrap(el).text().includes('Genres'))
       .first()
       .find('a')
       .each((_i, el) => {
-        const t = $(el).text().trim()
+        const t = wrap(el).text().trim()
         if (t) genres.push(t)
       })
 
-    const img = $('div.container div.my-3 img').first().attr('data-src')
-      ?? $('div.container div.my-3 img').first().attr('src')
+    const img = $.find('div.container div.my-3 img').first().attr('data-src')
+      ?? $.find('div.container div.my-3 img').first().attr('src')
       ?? null
-    const coverUrl = resolveUrl(this.baseUrl, img)
+    const coverUrl = img ? absolutize(this.baseUrl, img) : null
 
     // Alt titles: MangaPill sometimes lists them under a sub-heading; collect
     // them defensively without failing the whole parse if absent.
     const altTitles: string[] = []
-    $('div.container div.my-3 div.flex-col')
-      .find('div:contains("Alternative")')
+    $.find('div.container div.my-3 div.flex-col')
+      .find('div')
+      .contains('Alternative')
       .each((_i, el) => {
-        const t = $(el).text().split('Alternative')[1]?.trim()
+        const t = wrap(el).text().split('Alternative')[1]?.trim()
         if (t) altTitles.push(...t.split(',').map(s => s.trim()).filter(Boolean))
       })
 
@@ -307,8 +297,8 @@ export class MangaPillSource implements MangaSource {
     const filterLangs = langs.size > 0
 
     const chapters: SourceChapter[] = []
-    $('div.container div.border-border div#chapters div.grid-cols-1 a').each((_i, el) => {
-      const $a = $(el)
+    $.find('div.container div.border-border div#chapters div.grid-cols-1 a').each((_i, el) => {
+      const $a = wrap(el)
       const href = $a.attr('href') ?? ''
       const chapterId = href.split('/chapters/')[1]
       if (!chapterId) return
@@ -362,12 +352,12 @@ export class MangaPillSource implements MangaSource {
     const $ = load(html)
 
     const pages: SourceChapterPage[] = []
-    $('chapter-page').each((_i, el) => {
-      const $el = $(el)
+    $.find('chapter-page').each((_i, el) => {
+      const $el = wrap(el)
       const img = $el.find('div picture img').first().attr('data-src')
         ?? $el.find('div picture img').first().attr('src')
         ?? null
-      const resolved = resolveUrl(this.baseUrl, img)
+      const resolved = img ? absolutize(this.baseUrl, img) : null
       if (resolved) pages.push({ url: resolved })
     })
 
@@ -390,7 +380,9 @@ export class MangaPillSource implements MangaSource {
    *   'RATE_LIMITED' on HTTP 429, 'PARSE_ERROR' on unreadable body.
    */
   private async fetchHtml(url: string): Promise<string> {
-    const response = await this.rawGet(url)
+    const response = await this.client.request(url)
+    assertOk(response, 'MangaPill', url)
+
     let text: string
     try {
       text = await response.text()
@@ -405,45 +397,6 @@ export class MangaPillSource implements MangaSource {
       throw new SourceError(`MangaPill: empty body from ${url}`, 'PARSE_ERROR')
     }
     return text
-  }
-
-  /**
-   * Issue a GET request with the adapter's standard headers + timeout and
-   * normalise non-2xx responses into `SourceError`.
-   */
-  private async rawGet(url: string): Promise<Response> {
-    let response: Response
-    try {
-      response = await this.fetchFn(url, {
-        method: 'GET',
-        headers: {
-          Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-          'User-Agent': 'skald-scan/sources (+https://github.com/skald-scan)',
-          Referer: this.baseUrl,
-        },
-        signal: this.timeoutMs > 0 ? AbortSignal.timeout(this.timeoutMs) : undefined,
-      })
-    } catch (err) {
-      throw new SourceError(
-        `MangaPill network error: ${err instanceof Error ? err.message : String(err)}`,
-        'UPSTREAM_ERROR',
-        err,
-      )
-    }
-
-    if (response.status === 429) {
-      throw new SourceError(`MangaPill rate limited (429): ${url}`, 'RATE_LIMITED')
-    }
-    if (response.status === 404) {
-      throw new SourceError(`MangaPill: not found (404): ${url}`, 'NOT_FOUND')
-    }
-    if (!response.ok) {
-      throw new SourceError(
-        `MangaPill HTTP ${response.status} ${response.statusText}: ${url}`,
-        'UPSTREAM_ERROR',
-      )
-    }
-    return response
   }
 }
 

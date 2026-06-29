@@ -1,42 +1,45 @@
 # @skald-scan/sources
 
-Multi-source manga provider library with automatic fallback. Clean-room reimplementation of consumet.ts patterns, built for Cloudflare Workers + Node.js.
+Multi-source manga provider library with automatic fallback, circuit breaker, and anti-ban resilience. Built for Cloudflare Workers + Node.js.
 
 ## What this is
 
-A standalone workspace package providing a unified `MangaSource` interface across 10 manga providers. When one source fails (DMCA, timeout, rate limit), the `SourceOrchestrator` automatically falls back to the next source.
+A standalone workspace package providing a unified `MangaSource` interface across 13 manga providers. When one source fails (DMCA, timeout, rate limit, Cloudflare block), the `SourceOrchestrator` automatically falls back to the next source with a circuit breaker that skips dead providers.
 
-Based on [jasanpreetn9/consumet.ts](https://github.com/jasanpreetn9/consumet.ts) (the active successor fork — upstream was DMCA'd March 2026). All code is clean-room: consumet.ts was studied as reference, but zero code was copied (GPL-3.0 incompatible with this project).
+Originally based on [consumet.ts](https://github.com/jasanpreetn9/consumet.ts) patterns (clean-room, zero code copied). Now hardened with production resilience features.
 
 ## Package structure
 
 ```
 packages/sources/
 ├── src/
-│   ├── index.ts           Barrel exports: all types + 10 providers + registry + orchestrator
+│   ├── index.ts           Barrel exports: all types + 13 providers + registry + orchestrator
 │   ├── types.ts           SourceError + entity types (SourceManga, SourceChapter, etc.)
 │   ├── interface.ts       MangaSource contract (4 methods)
-│   ├── constants.ts       MangaStatus enum
+│   ├── constants.ts       MangaStatus enum (ongoing, completed, hiatus, cancelled)
 │   ├── registry.ts        MangaSourceRegistry with priority bands (FULL vs METADATA)
-│   ├── orchestrator.ts    SourceOrchestrator with multi-source fallback
-│   ├── builtins.ts        BUILTIN_SOURCES: all 10 providers registered with priorities
+│   ├── orchestrator.ts    SourceOrchestrator with multi-source fallback + CircuitBreaker
+│   ├── builtins.ts        BUILTIN_SOURCES: all 13 providers registered with priorities
+│   ├── http.ts            HttpClient(ofetch) with retry, RateLimiter, UA rotation, browser headers
+│   ├── html.ts            Query class: cheerio-like wrapper over node-html-parser
 │   └── providers/
-│       ├── mangadex/      MangaDex (API + at-home server) — 823 lines
-│       ├── anilist/       AniList (GraphQL metadata-only) — 421 lines
-│       ├── comick/        ComicK (JSON API + HTML) — 534 lines
-│       ├── mangahere/     MangaHere (HTML scraping) — 669 lines
-│       ├── mangapill/     MangaPill (HTML scraping) — 458 lines
-│       ├── mangareader/   MangaReader (HTML + AJAX pages) — 492 lines
-│       ├── asurascans/    AsuraScans (HTML + embedded JSON) — 415 lines
-│       ├── weebcentral/   WeebCentral (HTMX fragments) — 407 lines
-│       ├── mangakakalot/  MangaKakalot (HTML + JSON chapters) — 434 lines
-│       └── comix/         Comix (Next.js RSC) — 587 lines
+│       ├── mangadex/      MangaDex (REST API + at-home server) — primary source
+│       ├── anilist/       AniList (GraphQL metadata-only)
+│       ├── comick/        ComicK (JSON API + HTML scraping)
+│       ├── mangahere/     MangaHere (HTML scraping)
+│       ├── mangapill/     MangaPill (HTML scraping)
+│       ├── mangareader/   MangaReader (HTML + AJAX pages)
+│       ├── asurascans/    AsuraScans (HTML + CDN probe for page images)
+│       ├── weebcentral/   WeebCentral (HTMX fragment scraping)
+│       ├── mangakakalot/  MangaKakalot (HTML + JSON chapters)
+│       ├── comix/         Comix (Next.js RSC parsing)
+│       ├── olympusxyz/    OlympusXYZ (Nuxt 3 SSR + __NUXT_DATA__ parsing)
+│       ├── flamecomics/   FlameComics (Next.js SSG + JSON API)
+│       └── japscan/       JapScan (HTML scraping — CF-blocked, METADATA only)
 ├── package.json
 ├── tsconfig.json
 └── vitest.config.ts
 ```
-
-**Total: ~5,800 lines of provider code across 10 sources.**
 
 ## Quick start
 
@@ -47,7 +50,7 @@ import {
   SourceOrchestrator,
 } from '@skald-scan/sources'
 
-// Create registry with all 10 built-in sources
+// Create registry with all 13 built-in sources
 const registry = createDefaultRegistry(BUILTIN_SOURCES)
 const orch = new SourceOrchestrator(registry)
 
@@ -75,18 +78,19 @@ const pages = await orch.getChapterPages('mangadex', '', chapterId)
 
 | Provider | Priority | Search | Manga Info | Chapters | Pages | Notes |
 |----------|----------|--------|------------|----------|-------|-------|
-| **MangaDex** | FULL | ✅ | ✅ | ✅ | ✅ | Primary source. Rate-limited with retry/backoff. Some chapters DMCA'd. |
-| **ComicK** | FULL | ✅ (50 results) | ✅ | ⚠️ 404 | ❌ | Search works great. Chapter API changed — needs RSC parsing rewrite. |
-| **MangaHere** | FULL | ✅ (12 results) | ✅ | ✅ (270 ch) | ❌ | Chapters available but images DMCA'd for Pandora Hearts. |
-| **MangaPill** | FULL | ✅ (3 results) | ✅ | ✅ | ❌ | URL encoding fixed (mangaId contains `/`). |
-| **MangaReader** | FULL | ❌ 522 | ❌ | ❌ | ❌ | Site unreachable (origin server down). 45s timeout + retry. |
-| **AsuraScans** | FULL | ✅ (0 results) | ❓ | ❓ | ❓ | Search works but no Pandora Hearts in catalog (manhwa-focused). |
-| **WeebCentral** | FULL | ✅ (1 result) | ❓ | ❓ | ❓ | HTMX fragment scraping with proper headers. |
-| **MangaKakalot** | FULL | ❌ 403 | ❌ | ❌ | ❌ | Cloudflare blocks server-to-server requests. Needs anti-bot (forbidden). |
-| **Comix** | FULL | ❌ 404 | ❌ | ❌ | ❌ | API migrated to Next.js RSC. Needs HTML scraping rewrite. |
-| **AniList** | METADATA | ✅ (3 results) | ✅ | N/A | N/A | GraphQL metadata-only (no chapters/pages by design). |
-
-**Summary: 6/10 providers return search results. 3/10 provide chapter listings. 1/10 (MangaDex) provides downloadable pages.**
+| **MangaDex** | FULL | ✅ | ✅ | ✅ | ✅ | Primary source. 30s timeout, retry/backoff, proper error mapping. |
+| **ComicK** | FULL | ✅ | ✅ | ❌ 404 | ❌ | Search works great. Chapter API endpoint changed. |
+| **MangaHere** | FULL | ✅ | ✅ | ✅ | ❌ | Chapters available but images DMCA'd for some titles. |
+| **MangaPill** | FULL | ✅ | ✅ | ✅ | ❌ | URL encoding fixed (mangaId contains `/`). |
+| **MangaReader** | FULL | ❌ 522 | ❌ | ❌ | ❌ | Site unreachable. Circuit breaker skips after 3 failures. |
+| **AsuraScans** | FULL | ✅ | ✅ | ✅ | ✅ | HTML scraping + CDN probe. Manhwa-focused catalog. |
+| **WeebCentral** | FULL | ✅ | ✅ | ✅ | ❌ | HTMX fragment scraping with browser headers. |
+| **MangaKakalot** | FULL | ❌ 403 | ❌ | ❌ | ❌ | Cloudflare blocks server requests. Circuit breaker skips. |
+| **Comix** | FULL | ❌ 404 | ❌ | ❌ | ❌ | API migrated to Next.js RSC. Needs rewrite. |
+| **OlympusXYZ** | FULL | ✅ | ✅ | ✅ | ❌ | Nuxt 3 SSR. `__NUXT_DATA__` deep-walk parser. |
+| **FlameComics** | FULL | ✅ | ✅ | ✅ | ✅ | Next.js SSG. JSON API at `/api/series`. Decoy image filtering. |
+| **AniList** | METADATA | ✅ | ✅ | N/A | N/A | GraphQL metadata-only (no chapters/pages by design). |
+| **JapScan** | METADATA | ✅ | ❌ | ❌ | ❌ | CF-blocked on content pages. Only searchManga works. |
 
 ## Architecture
 
@@ -105,23 +109,69 @@ interface MangaSource {
 }
 ```
 
-### Registry
+### Registry and priority bands
 
 Sources are registered with a priority band:
-- `FULL` — can search, fetch manga info, list chapters, AND download pages (9 providers)
-- `METADATA` — search + manga info only (1 provider: AniList)
+- **`FULL`** — can search, fetch manga info, list chapters, AND download pages (11 providers)
+- **`METADATA`** — search + manga info only (2 providers: AniList, JapScan)
 
 The registry's `listByPriority()` returns FULL sources first, so the orchestrator tries providers that can actually serve content before metadata-only fallbacks.
 
-### Orchestrator fallback logic
+### Orchestrator fallback + circuit breaker
 
 When `getMangaChapters('Pandora Hearts')` is called:
 
 1. Search "Pandora Hearts" across all FULL sources
 2. For each source that has a match, call `getMangaChapters(mangaId)`
-3. If a source returns chapters with available (non-DMCA) content → return immediately
-4. If all sources return only DMCA'd chapters → return the one with the most metadata
-5. If a source throws (timeout, 403, etc.) → log warning and skip to next source
+3. If a source returns chapters with available (non-DMCA) content, return immediately
+4. If all sources return only DMCA'd chapters, return the one with the most metadata
+5. If a source throws (timeout, 403, etc.), log warning, record failure, skip to next source
+
+**Circuit breaker**: After 3 consecutive failures from a source (configurable), the orchestrator skips that source for 60 seconds (configurable). This prevents re-probing dead providers (MangaReader 522, MangaKakalot 403) on every call.
+
+```typescript
+new SourceOrchestrator(registry, {
+  circuitBreakerThreshold: 3,        // default: 3
+  circuitBreakerCooldownMs: 60_000,  // default: 60s
+})
+```
+
+### HttpClient
+
+All HTTP goes through `HttpClient` (wrapping `ofetch`). It provides:
+
+- **Retry with exponential backoff** — retries on 429 (respects `Retry-After` header), 500/502/503/504, and network errors. Formula: `baseDelay * 2^attempt + random(0, 250ms)`, capped at 30s. Default: 2 retries, 1000ms base delay.
+- **Per-domain rate limiting** — sliding-window `RateLimiter` class. Register via `client.setRateLimit('mangadex.org', new RateLimiter(5, 60_000))`.
+- **UA rotation pool** — 8 realistic browser User-Agent strings (Chrome, Firefox, Safari, Edge). Use `pickRandomUserAgent()` or let HttpClient rotate automatically.
+- **Browser-like headers** — `buildBrowserHeaders()` generates full Chrome request headers including `Sec-Fetch-*`, `sec-ch-ua`, `Accept-Encoding`, `Upgrade-Insecure-Requests`.
+
+```typescript
+import { HttpClient, RateLimiter, buildBrowserHeaders, pickRandomUserAgent } from '@skald-scan/sources'
+
+const client = new HttpClient({
+  timeoutMs: 15_000,
+  retry: 3,
+  retryDelayMs: 1_000,
+})
+
+// Register rate limits per domain
+client.setRateLimit('mangadex.org', new RateLimiter(5, 60_000, 1_000))
+client.setRateLimit('asurascans.com', new RateLimiter(3, 60_000))
+```
+
+### HTML parsing
+
+Providers that scrape HTML use the `Query` class — a cheerio-like wrapper over `node-html-parser`:
+
+```typescript
+import { load } from '@skald-scan/sources'
+
+const $ = load(htmlString)
+const title = $.find('h1.title').first().text()
+const links = $.find('a.chapter-link').map(el => el.attr('href')).toArray()
+```
+
+Why not cheerio? `node-html-parser` is ~3x faster, ships fewer deps, and works on Cloudflare Workers. The `Query` class bridges the API gap so provider code reads like cheerio.
 
 ### Error handling
 
@@ -134,72 +184,96 @@ class SourceError extends Error {
 }
 ```
 
-Providers map HTTP errors to these codes (404 → NOT_FOUND, 429 → RATE_LIMITED, 500 → UPSTREAM_ERROR).
+Providers map HTTP errors to these codes (404 -> NOT_FOUND, 429 -> RATE_LIMITED, 500 -> UPSTREAM_ERROR). The orchestrator catches all errors and records them for the circuit breaker.
 
-## Technology choices
+## Technology stack
 
 | Concern | Choice | Why |
 |---------|--------|-----|
-| HTTP client | Global `fetch` | Works on CF Workers + Node.js 18+ |
-| HTML parsing | `cheerio/slim` | htmlparser2 backend, CF Workers compatible (NOT default `cheerio` which uses parse5) |
-| Crypto | `globalThis.crypto` | Web Crypto API (NOT `node:crypto`) |
+| HTTP client | `ofetch` | Universal fetch wrapper, auto-parsing, works on CF Workers + Node.js |
+| HTML parsing | `node-html-parser` | ~3x faster than cheerio, fewer deps, CF Workers compatible |
+| Validation | `valibot` | Lightweight schema validation for MangaDex API responses |
+| GraphQL | `graphql-request` | AniList provider queries |
+| Crypto | `globalThis.crypto` | Web Crypto API (not `node:crypto`) |
 | Module system | Pure ESM | `"type": "module"` |
-| No axios | — | axios adapter needed; `fetch` is universal |
-| No puppeteer | — | CF Workers incompatible; scraping providers use `fetch` + `cheerio/slim` only |
 
 ## CF Workers compatibility
 
 All code uses only Web APIs available on Cloudflare Workers:
-- `fetch` (global)
-- `AbortSignal.timeout()` (for request timeouts)
+- `fetch` (global) via `ofetch`
+- `AbortSignal.timeout()` for request timeouts
 - `Headers`, `URLSearchParams`, `Response`
-- `crypto.randomUUID()` (for ID generation)
-- `cheerio/slim` (pure JS HTML parser)
+- `crypto.randomUUID()` for ID generation
+- `setTimeout` for retry delays and rate limiter
+- `node-html-parser` (pure JS HTML parser, no native deps)
 
 Zero `node:` imports. Zero `require()` calls. Verified with `npx tsc --noEmit`.
 
-## Reference: consumet.ts clone
+## Testing
 
-The consumet.ts reference is cloned at `packages/tmp/consumet.ts/` (gitignored). It contains 16,017 lines of TypeScript across 75 files covering manga, anime, movies, meta, and extractor providers.
+```bash
+# Unit tests (mocked HTTP, 227 tests)
+pnpm --filter @skald-scan/sources test
 
-Key patterns borrowed (clean-room, no code copied):
-- Class-per-file structure: one provider = one file implementing `MangaSource`
-- `compareTwoStrings` (Sørensen–Dice) for fuzzy title matching in meta providers
-- `cleanTitle` for title normalization (roman numerals → arabic, season removal)
-- `safeUnpack` for Dean Edwards packer-encoded JS (rewritten without eval)
+# Watch mode
+pnpm --filter @skald-scan/sources test:watch
 
-## Known limitations
+# Type check
+pnpm --filter @skald-scan/sources typecheck
+```
 
-1. **MangaKakalot**: Cloudflare blocks all server-to-server requests with 403. The adapter has warmup + retry logic, but without an anti-bot library, this provider won't work from a server context.
-
-2. **Comix**: The site migrated to a fully Next.js-rendered architecture. The old JSON API (`/api/v2/manga`) returns 404. Needs RSC (React Server Components) response parsing.
-
-3. **ComicK chapters**: Search works perfectly (50 results for Pandora Hearts), but the chapter listing API endpoint has changed. The old `/api/comics/<slug>/chapters` returns 404. Likely needs the same RSC approach as Comix.
-
-4. **MangaReader**: The site (`mangareader.to`) intermittently returns HTTP 522 (origin unreachable). This is a transient infrastructure issue, not a code problem. The adapter has a 45s timeout + single retry.
-
-5. **Pandora Hearts DMCA**: All 147 chapters on MangaDex and all 270 chapters on MangaHere are DMCA'd (`isUnavailable: true`). The images return 404 from the at-home server. This is expected — the fallback mechanism correctly reports "no source has downloadable content."
+Tests mock HTTP via custom `fetch` injection. Providers are tested with fixture HTML/JSON. The orchestrator test verifies fallback logic with fake sources that throw on cue.
 
 ## Adding a new provider
 
 1. Create `packages/sources/src/providers/{name}/index.ts`
 2. Implement `MangaSource` interface (4 methods)
-3. Add JSDoc on every public method
-4. Use `fetch` for HTTP, `cheerio/slim` for HTML
-5. Throw `SourceError` on failures with proper `code`
-6. Register in `packages/sources/src/builtins.ts`
-7. Export from `packages/sources/src/index.ts`
-8. Write tests in `packages/sources/src/__tests__/`
-9. Verify: `cd packages/sources && npx tsc --noEmit`
+3. Use `HttpClient` for HTTP requests, `load()` from `html.ts` for HTML parsing
+4. Throw `SourceError` on failures with proper `code`
+5. Register in `packages/sources/src/builtins.ts` with appropriate priority
+6. Export from `packages/sources/src/index.ts`
+7. Write tests in `packages/sources/src/__tests__/providers/{name}.test.ts`
+8. Verify: `pnpm --filter @skald-scan/sources typecheck && pnpm --filter @skald-scan/sources test`
 
-## Testing
+### Provider template
 
-```bash
-# Unit tests (mocked HTTP)
-pnpm --filter @skald-scan/sources test
+```typescript
+import { HttpClient, fetchText } from '../../http'
+import { load } from '../../html'
+import { SourceError } from '../../types'
+import type { MangaSource } from '../../interface'
+import type { SourceManga, SourceChapter, SourceChapterPage, SourceSearchResult } from '../../types'
 
-# Real API test (requires network)
-cd packages/sources && npx tsx pandora-real-test.ts
+export class MyProviderSource implements MangaSource {
+  readonly id = 'myprovider'
+  readonly name = 'My Provider'
+  private http: HttpClient
+
+  constructor() {
+    this.http = new HttpClient({ timeoutMs: 15_000, retry: 2 })
+  }
+
+  async searchManga(query: string) {
+    const html = await fetchText(this.http, `https://example.com/search?q=${encodeURIComponent(query)}`)
+    const $ = load(html)
+    // ... parse results
+    return { data: results, total: results.length }
+  }
+
+  async getManga(mangaId: string) { /* ... */ }
+  async getMangaChapters(mangaId: string) { /* ... */ }
+  async getChapterPages(chapterId: string) { /* ... */ }
+}
 ```
 
-The real API test searches "Pandora Hearts" across all 10 sources, reports which ones respond, and attempts to download chapter pages from the first source with available content.
+## Known limitations
+
+1. **MangaKakalot / JapScan**: Cloudflare blocks all server-to-server requests with 403. The circuit breaker skips them after 3 failures. A proxy or browser rendering service would be needed to unblock.
+
+2. **ComicK chapters**: Search works (50 results), but the chapter listing API endpoint changed. Needs RSC parsing rewrite.
+
+3. **Comix**: API migrated to Next.js RSC. Needs HTML scraping rewrite.
+
+4. **MangaReader**: Site intermittently returns HTTP 522 (origin unreachable). Circuit breaker handles this automatically.
+
+5. **DMCA'd content**: Some chapters on MangaDex and MangaHere are DMCA'd (`isUnavailable: true`). The fallback mechanism correctly reports these but cannot serve images.

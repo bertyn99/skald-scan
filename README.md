@@ -1,64 +1,93 @@
-# Nuxt Starter Template
+# skald-scan
 
-[![Nuxt UI](https://img.shields.io/badge/Made%20with-Nuxt%20UI-00DC82?logo=nuxt&labelColor=020420)](https://ui.nuxt.com)
+Self-hosted manga reader. Two Nuxt apps deploy to Cloudflare (Workers via Alchemy IaC) and share a Drizzle/SQLite schema + MangaDex sync pipeline + multi-source provider library.
 
-Use this template to get started with [Nuxt UI](https://ui.nuxt.com) quickly.
+## What this is
 
-- [Live demo](https://starter-template.nuxt.dev/)
-- [Documentation](https://ui.nuxt.com/docs/getting-started/installation/nuxt)
+A monorepo for a self-hosted manga reader with:
+- **Dashboard** (admin ops app, port 3000) — manga catalog, MangaDex sync pipeline, user management, storage
+- **Reader** (end-user app, port 3001) — stateless BFF proxy with offline support, fullscreen reader
+- **Shared** — Drizzle/D1 schema, domain types, MangaDex API client
+- **Sources** — 13-provider manga source library with circuit breaker and automatic fallback
 
-<a href="https://starter-template.nuxt.dev/" target="_blank">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://ui.nuxt.com/assets/templates/nuxt/starter-dark.png">
-    <source media="(prefers-color-scheme: light)" srcset="https://ui.nuxt.com/assets/templates/nuxt/starter-light.png">
-    <img alt="Nuxt Starter Template" src="https://ui.nuxt.com/assets/templates/nuxt/starter-light.png" width="830" height="466">
-  </picture>
-</a>
-
-> The starter template for Vue is on https://github.com/nuxt-ui-templates/starter-vue.
-
-## Quick Start
-
-```bash [Terminal]
-npm create nuxt@latest -- -t ui
-```
-
-## Deploy your own
-
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-name=starter&repository-url=https%3A%2F%2Fgithub.com%2Fnuxt-ui-templates%2Fstarter&demo-image=https%3A%2F%2Fui.nuxt.com%2Fassets%2Ftemplates%2Fnuxt%2Fstarter-dark.png&demo-url=https%3A%2F%2Fstarter-template.nuxt.dev%2F&demo-title=Nuxt%20Starter%20Template&demo-description=A%20minimal%20template%20to%20get%20started%20with%20Nuxt%20UI.)
-
-## Setup
-
-Make sure to install the dependencies:
+## Quick start
 
 ```bash
-pnpm install
+pnpm install          # installs deps + runs nuxt prepare in each app
+pnpm dev              # dashboard :3000, reader :3001
+pnpm test             # vitest across all packages
+pnpm typecheck        # vue-tsc / tsc
+pnpm lint             # eslint via @nuxt/eslint
 ```
 
-## Development Server
-
-Start the development server on `http://localhost:3000`:
+### Deploy
 
 ```bash
-pnpm dev
+pnpm deploy:infra     # provisions D1, R2, KV, Queue on Cloudflare
+pnpm deploy:apps      # deploys dashboard + reader via Alchemy
+pnpm deploy           # both, in sequence
 ```
 
-## Production
+Deploy secrets for dashboard: `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `READER_URL` (see `.env.example`).
 
-Build the application for production:
+## Repository layout
+
+```
+apps/dashboard     Admin ops app. Nuxt 3 + Better Auth + Drizzle. Owns all API routes.
+apps/reader        End-user reader. Nuxt 4. Proxies /api/proxy/* → dashboard /api/*.
+packages/shared    @skald-scan/shared: Drizzle schema, enums, MangaDex client, types.
+packages/sources   @skald-scan/sources: 13 manga providers + orchestrator. Standalone.
+alchemy.run.ts     Root IaC: D1, R2, KV, Queue.
+```
+
+## Documentation
+
+- **[Architecture](docs/ARCHITECTURE.md)** — full monorepo architecture, data flow, API tiers, auth, sync pipeline
+- **[Sources package](packages/sources/README.md)** — provider library, orchestrator, HttpClient, adding new providers
+- **[AGENTS.md](AGENTS.md)** — high-signal context for AI agents working in this repo
+
+## Tech stack
+
+| Layer | Tech |
+|-------|------|
+| Framework | Nuxt 3 (dashboard) / Nuxt 4 (reader) + Nitro |
+| Database | Cloudflare D1 (SQLite) + Drizzle ORM |
+| Storage | Cloudflare R2 |
+| Sessions | Cloudflare KV |
+| Queue | Cloudflare Queues |
+| Auth | Better Auth (email/password + Bearer) |
+| UI | Nuxt UI v3 + Tailwind v4 |
+| IaC | Alchemy |
+| Monorepo | pnpm workspaces + Turborepo |
+| Deployment | Cloudflare Workers (cloudflare_module preset) |
+
+## MangaDex sync flow
+
+```
+POST /api/mangadex/import → queue(import-manga)
+  → handleImportManga()     insert manga + mangaDexSync + translations
+  → queue(sync-chapters)
+    → handleSyncChapters()  upsert chapter list from MangaDex
+    → queue(download-pages) per new chapter
+      → handleDownloadPages()  download page images to R2
+
+Cron (every 30 min)
+  → handleScheduledSync()   find due manga, re-enqueue sync-chapters
+```
+
+Every queue worker checks the `processedJobs` table for idempotency.
+
+## Testing
 
 ```bash
-pnpm build
+pnpm test                                # all packages
+pnpm --filter dashboard test             # dashboard only
+pnpm --filter @skald-scan/shared test     # shared only
+pnpm --filter @skald-scan/sources test    # sources only (227 tests)
 ```
 
-Locally preview production build:
+CI (`.github/workflows/ci.yml`) runs `lint`, `typecheck`, and `test`. Node 22, pnpm cached.
 
-```bash
-pnpm preview
-```
+## License
 
-Check out the [deployment documentation](https://nuxt.com/docs/getting-started/deployment) for more information.
-
-## Renovate integration
-
-Install [Renovate GitHub app](https://github.com/apps/renovate/installations/select_target) on your repository and you are good to go.
+Private project.

@@ -2,14 +2,16 @@
 //
 // Talks to https://www.mangakakalot.gg. The site is a hybrid: search, series
 // metadata, and chapter reader pages are server-rendered HTML (parsed with
-// cheerio), while the chapter list is served as JSON from
-// `/api/manga/{id}/chapters`. The host sits behind Cloudflare, so we send
-// browser-like headers and a Referer and retry once on challenge responses.
+// node-html-parser via the shared html.ts wrapper), while the chapter list is
+// served as JSON from `/api/manga/{id}/chapters`. The host sits behind
+// Cloudflare, so we send browser-like headers and a Referer and retry once on
+// challenge responses.
 //
 // The adapter owns every MangaKakalot-specific selector/URL and is the only
 // place that knows what a MangaKakalot URL looks like.
 
-import { load } from 'cheerio/slim'
+import { absolutize, load, wrap } from '../../html'
+import { HttpClient } from '../../http'
 
 import { MangaStatus } from '../../constants'
 import type { MangaSource } from '../../interface'
@@ -82,19 +84,27 @@ export class MangaKakalotSource implements MangaSource {
   readonly id = 'mangakakalot'
   readonly name = 'MangaKakalot'
 
-  private readonly fetchFn: typeof fetch
+  private readonly httpClient: HttpClient
   private readonly baseUrl: string
-  private readonly timeoutMs: number
-  private readonly userAgent: string
 
   /**
    * @param options - Optional overrides (fetch, baseUrl, timeoutMs, userAgent).
    */
   constructor(options: MangaKakalotSourceOptions = {}) {
-    this.fetchFn = options.fetch ?? fetch
     this.baseUrl = (options.baseUrl ?? DEFAULT_BASE_URL).replace(/\/$/, '')
-    this.timeoutMs = options.timeoutMs ?? 25_000
-    this.userAgent = options.userAgent ?? DEFAULT_USER_AGENT
+    this.httpClient = new HttpClient({
+      fetch: options.fetch,
+      timeoutMs: options.timeoutMs ?? 25_000,
+      headers: {
+        'User-Agent': options.userAgent ?? DEFAULT_USER_AGENT,
+        'Accept-Language': 'en-GB,en;q=0.9,en-US;q=0.8',
+        'Accept-Encoding': 'gzip, deflate, br',
+        Connection: 'keep-alive',
+        'Cache-Control': 'max-age=0',
+        Referer: this.baseUrl,
+        'Sec-Fetch-Site': 'same-origin',
+      },
+    })
   }
 
   /**
@@ -129,19 +139,19 @@ export class MangaKakalotSource implements MangaSource {
     const $ = load(html)
     const results: SourceSearchResult[] = []
 
-    $('.panel_story_list .story_item').each((_, el) => {
-      const $el = $(el)
+    $.find('.panel_story_list .story_item').each((_, el) => {
+      const $el = wrap(el)
       const href = $el.find('a').first().attr('href') ?? ''
       const id = lastPathSegment(href)
       const title = $el.find('h3 a').text().trim()
-      const cover = $el.find('a:first img').attr('src') ?? null
+      const cover = $el.find('a').first().find('img').attr('src') ?? null
 
       if (id && title) {
         results.push({
           id,
           title,
           description: null,
-          coverUrl: cover ? this.absolutize(cover) : null,
+          coverUrl: cover ? absolutize(this.baseUrl, cover) : null,
           status: null,
           tags: [],
         })
@@ -169,17 +179,17 @@ export class MangaKakalotSource implements MangaSource {
     const html = await this.fetchHtml(`${this.baseUrl}/manga/${mangaId.replace(/^\//, '')}`)
     const $ = load(html)
 
-    const root = $('.manga-info-top')
-    const title = root.find('.manga-info-text li:eq(0) h1').text().trim()
+    const root = $.find('.manga-info-top')
+    const title = root.find('.manga-info-text li').eq(0).find('h1').text().trim()
     if (!title) {
       throw new SourceError(`MangaKakalot manga not found: ${mangaId}`, 'NOT_FOUND')
     }
 
     const cover = root.find('.manga-info-pic img').attr('src') ?? null
-    const author = root.find('.manga-info-text li:eq(1) a').text().trim() || null
-    const statusText = root.find('.manga-info-text li:eq(2)').text().split(':')[1]?.trim() ?? ''
-    const description = $('#noidungm').text().trim() || null
-    const genresText = root.find('.manga-info-text li:eq(6)').text().split(':')[1]?.trim() ?? ''
+    const author = root.find('.manga-info-text li').eq(1).find('a').text().trim() || null
+    const statusText = root.find('.manga-info-text li').eq(2).text().split(':')[1]?.trim() ?? ''
+    const description = $.find('#noidungm').text().trim() || null
+    const genresText = root.find('.manga-info-text li').eq(6).text().split(':')[1]?.trim() ?? ''
     const tags = genresText.split(',').map((g) => g.trim()).filter(Boolean)
 
     return {
@@ -190,7 +200,7 @@ export class MangaKakalotSource implements MangaSource {
       tags,
       author,
       artist: null,
-      coverUrl: cover ? this.absolutize(cover) : null,
+      coverUrl: cover ? absolutize(this.baseUrl, cover) : null,
       translations: singleLanguageTranslations(title, description, tags),
     }
   }
@@ -264,10 +274,10 @@ export class MangaKakalotSource implements MangaSource {
     const $ = load(html)
 
     const pages: SourceChapterPage[] = []
-    $('.container-chapter-reader > img').each((_, el) => {
-      const src = $(el).attr('src')
+    $.find('.container-chapter-reader > img').each((_, el) => {
+      const src = wrap(el).attr('src')
       if (!src) return
-      pages.push({ url: this.absolutize(src) })
+      pages.push({ url: absolutize(this.baseUrl, src) })
     })
 
     return pages
@@ -322,31 +332,8 @@ export class MangaKakalotSource implements MangaSource {
    * @throws {SourceError} 'UPSTREAM_ERROR' on failure, 'RATE_LIMITED' on 429.
    */
   private async requestWithRetry(url: string, acceptHeaders: Record<string, string>): Promise<Response> {
-    const baseHeaders: Record<string, string> = {
-      'User-Agent': this.userAgent,
-      'Accept-Language': 'en-GB,en;q=0.9,en-US;q=0.8',
-      'Accept-Encoding': 'gzip, deflate, br',
-      Connection: 'keep-alive',
-      'Cache-Control': 'max-age=0',
-      Referer: this.baseUrl,
-      'Sec-Fetch-Site': 'same-origin',
-      ...acceptHeaders,
-    }
-
     for (let attempt = 0; attempt < 2; attempt++) {
-      let response: Response
-      try {
-        response = await this.fetchFn(url, {
-          headers: baseHeaders,
-          signal: this.timeoutMs > 0 ? AbortSignal.timeout(this.timeoutMs) : undefined,
-        })
-      } catch (err) {
-        throw new SourceError(
-          `MangaKakalot network error: ${err instanceof Error ? err.message : String(err)}`,
-          'UPSTREAM_ERROR',
-          err,
-        )
-      }
+      const response = await this.httpClient.request(url, { headers: acceptHeaders })
 
       if (response.status === 429) {
         throw new SourceError('MangaKakalot rate limited (429)', 'RATE_LIMITED')
@@ -368,13 +355,6 @@ export class MangaKakalotSource implements MangaSource {
     }
 
     throw new SourceError('MangaKakalot: Cloudflare challenge persisted after retry', 'UPSTREAM_ERROR')
-  }
-
-  /** Resolve a possibly-relative URL against the site base URL. */
-  private absolutize(href: string): string {
-    if (/^https?:\/\//i.test(href)) return href
-    if (href.startsWith('//')) return `https:${href}`
-    return `${this.baseUrl}/${href.replace(/^\//, '')}`
   }
 }
 

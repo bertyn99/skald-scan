@@ -10,11 +10,14 @@ import { AsuraScansSource } from './providers/asurascans/index'
 import { WeebCentralSource } from './providers/weebcentral/index'
 import { MangaKakalotSource } from './providers/mangakakalot/index'
 import { ComixSource } from './providers/comix/index'
+import { OlympusXYZSource } from './providers/olympusxyz/index'
+import { JapScanSource } from './providers/japscan/index'
+import { FlameComicsSource } from './providers/flamecomics/index'
 
 /**
  * Built-in source registry definition.
  *
- * All 10 providers from the consumet.ts manga category are registered here.
+ * All 13 providers are registered here.
  * Sources are ordered by priority: FULL (search + chapters + pages) first,
  * then METADATA-only (search + manga info, no chapters/pages).
  *
@@ -36,8 +39,11 @@ export const BUILTIN_SOURCES: BuiltinSources = {
     { id: 'weebcentral', priority: 'FULL', create: () => new WeebCentralSource() },
     { id: 'mangakakalot', priority: 'FULL', create: () => new MangaKakalotSource() },
     { id: 'comix', priority: 'FULL', create: () => new ComixSource() },
+    { id: 'olympusxyz', priority: 'FULL', create: () => new OlympusXYZSource() },
+    { id: 'flamecomics', priority: 'FULL', create: () => new FlameComicsSource() },
 
     // ── METADATA priority: search + manga info only, NO chapters/pages ──
     { id: 'anilist', priority: 'METADATA', create: () => new AniListSource() },
+    { id: 'japscan', priority: 'METADATA', create: () => new JapScanSource() },
   ],
 }

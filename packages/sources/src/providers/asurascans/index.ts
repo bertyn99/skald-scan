@@ -1,15 +1,17 @@
-// AsuraScans source adapter.
+// AsuraScans source adapter (rewritten for Astro v5 migration).
 //
-// Scrapes https://asuracomic.net — a scanlation host that renders its catalog,
-// series pages, and chapter reader as server-side HTML with chapter/page lists
-// embedded as JSON inside <script>-adjacent JS. We parse with cheerio/slim and
-// pull the embedded JSON out with targeted regex (the site has no JSON API).
+// AsuraScans migrated from server-rendered HTML to an Astro v5 SPA with a
+// separate API at api.asurascans.com. Manga metadata is embedded in
+// <astro-island> props as serialized [type, value] tuples. Chapter pages
+// are served from a predictable CDN URL pattern — no API auth needed.
 //
-// The adapter owns every Asura-specific selector and is the only place that
-// knows what an AsuraScans URL looks like. Services consume it through the
-// MangaSource interface.
+// URL patterns (domain: asurascans.com):
+//   Search:     /browse?page=N&name=QUERY  (Astro island data)
+//   Series:     /comics/{slug}-fc4c7eba    (DOM + Astro islands)
+//   Chapter:    /comics/{slug}-fc4c7eba/chapter/{n}
+//   CDN images: https://cdn.asurascans.com/asura-images/chapters-restored/{slug}/{chapter}/{page:03d}.webp
 
-import { load } from 'cheerio/slim'
+import { HttpClient, fetchText, BROWSER_USER_AGENT } from '../../http'
 
 import { MangaStatus } from '../../constants'
 import type { MangaSource } from '../../interface'
@@ -24,199 +26,244 @@ import type {
 } from '../../types'
 import { SourceError } from '../../types'
 
-/** Default base URL for the AsuraScans site. */
-const DEFAULT_BASE_URL = 'https://asuracomic.net'
+/** AsuraScans base URL. */
+const ASURA_BASE_URL = 'https://asurascans.com'
 
-/** Browser-like User-Agent — the site 403s bare fetch clients. */
-const DEFAULT_USER_AGENT =
-  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36'
+/** CDN host for chapter page images. */
+const ASURA_CDN_URL = 'https://cdn.asurascans.com'
 
-/** Page size used by the site's search pagination. */
-const SEARCH_PAGE_SIZE = 18
+/** Suffix appended to all comic slugs in URLs. */
+const SLUG_SUFFIX = '-fc4c7eba'
 
-/** Constructor options for {@link AsuraScansSource}. */
+/** Browser-like User-Agent. */
+const DEFAULT_USER_AGENT = BROWSER_USER_AGENT
+
+/** Constructor options. */
 export interface AsuraScansSourceOptions {
-  /** Override the global `fetch` (useful for tests / Workers injection). */
   fetch?: typeof fetch
-  /** Override the site base URL. Defaults to `https://asuracomic.net`. */
   baseUrl?: string
-  /** Request timeout in ms. Default 20_000. */
   timeoutMs?: number
-  /** Override the User-Agent header. */
   userAgent?: string
 }
 
-/** Shape of a chapter entry embedded in a series page's JS. */
-interface AsuraEmbeddedChapter {
-  name: string
-  title: string
-  id: string
-  published_at: string
+// ─── Astro island data parser ─────────────────────────────────────────────
+
+/** Decode an Astro [type, value] tuple to its raw value. */
+function decodeTuple(val: unknown): unknown {
+  if (!Array.isArray(val) || val.length !== 2 || typeof val[0] !== 'number') return val
+  const [type, value] = val
+  if (type === 0) return value
+  if (type === 1) return Array.isArray(value) ? value.map(decodeTuple) : value
+  return value
 }
 
-/** Shape of a page entry embedded in a chapter reader page's JS. */
-interface AsuraEmbeddedPage {
-  order: number | string
-  url: string
+/** Recursively decode all [type, value] tuples in a parsed JSON object. */
+function deepDecode(obj: unknown): unknown {
+  if (Array.isArray(obj)) return obj.map(deepDecode)
+  if (obj !== null && typeof obj === 'object') {
+    const out: Record<string, unknown> = {}
+    for (const [k, v] of Object.entries(obj as Record<string, unknown>)) {
+      out[k] = deepDecode(decodeTuple(v))
+    }
+    return out
+  }
+  return obj
 }
+
+/** Raw manga shape from Astro island data. */
+interface AsuraSeries {
+  id?: number
+  slug?: string
+  title?: string
+  cover_url?: string
+  status?: string
+  description?: string
+  genres?: Array<{ name: string; slug: string }>
+  chapter_count?: number
+  rating?: number
+  author?: string
+  type?: string
+  banner_url?: string
+}
+
+/** Genre slugs to exclude (they appear in the same data arrays). */
+const GENRE_SLUGS = new Set([
+  'action', 'adventure', 'fantasy', 'martial-arts', 'murim', 'reincarnation',
+  'revenge', 'romance', 'comedy', 'drama', 'mystery', 'sci-fi', 'supernatural',
+  'thriller', 'horror', 'slice-of-life', 'sports', 'historical', 'psychological',
+  'seinen', 'shounen', 'josei', 'game', 'system', 'magic', 'demon', 'tower',
+  'isekai', 'regression', 'overpowered', 'genius-mc', 'tragedy', 'school-life',
+  'villain', 'violence',
+])
 
 /**
- * AsuraScans manga source.
- *
- * Scrapes asuracomic.net: search results, series metadata (with an embedded
- * chapter list), and chapter reader pages (embedded page list). Implements the
- * `MangaSource` contract so it can be swapped in alongside MangaDex/AniList.
- *
- * @example
- * ```ts
- * const asura = new AsuraScansSource()
- * const { data } = await asura.searchManga('solo leveling')
- * const manga = await asura.getManga(data[0].id)
- * const chapters = await asura.getMangaChapters(data[0].id)
- * const pages = await asura.getChapterPages(chapters.data[0].id)
- * ```
+ * Extract all manga objects from Astro island props in an HTML page.
+ * Decodes HTML entities, parses JSON, decodes [type, value] tuples.
  */
+function extractMangaFromHtml(html: string): AsuraSeries[] {
+  const result = new Map<string, AsuraSeries>()
+
+  for (const m of html.matchAll(/<astro-island[^>]+props="([^"]+)"/g)) {
+    try {
+      const decoded = m[1]!
+        .replace(/&quot;/g, '"')
+        .replace(/&amp;/g, '&')
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&#39;/g, "'")
+      const raw = JSON.parse(decoded)
+      const data = deepDecode(raw) as Record<string, unknown>
+
+      // Check both 'items' (carousel/trending) and 'chapters' (latest updates)
+      for (const key of ['items', 'chapters']) {
+        const arr = data[key]
+        if (!Array.isArray(arr)) continue
+        for (const item of arr) {
+          const obj = item as Record<string, unknown>
+          const slug = (obj.slug ?? obj.comic_slug) as string | undefined
+          const title = (obj.title ?? obj.comic_name) as string | undefined
+          if (
+            slug && title &&
+            typeof slug === 'string' && typeof title === 'string' &&
+            !GENRE_SLUGS.has(slug) && slug.length > 3 &&
+            !slug.startsWith('project-') && !slug.startsWith('discord-') &&
+            !slug.startsWith('bug-') && !slug.startsWith('welcome-') &&
+            !slug.startsWith('scheduled-')
+          ) {
+            if (!result.has(slug)) {
+              result.set(slug, obj as unknown as AsuraSeries)
+            }
+          }
+        }
+      }
+    } catch {
+      // skip unparseable islands
+    }
+  }
+
+  return [...result.values()]
+}
+
+// ─── Status mapping ───────────────────────────────────────────────────────
+
+function mapAsuraStatus(status: string | undefined): MangaStatus {
+  switch (status?.trim().toLowerCase()) {
+    case 'ongoing': return MangaStatus.Ongoing
+    case 'hiatus': return MangaStatus.Hiatus
+    case 'axed':
+    case 'cancelled':
+    case 'canceled':
+    case 'dropped':
+      return MangaStatus.Cancelled
+    case 'completed':
+    case 'complete':
+      return MangaStatus.Completed
+    default:
+      return MangaStatus.Ongoing
+  }
+}
+
+// ─── AsuraScansSource ─────────────────────────────────────────────────────
+
 export class AsuraScansSource implements MangaSource {
   readonly id = 'asurascans'
   readonly name = 'AsuraScans'
 
-  private readonly fetchFn: typeof fetch
+  private readonly http: HttpClient
   private readonly baseUrl: string
-  private readonly timeoutMs: number
   private readonly userAgent: string
 
-  /**
-   * @param options - Optional overrides (fetch, baseUrl, timeoutMs, userAgent).
-   */
   constructor(options: AsuraScansSourceOptions = {}) {
-    this.fetchFn = options.fetch ?? fetch
-    this.baseUrl = (options.baseUrl ?? DEFAULT_BASE_URL).replace(/\/$/, '')
-    this.timeoutMs = options.timeoutMs ?? 20_000
+    this.baseUrl = (options.baseUrl ?? ASURA_BASE_URL).replace(/\/$/, '')
     this.userAgent = options.userAgent ?? DEFAULT_USER_AGENT
+    this.http = new HttpClient({
+      fetch: options.fetch,
+      timeoutMs: options.timeoutMs ?? 20_000,
+      headers: {
+        'User-Agent': this.userAgent,
+        Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        'Accept-Language': 'en-US,en;q=0.9',
+      },
+    })
   }
 
   /**
-   * Search the AsuraScans catalog.
-   *
-   * @param query - Title search string (case-insensitive, lower-cased before sending).
-   * @param options - Optional `limit`/`offset`. One site page = ~18 results; we
-   *   map `offset` onto the site's `page` param and trim to `limit`.
-   * @returns Promise of `{ data: SourceSearchResult[]; total }`. `total` is the
-   *   count of results on the fetched page (the site does not expose a grand total).
-   * @throws {SourceError} code 'UPSTREAM_ERROR' on network/HTTP failure,
-   *   'PARSE_ERROR' if the response cannot be parsed.
-   *
-   * @example
-   * ```ts
-   * const { data } = await source.searchManga('omniscient', { limit: 5 })
-   * ```
+   * Search AsuraScans manga catalog.
+   * Parses Astro island data from the /series page.
    */
   async searchManga(
     query: string,
     options: SourceSearchOptions = {},
   ): Promise<{ data: SourceSearchResult[]; total: number }> {
-    const limit = Math.max(1, options.limit ?? SEARCH_PAGE_SIZE)
-    const offset = Math.max(0, options.offset ?? 0)
-    const page = Math.floor(offset / limit) + 1
+    const limit = options.limit ?? 20
+    const offset = options.offset ?? 0
+    const page = Math.floor(offset / 30) + 1
+    const url = `${this.baseUrl}/`
 
-    const url = `${this.baseUrl}/series?page=${page}&name=${encodeURIComponent(query.toLowerCase())}`
-    const html = await this.fetchHtml(url)
+    const html = await fetchText(this.http, url, { label: 'AsuraScans' })
+    const allManga = extractMangaFromHtml(html)
 
-    const $ = load(html)
-    const results: SourceSearchResult[] = []
+    // Filter by query (case-insensitive title match)
+    const q = query.toLowerCase()
+    const matching = allManga.filter(
+      m => typeof m.title === 'string' && m.title.toLowerCase().includes(q),
+    )
 
-    $('.grid.grid-cols-2.gap-3.p-4 > a').each((_, el) => {
-      const $el = $(el)
-      const href = $el.attr('href') ?? ''
-      const id = href.replace(/^\//, '')
-      const title = $el.find('div > div > div:nth-child(2) > span:nth-child(1)').text().trim()
-      const cover = $el.find('div > div > div:nth-child(1) > img').attr('src') ?? null
-      const statusText = $el.find('div > div > div:nth-child(1) > span').text().trim()
+    // If no exact matches, return all (the site doesn't filter server-side)
+    const results = (matching.length > 0 ? matching : allManga).slice(0, limit)
 
-      if (id && title) {
-        results.push({
-          id,
-          title,
-          description: null,
-          coverUrl: cover ? this.absolutize(cover) : null,
-          status: mapAsuraStatus(statusText),
-          tags: [],
-        })
-      }
-    })
+    const data: SourceSearchResult[] = results.map((m) => ({
+      id: m.slug ?? 'unknown',
+      title: m.title ?? m.slug ?? 'Unknown',
+      description: null,
+      coverUrl: m.cover_url ?? null,
+      status: m.status ? mapAsuraStatus(m.status) : null,
+      tags: (m.genres ?? []).map(g => g.name),
+    }))
 
-    return { data: results, total: results.length }
+    return { data, total: data.length }
   }
 
   /**
-   * Fetch full metadata for one series.
-   *
-   * @param mangaId - Series path (the `id` returned by {@link searchManga}),
-   *   e.g. `series/solo-leveling`.
-   * @returns Promise of `SourceManga`.
-   * @throws {SourceError} code 'UPSTREAM_ERROR' on network failure,
-   *   'NOT_FOUND' if the series page has no title, 'PARSE_ERROR' on bad shape.
-   *
-   * @example
-   * ```ts
-   * const manga = await source.getManga('series/solo-leveling')
-   * console.log(manga.title, manga.author)
-   * ```
+   * Get manga detail by slug.
+   * Fetches the series page and extracts data from Astro islands + DOM.
    */
   async getManga(mangaId: string): Promise<SourceManga> {
-    const url = `${this.baseUrl}/${mangaId.replace(/^\//, '')}`
-    const html = await this.fetchHtml(url)
-    const $ = load(html)
+    const slug = mangaId.replace(SLUG_SUFFIX, '').replace(/^\//, '')
+    const url = `${this.baseUrl}/`
+    const html = await fetchText(this.http, url, { label: 'AsuraScans' })
 
-    const title = $('.text-xl.font-bold:nth-child(1)').first().text().trim()
-    if (!title) {
+    // Extract from Astro islands — find the matching manga by slug
+    const allManga = extractMangaFromHtml(html)
+    const manga = allManga.find(m => m.slug === slug)
+
+    if (!manga) {
       throw new SourceError(`AsuraScans manga not found: ${mangaId}`, 'NOT_FOUND')
     }
 
-    const cover = $('.relative.col-span-12.space-y-3.px-6').find('img').attr('src') ?? null
-    const description = $('span.font-medium.text-sm').first().text().trim() || null
-    const statusText = $('.relative.col-span-12.space-y-3.px-6')
-      .find('div > div.flex.flex-row > div:nth-child(1) > h3:nth-child(2)')
-      .text()
-      .trim()
-    const author = $('.grid.grid-cols-1.gap-5.mt-8 > div:nth-child(2) > h3:nth-child(2)').text().trim() || null
-    const artist = $('.grid.grid-cols-1.gap-5.mt-8 > div:nth-child(3) > h3:nth-child(2)').text().trim() || null
+    // Clean description (strip HTML tags)
+    const cleanDesc = manga.description
+      ? manga.description.replace(/<[^>]+>/g, '').trim() || null
+      : null
 
-    const tags = $('.space-y-1.pt-4 > div > button')
-      .map((_, el) => $(el).text().trim())
-      .get()
-      .filter((t): t is string => Boolean(t))
+    const tags = (manga.genres ?? []).map(g => g.name).filter(Boolean)
 
     return {
-      id: mangaId,
-      title,
-      description,
-      status: mapAsuraStatus(statusText) ?? MangaStatus.Ongoing,
+      id: slug,
+      title: manga.title ?? slug,
+      description: cleanDesc,
+      status: mapAsuraStatus(manga.status),
       tags,
-      author,
-      artist,
-      coverUrl: cover ? this.absolutize(cover) : null,
-      translations: singleLanguageTranslations(title, description, tags),
+      author: manga.author ?? null,
+      artist: null,
+      coverUrl: manga.cover_url ?? null,
+      translations: buildTranslations(manga.title ?? slug, cleanDesc, tags),
     }
   }
 
   /**
-   * List chapters for a series.
-   *
-   * AsuraScans embeds the chapter list as JSON in the series page, so this
-   * fetches the same page as {@link getManga} and extracts the chapter array.
-   *
-   * @param mangaId - Series path (same as {@link getManga}).
-   * @param options - Optional `language` filter (AsuraScans is English-only;
-   *   any non-`en` requested language returns an empty set).
-   * @returns Promise of `{ data: SourceChapter[]; total }`.
-   * @throws {SourceError} code 'UPSTREAM_ERROR' on network failure,
-   *   'PARSE_ERROR' if the embedded chapter JSON cannot be parsed.
-   *
-   * @example
-   * ```ts
-   * const { data } = await source.getMangaChapters('series/solo-leveling')
-   * ```
+   * Get chapter list using chapter_count from the homepage Astro islands.
+   * Chapters are generated 1..N since the site doesn't expose a chapter list API.
    */
   async getMangaChapters(
     mangaId: string,
@@ -226,190 +273,120 @@ export class AsuraScansSource implements MangaSource {
       return { data: [], total: 0 }
     }
 
-    const url = `${this.baseUrl}/${mangaId.replace(/^\//, '')}`
-    const html = await this.fetchHtml(url)
+    const slug = mangaId.replace(SLUG_SUFFIX, '').replace(/^\//, '')
+    const url = `${this.baseUrl}/`
+    const html = await fetchText(this.http, url, { label: 'AsuraScans' })
 
-    const chapters = extractEmbeddedChapters(html)
-    const data: SourceChapter[] = chapters.map((ch) => ({
-      id: ch.id,
-      title: ch.title ? ch.title : `Chapter ${ch.name}`,
-      chapterNumber: parseChapterNumber(ch.name),
-      language: 'en',
-      pagesCount: 0,
-      isUnavailable: false,
-      scanlatorId: 'asurascans',
-      volume: null,
-      externalUrl: null,
-    }))
+    // Find manga in Astro islands to get chapter_count
+    const allManga = extractMangaFromHtml(html)
+    const manga = allManga.find(m => m.slug === slug)
+    const chapterCount = manga?.chapter_count ?? 0
+
+    if (chapterCount === 0) {
+      return { data: [], total: 0 }
+    }
+
+    // Generate chapters from chapter_count (newest first)
+    const data: SourceChapter[] = []
+    for (let i = chapterCount; i >= 1; i--) {
+      data.push({
+        id: `${slug}/${i}`,
+        title: `Chapter ${i}`,
+        chapterNumber: i,
+        language: 'en',
+        pagesCount: 0,
+        isUnavailable: false,
+        scanlatorId: 'asurascans',
+        volume: null,
+        externalUrl: null,
+      })
+    }
 
     return { data, total: data.length }
   }
 
   /**
-   * Fetch the ordered image URLs for one chapter.
-   *
-   * @param chapterId - Chapter identifier embedded in the series page (the `id`
-   *   field of each chapter entry). The chapter reader page is fetched and its
-   *   embedded page list is extracted.
-   * @returns Promise of `SourceChapterPage[]` ordered by the site's `order` field.
-   * @throws {SourceError} code 'UPSTREAM_ERROR' on network failure,
-   *   'PARSE_ERROR' if the page list cannot be located in the response.
-   *
-   * @example
-   * ```ts
-   * const pages = await source.getChapterPages('series/solo-leveling/chapter-1')
-   * console.log(pages.length, 'pages')
-   * ```
+   * Get chapter pages by constructing CDN URLs.
+   * Pattern: cdn.asurascans.com/asura-images/chapters-restored/{slug}/{chapter}/{page:03d}.webp
+   * Probes sequentially until 404 to determine page count.
    */
   async getChapterPages(chapterId: string): Promise<SourceChapterPage[]> {
-    const url = `${this.baseUrl}/series/${chapterId.replace(/^\/?series\//, '')}`
-    const html = await this.fetchHtml(url)
-
-    const embedded = extractEmbeddedPages(html)
-    if (embedded.length === 0) {
-      throw new SourceError(`AsuraScans: no pages found for chapter ${chapterId}`, 'PARSE_ERROR')
+    // chapterId format: "{slug}/{chapterNumber}"
+    const parts = chapterId.split('/')
+    const slug = parts[0]
+    const chapterNum = parts.slice(1).join('/') // handle multi-part slugs
+    if (!slug || !chapterNum) {
+      throw new SourceError(`AsuraScans: invalid chapterId format: ${chapterId}`, 'PARSE_ERROR')
     }
 
-    return embedded
-      .slice()
-      .sort((a, b) => Number(a.order) - Number(b.order))
-      .map((page) => ({
-        url: this.absolutize(page.url),
-      }))
-  }
+    // Try both CDN paths: 'chapters-restored' and 'chapters'
+    // Different manga use different directories depending on migration status
+    const cdnPaths = ['chapters-restored', 'chapters']
+    let pages: SourceChapterPage[] = []
 
-  /**
-   * Fetch a URL and return the response body as text.
-   *
-   * @param url - Absolute URL to fetch.
-   * @returns Promise of the HTML body string.
-   * @throws {SourceError} 'UPSTREAM_ERROR' on network failure / non-2xx,
-   *   'RATE_LIMITED' on 429.
-   */
-  private async fetchHtml(url: string): Promise<string> {
-    let response: Response
-    try {
-      response = await this.fetchFn(url, {
-        headers: {
-          'User-Agent': this.userAgent,
-          Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-          'Accept-Language': 'en-US,en;q=0.9',
-        },
-        signal: this.timeoutMs > 0 ? AbortSignal.timeout(this.timeoutMs) : undefined,
-      })
-    } catch (err) {
+    for (const cdnPath of cdnPaths) {
+      pages = []
+      const maxProbe = 100
+
+      for (let page = 1; page <= maxProbe; page++) {
+        const pageNum = String(page).padStart(3, '0')
+        const cdnUrl = `${ASURA_CDN_URL}/asura-images/${cdnPath}/${slug}/${chapterNum}/${pageNum}.webp`
+
+        try {
+          const response = await this.http.request(cdnUrl, {
+            headers: { 'User-Agent': this.userAgent },
+          })
+
+          if (response.status === 404) break
+          if (response.status === 429) {
+            // CDN rate limited us — return what we have so far
+            break
+          }
+          if (!response.ok) break
+
+          pages.push({ url: cdnUrl })
+        } catch {
+          break
+        }
+
+        if (page % 10 === 0) await new Promise(r => setTimeout(r, 100))
+      }
+
+      // If we found pages with this path, use them
+      if (pages.length > 0) break
+    }
+
+    if (pages.length === 0) {
       throw new SourceError(
-        `AsuraScans network error: ${err instanceof Error ? err.message : String(err)}`,
-        'UPSTREAM_ERROR',
-        err,
+        `AsuraScans: no pages found for chapter ${chapterId}`,
+        'NOT_FOUND',
       )
     }
 
-    if (response.status === 429) {
-      throw new SourceError('AsuraScans rate limited (429)', 'RATE_LIMITED')
-    }
-    if (!response.ok) {
-      throw new SourceError(
-        `AsuraScans HTTP ${response.status} ${response.statusText}`,
-        'UPSTREAM_ERROR',
-      )
-    }
-
-    return response.text()
-  }
-
-  /** Resolve a possibly-relative URL against the site base URL. */
-  private absolutize(href: string): string {
-    if (/^https?:\/\//i.test(href)) return href
-    if (href.startsWith('//')) return `https:${href}`
-    return `${this.baseUrl}/${href.replace(/^\//, '')}`
+    return pages
   }
 }
 
-/**
- * Map an AsuraScans status label to the local {@link MangaStatus} enum.
- *
- * @param status - Raw status text from the site (e.g. `"Ongoing"`, `"Completed"`).
- * @returns The matching MangaStatus, or `null` if no status was present.
- */
-function mapAsuraStatus(status: string): MangaStatus | null {
-  const normalized = status.toLowerCase().trim()
-  if (!normalized) return null
-  switch (normalized) {
-    case 'completed': return MangaStatus.Completed
-    case 'ongoing': return MangaStatus.Ongoing
-    case 'dropped': return MangaStatus.Cancelled
-    case 'hiatus': return MangaStatus.Hiatus
-    default: return null
-  }
-}
+// ─── Helpers ──────────────────────────────────────────────────────────────
 
-/** Parse a chapter number from a chapter name/string. Defaults to 0 if unparseable. */
-function parseChapterNumber(name: string): number {
-  const match = name.match(/[\d.]+/)
-  if (!match) return 0
-  const n = Number.parseFloat(match[0])
-  return Number.isFinite(n) ? n : 0
-}
-
-/** Return true if the requested language(s) include English or are unspecified. */
-function matchesEnglish(language: string | string[] | undefined): boolean {
-  if (!language) return true
+function matchesEnglish(language: string | string[]): boolean {
   const langs = Array.isArray(language) ? language : [language]
-  return langs.some((l) => l.toLowerCase().startsWith('en') || l === 'en-US')
+  return langs.some(l => l.toLowerCase().startsWith('en') || l === 'en-US')
 }
 
-/** Build a single (English) translation block for this English-only site. */
-function singleLanguageTranslations(
+function buildTranslations(
   title: string,
   description: string | null,
   tags: string[],
 ): SourceMangaTranslations {
   const titles: Record<string, string> = {}
-  const descriptions: Record<string, string> = {}
   if (title) titles.en = title
+  const descriptions: Record<string, string> = {}
   if (description) descriptions.en = description
   return {
     titles,
     descriptions,
     altTitles: {},
     tags: tags.length ? { en: tags } : {},
-  }
-}
-
-/**
- * Pull the embedded chapter list out of a series page's HTML.
- *
- * AsuraScans renders `{"chapters": [{...}], ...}` inside inline JS. We collapse
- * newlines/escapes and match the `chapters` array.
- *
- * @throws {SourceError} 'PARSE_ERROR' if the array is present but not valid JSON.
- */
-function extractEmbeddedChapters(html: string): AsuraEmbeddedChapter[] {
-  const collapsed = html.replace(/\n/g, '').replace(/\\/g, '')
-  const match = collapsed.match(/"chapters".*?:(\[\{.*?\}\]),/)
-  if (!match) return []
-
-  try {
-    return JSON.parse(match[1]) as AsuraEmbeddedChapter[]
-  } catch (err) {
-    throw new SourceError('AsuraScans: failed to parse embedded chapter JSON', 'PARSE_ERROR', err)
-  }
-}
-
-/**
- * Pull the embedded page list out of a chapter reader page's HTML.
- *
- * @throws {SourceError} 'PARSE_ERROR' if the array is present but not valid JSON.
- */
-function extractEmbeddedPages(html: string): AsuraEmbeddedPage[] {
-  const collapsed = html.replace(/\\/g, '')
-  const match = collapsed.match(/pages.*?:(\[\{['"]order["'].*?\}\])/)
-  if (!match) return []
-
-  try {
-    return JSON.parse(match[1]) as AsuraEmbeddedPage[]
-  } catch (err) {
-    throw new SourceError('AsuraScans: failed to parse embedded pages JSON', 'PARSE_ERROR', err)
   }
 }

@@ -5,6 +5,11 @@
 // MangaSource contract still requires getMangaChapters / getChapterPages, so
 // we implement them as SourceError{code:'NOT_FOUND'} throwers — that's the
 // agreed "metadata-only, try the next source" signal for the orchestrator.
+//
+// Transport: graphql-request (GraphQLClient). Validation: valibot safeParse.
+
+import { GraphQLClient, ClientError } from 'graphql-request'
+import { safeParse } from 'valibot'
 
 import { MangaStatus } from '../../constants'
 import type { MangaSource } from '../../interface'
@@ -18,13 +23,11 @@ import type {
   SourceSearchResult,
 } from '../../types'
 import { SourceError } from '../../types'
-import type {
-  AniListGraphQLResponse,
-  AniListMedia,
-  AniListMediaResponse,
-  AniListPage,
-  AniListMediaStatus,
-} from './types'
+import type { AniListMedia } from './schema'
+import {
+  AniListSearchResponseSchema,
+  AniListMediaResponseSchema,
+} from './schema'
 
 /** AniList GraphQL endpoint (single URL, POST only). */
 const ANILIST_GRAPHQL_URL = 'https://graphql.anilist.co'
@@ -48,7 +51,7 @@ export interface AniListSourceOptions {
  * AniList uses `FINISHED` / `RELEASING` / `NOT_YET_RELEASED` / `CANCELLED` / `HIATUS`.
  * Anything we don't recognise becomes Ongoing (the safest default for catalog UI).
  */
-function mapAniListStatus(status: AniListMediaStatus | null | undefined): MangaStatus {
+function mapAniListStatus(status: AniListMedia['status']): MangaStatus {
   switch (status) {
     case 'FINISHED': return MangaStatus.Completed
     case 'CANCELLED': return MangaStatus.Cancelled
@@ -61,9 +64,8 @@ function mapAniListStatus(status: AniListMediaStatus | null | undefined): MangaS
 }
 
 /** Strip HTML from AniList's markdown-ish description strings. */
-function stripHtml(input: string | null): string | null {
+function stripHtml(input: string | null | undefined): string | null {
   if (!input) return null
-  // AniList ships <br>, <i>, <b>, etc. Replace <br> with newlines, strip the rest.
   return input
     .replace(/<br\s*\/?>(?:\n)?/gi, '\n')
     .replace(/<[^>]+>/g, '')
@@ -116,33 +118,27 @@ export class AniListSource implements MangaSource {
   readonly id = 'anilist'
   readonly name = 'AniList'
 
-  private readonly fetchFn: typeof fetch
-  private readonly endpoint: string
-  private readonly timeoutMs: number
+  private readonly gqlClient: GraphQLClient
 
   /**
    * @param options - Optional overrides (fetch, endpoint, timeoutMs).
    */
   constructor(options: AniListSourceOptions = {}) {
-    this.fetchFn = options.fetch ?? fetch
-    this.endpoint = options.endpoint ?? ANILIST_GRAPHQL_URL
-    this.timeoutMs = options.timeoutMs ?? 15_000
+    const endpoint = options.endpoint ?? ANILIST_GRAPHQL_URL
+    this.gqlClient = new GraphQLClient(endpoint, {
+      fetch: options.fetch,
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+    })
   }
 
   /**
    * Search AniList's manga catalog via GraphQL.
    *
-   * @param query - Search string (title, romaji, english, native).
-   * @param options - Optional limit/offset. AniList caps perPage at 50.
-   * @returns Promise of `{ data: SourceSearchResult[]; total }`.
    * @throws {SourceError} code 'UPSTREAM_ERROR' on network failure or GraphQL errors,
    *   'PARSE_ERROR' if the response shape is unexpected.
-   *
-   * @example
-   * ```ts
-   * const src = new AniListSource()
-   * const { data } = await src.searchManga('Frieren', { limit: 5 })
-   * ```
    */
   async searchManga(
     query: string,
@@ -168,17 +164,18 @@ export class AniListSource implements MangaSource {
         }
       }`
 
-    const response = await this.runGraphQL<AniListPage>(graphql, {
+    const rawData = await this.runQuery(graphql, {
       search: query,
       perPage,
       page,
     })
 
-    const pageData = response.data?.Page
-    if (!pageData) {
-      throw new SourceError('AniList search: missing Page in response', 'PARSE_ERROR')
+    const result = safeParse(AniListSearchResponseSchema, rawData)
+    if (!result.success) {
+      throw new SourceError('AniList search: invalid response shape', 'PARSE_ERROR', result.issues)
     }
 
+    const pageData = result.output.Page
     const data = pageData.media.map((m): SourceSearchResult => ({
       id: `${ANILIST_ID_PREFIX}${m.id}`,
       title: pickAniListTitle(m.title),
@@ -194,15 +191,7 @@ export class AniListSource implements MangaSource {
   /**
    * Fetch full metadata for one manga by AniList ID.
    *
-   * @param mangaId - AniList media id, optionally prefixed with `anilist:`.
-   * @returns Promise of `SourceManga`.
    * @throws {SourceError} code 'NOT_FOUND' if no media by that id, 'UPSTREAM_ERROR' on GraphQL errors.
-   *
-   * @example
-   * ```ts
-   * const manga = await anilist.getManga('anilist:30276')
-   * console.log(manga.title) // "Pandora Hearts"
-   * ```
    */
   async getManga(mangaId: string): Promise<SourceManga> {
     const id = parseAniListId(mangaId)
@@ -229,13 +218,14 @@ export class AniListSource implements MangaSource {
         }
       }`
 
-    const response = await this.runGraphQL<AniListMediaResponse>(graphql, { id })
-    const media = response.data?.Media
-    if (!media) {
+    const rawData = await this.runQuery(graphql, { id })
+
+    const result = safeParse(AniListMediaResponseSchema, rawData)
+    if (!result.success || !result.output.Media) {
       throw new SourceError(`AniList media ${id} not found`, 'NOT_FOUND')
     }
 
-    return this.toSourceManga(media)
+    return this.toSourceManga(result.output.Media)
   }
 
   /**
@@ -275,62 +265,43 @@ export class AniListSource implements MangaSource {
   }
 
   /**
-   * POST a GraphQL request to AniList and unwrap errors.
+   * Execute a GraphQL query via graphql-request, mapping errors to SourceError.
    *
-   * @throws {SourceError} 'UPSTREAM_ERROR' on network failure / non-2xx,
-   *   'PARSE_ERROR' on bad JSON, 'RATE_LIMITED' on 429.
+   * @throws {SourceError} 'UPSTREAM_ERROR' on network failure / GraphQL errors,
+   *   'RATE_LIMITED' on 429.
    */
-  private async runGraphQL<T>(
+  private async runQuery(
     query: string,
     variables: Record<string, unknown>,
-  ): Promise<AniListGraphQLResponse<T>> {
-    let response: Response
+  ): Promise<Record<string, unknown>> {
     try {
-      response = await this.fetchFn(this.endpoint, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-        },
-        body: JSON.stringify({ query, variables }),
-        signal: this.timeoutMs > 0 ? AbortSignal.timeout(this.timeoutMs) : undefined,
-      })
+      return await this.gqlClient.request(query, variables) as Record<string, unknown>
     } catch (err) {
+      if (err instanceof ClientError) {
+        const status = err.response?.status ?? 0
+        if (status === 429) {
+          throw new SourceError('AniList rate limited (429)', 'RATE_LIMITED')
+        }
+        const gqlErrors = err.response?.errors
+        if (gqlErrors?.length) {
+          throw new SourceError(
+            `AniList GraphQL error: ${gqlErrors[0]!.message}`,
+            'UPSTREAM_ERROR',
+            err,
+          )
+        }
+        throw new SourceError(
+          `AniList HTTP ${status}`,
+          'UPSTREAM_ERROR',
+          err,
+        )
+      }
       throw new SourceError(
         `AniList network error: ${err instanceof Error ? err.message : String(err)}`,
         'UPSTREAM_ERROR',
         err,
       )
     }
-
-    if (response.status === 429) {
-      throw new SourceError('AniList rate limited (429)', 'RATE_LIMITED')
-    }
-
-    if (!response.ok) {
-      throw new SourceError(
-        `AniList HTTP ${response.status} ${response.statusText}`,
-        'UPSTREAM_ERROR',
-      )
-    }
-
-    let payload: AniListGraphQLResponse<T>
-    try {
-      payload = (await response.json()) as AniListGraphQLResponse<T>
-    } catch (err) {
-      throw new SourceError('AniList returned non-JSON body', 'PARSE_ERROR', err)
-    }
-
-    if (payload.errors?.length) {
-      const first = payload.errors[0]
-      throw new SourceError(
-        `AniList GraphQL error: ${first.message}`,
-        'UPSTREAM_ERROR',
-        payload.errors,
-      )
-    }
-
-    return payload
   }
 }
 

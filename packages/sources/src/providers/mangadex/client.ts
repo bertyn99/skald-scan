@@ -1,3 +1,6 @@
+import { safeParse } from 'valibot'
+import { SearchResponseSchema, EntityResponseSchema, AtHomeResponseSchema } from './schema'
+
 import type {
   MangaDexAtHomeResponse,
   MangaDexAuthor,
@@ -34,6 +37,7 @@ export interface MangaDexClientOptions {
   userAgent?: string
   fetch?: typeof fetch
   maxRetries?: number
+  timeoutMs?: number
   baseBackoffMs?: number
   jitterMs?: number
   sleep?: (delayMs: number) => Promise<void>
@@ -73,6 +77,7 @@ export class MangaDexClient {
   private readonly userAgent: string
   private readonly fetchFn: typeof fetch
   private readonly maxRetries: number
+  private readonly timeoutMs: number
   private readonly baseBackoffMs: number
   private readonly jitterMs: number
   private readonly sleep: (delayMs: number) => Promise<void>
@@ -90,6 +95,7 @@ export class MangaDexClient {
     this.userAgent = options.userAgent ?? DEFAULT_MANGADEX_USER_AGENT
     this.fetchFn = options.fetch ?? fetch
     this.maxRetries = options.maxRetries ?? 3
+    this.timeoutMs = options.timeoutMs ?? 30_000
     this.baseBackoffMs = options.baseBackoffMs ?? 500
     this.jitterMs = options.jitterMs ?? 250
     this.sleep = options.sleep ?? ((delayMs) => new Promise((resolve) => setTimeout(resolve, delayMs)))
@@ -255,13 +261,25 @@ export class MangaDexClient {
     while (true) {
       await this.waitForRateLimitWindow()
 
-      const response = await this.fetchFn(this.buildUrl(path, params), {
-        method: 'GET',
-        headers: {
-          Accept: 'application/json',
-          'User-Agent': this.userAgent,
-        },
-      })
+      let response: Response
+      try {
+        response = await this.fetchFn(this.buildUrl(path, params), {
+          method: 'GET',
+          headers: {
+            Accept: 'application/json',
+            'User-Agent': this.userAgent,
+          },
+          signal: this.timeoutMs > 0 ? AbortSignal.timeout(this.timeoutMs) : undefined,
+        })
+      } catch (err) {
+        if (err instanceof DOMException && (err.name === 'TimeoutError' || err.name === 'AbortError')) {
+          throw new MangaDexClientError(
+            `MangaDex request timed out after ${this.timeoutMs}ms: ${path}`,
+            408,
+          )
+        }
+        throw err
+      }
 
       this.captureRateLimitHeaders(response.headers)
 
@@ -297,7 +315,13 @@ export class MangaDexClient {
         )
       }
 
-      return (await response.json()) as T
+      // Validate basic MangaDex response structure
+      const raw = await response.json()
+      const baseCheck = safeParse(SearchResponseSchema, raw).success || safeParse(EntityResponseSchema, raw).success || safeParse(AtHomeResponseSchema, raw).success
+      if (!baseCheck && typeof raw === 'object' && raw !== null && (raw as any).result !== 'error') {
+        throw new MangaDexClientError('Invalid MangaDex response structure', 500, undefined)
+      }
+      return raw as T
     }
   }
 

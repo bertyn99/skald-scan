@@ -1,3 +1,5 @@
+import { SourceError } from '../../types'
+
 import { MangaStatus } from '../../constants'
 import {
   buildMangaDexCoverUrl,
@@ -142,6 +144,7 @@ export class MangaDexSource implements MangaSource {
     query: string,
     options: SourceSearchOptions = {},
   ): Promise<{ data: SourceSearchResult[]; total: number }> {
+    try {
     const response = await this.client.searchManga(query, {
       limit: options.limit,
       offset: options.offset,
@@ -185,9 +188,22 @@ export class MangaDexSource implements MangaSource {
     })
 
     return { data: results, total: response.total }
+    } catch (err) {
+      if (err instanceof MangaDexClientError) {
+        throw new SourceError(
+          err.message,
+          err.status === 404 ? 'NOT_FOUND'
+            : err.status === 429 ? 'RATE_LIMITED'
+            : 'UPSTREAM_ERROR',
+          err
+        )
+      }
+      throw err
+    }
   }
 
   async getManga(mangaId: string): Promise<SourceManga> {
+    try {
     const response = await this.client.getManga(mangaId)
     const mdManga = response.data
     const attrs = mdManga.attributes
@@ -230,12 +246,25 @@ export class MangaDexSource implements MangaSource {
       coverUrl,
       translations: buildTranslations(attrs),
     }
+    } catch (err) {
+      if (err instanceof MangaDexClientError) {
+        throw new SourceError(
+          err.message,
+          err.status === 404 ? 'NOT_FOUND'
+            : err.status === 429 ? 'RATE_LIMITED'
+            : 'UPSTREAM_ERROR',
+          err
+        )
+      }
+      throw err
+    }
   }
 
   async getMangaChapters(
     mangaId: string,
     options: SourceChapterOptions = {},
   ): Promise<{ data: SourceChapter[]; total: number }> {
+    try {
     const { data: mdChapters, total } = await this.client.getAllMangaChapters(mangaId, {
       language: options.language,
       includeUnavailable: options.includeUnavailable,
@@ -268,13 +297,38 @@ export class MangaDexSource implements MangaSource {
     }
 
     return { data: chapters, total }
+    } catch (err) {
+      if (err instanceof MangaDexClientError) {
+        throw new SourceError(
+          err.message,
+          err.status === 404 ? 'NOT_FOUND'
+            : err.status === 429 ? 'RATE_LIMITED'
+            : 'UPSTREAM_ERROR',
+          err
+        )
+      }
+      throw err
+    }
   }
 
   async getChapterPages(chapterId: string): Promise<SourceChapterPage[]> {
+    try {
     const pages = await this.client.getChapterPages(chapterId)
     return pages.map((page): SourceChapterPage => ({
       url: page.url,
       dataSaverUrl: page.dataSaverUrl,
     }))
+    } catch (err) {
+      if (err instanceof MangaDexClientError) {
+        throw new SourceError(
+          err.message,
+          err.status === 404 ? 'NOT_FOUND'
+            : err.status === 429 ? 'RATE_LIMITED'
+            : 'UPSTREAM_ERROR',
+          err
+        )
+      }
+      throw err
+    }
   }
 }

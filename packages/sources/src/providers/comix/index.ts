@@ -5,7 +5,9 @@
 // chapter reader pages are parsed by extracting these `self.__next_f.push(...)`
 // payloads. Search and chapter lists use a public JSON API under `/api/v2`.
 //
-// All HTTP goes through the global `fetch` (constructor-injectable for tests).
+// All HTTP goes through the shared HttpClient (constructor-injectable for tests).
+
+import { HttpClient, fetchJson, fetchText, SKALD_USER_AGENT } from '../../http'
 
 import { MangaStatus } from '../../constants'
 import type { MangaSource } from '../../interface'
@@ -178,16 +180,21 @@ export class ComixSource implements MangaSource {
   readonly name = 'Comix'
 
   private readonly baseUrl: string
-  private readonly fetchFn: typeof fetch
-  private readonly timeoutMs: number
-
+  private readonly http: HttpClient
   /**
    * @param options - Optional overrides (baseUrl, fetch, timeoutMs).
    */
   constructor(options: ComixSourceOptions = {}) {
     this.baseUrl = options.baseUrl ?? COMIX_BASE_URL
-    this.fetchFn = options.fetch ?? fetch
-    this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
+    this.http = new HttpClient({
+      fetch: options.fetch,
+      timeoutMs: options.timeoutMs,
+      headers: {
+        Accept: 'application/json, text/html, */*',
+        'User-Agent': SKALD_USER_AGENT,
+        Referer: this.baseUrl,
+      },
+    })
   }
 
   /**
@@ -224,7 +231,7 @@ export class ComixSource implements MangaSource {
       page: String(page),
     })
 
-    const payload = await this.getJson<ComixSearchResponse>(`${this.baseUrl}/api/v2/manga?${params.toString()}`)
+    const payload = await fetchJson<ComixSearchResponse>(this.http, `${this.baseUrl}/api/v2/manga?${params.toString()}`, { label: 'Comix' })
     const items = payload.result?.items ?? []
 
     const data = items.map((item): SourceSearchResult => ({
@@ -261,7 +268,7 @@ export class ComixSource implements MangaSource {
    * ```
    */
   async getManga(mangaId: string): Promise<SourceManga> {
-    const html = await this.getText(`${this.baseUrl}/title/${encodeURIComponent(mangaId)}`)
+    const html = await fetchText(this.http, `${this.baseUrl}/title/${encodeURIComponent(mangaId)}`, { label: 'Comix' })
     const manga = extractMangaFromRsc(html)
     if (!manga) {
       throw new SourceError(`Comix: no manga data found for ${mangaId}`, 'NOT_FOUND')
@@ -323,8 +330,10 @@ export class ComixSource implements MangaSource {
         page: String(page),
         'order[number]': 'desc',
       })
-      const payload = await this.getJson<ComixChapterListResponse>(
+      const payload = await fetchJson<ComixChapterListResponse>(
+        this.http,
         `${this.baseUrl}/api/v2/manga/${hid}/chapters?${params.toString()}`,
+        { label: 'Comix' },
       )
 
       const items = payload.result?.items ?? []
@@ -377,7 +386,7 @@ export class ComixSource implements MangaSource {
    * ```
    */
   async getChapterPages(chapterId: string): Promise<SourceChapterPage[]> {
-    const html = await this.getText(`${this.baseUrl}/title/${chapterId}`)
+    const html = await fetchText(this.http, `${this.baseUrl}/title/${chapterId}`, { label: 'Comix' })
     const images = extractChapterImagesFromRsc(html)
     if (!images || images.length === 0) {
       throw new SourceError(`Comix: no images found for chapter ${chapterId}`, 'NOT_FOUND')
@@ -386,83 +395,6 @@ export class ComixSource implements MangaSource {
     return images.map((img): SourceChapterPage => ({
       url: img.url,
     }))
-  }
-
-  // ─── Internal helpers ───────────────────────────────────────────────────
-
-  /**
-   * GET a URL and parse the response as JSON.
-   *
-   * @param url - URL to fetch.
-   * @returns Parsed JSON body.
-   * @throws {SourceError} 'UPSTREAM_ERROR' on network failure / non-2xx,
-   *   'RATE_LIMITED' on HTTP 429, 'PARSE_ERROR' on non-JSON body.
-   */
-  private async getJson<T>(url: string): Promise<T> {
-    const response = await this.rawGet(url)
-    let payload: T
-    try {
-      payload = (await response.json()) as T
-    } catch (err) {
-      throw new SourceError(`Comix: non-JSON response from ${url}`, 'PARSE_ERROR', err)
-    }
-    return payload
-  }
-
-  /**
-   * GET a URL and return the response body as text.
-   *
-   * @param url - URL to fetch.
-   * @returns Response body text.
-   * @throws {SourceError} 'UPSTREAM_ERROR' on network failure / non-2xx,
-   *   'RATE_LIMITED' on HTTP 429.
-   */
-  private async getText(url: string): Promise<string> {
-    const response = await this.rawGet(url)
-    return response.text()
-  }
-
-  /**
-   * Issue a GET request with the adapter's standard headers + timeout.
-   *
-   * @param url - URL to fetch.
-   * @returns Raw `Response` object.
-   * @throws {SourceError} 'UPSTREAM_ERROR' on network failure / non-2xx,
-   *   'RATE_LIMITED' on HTTP 429.
-   */
-  private async rawGet(url: string): Promise<Response> {
-    let response: Response
-    try {
-      response = await this.fetchFn(url, {
-        method: 'GET',
-        headers: {
-          Accept: 'application/json, text/html, */*',
-          'User-Agent': 'skald-scan/sources (+https://github.com/skald-scan)',
-          Referer: this.baseUrl,
-        },
-        signal: this.timeoutMs > 0 ? AbortSignal.timeout(this.timeoutMs) : undefined,
-      })
-    } catch (err) {
-      throw new SourceError(
-        `Comix network error: ${err instanceof Error ? err.message : String(err)}`,
-        'UPSTREAM_ERROR',
-        err,
-      )
-    }
-
-    if (response.status === 429) {
-      throw new SourceError(`Comix rate limited (429): ${url}`, 'RATE_LIMITED')
-    }
-    if (!response.ok) {
-      if (response.status === 404) {
-        throw new SourceError(`Comix not found: ${url}`, 'NOT_FOUND')
-      }
-      throw new SourceError(
-        `Comix HTTP ${response.status} ${response.statusText}: ${url}`,
-        'UPSTREAM_ERROR',
-      )
-    }
-    return response
   }
 }
 

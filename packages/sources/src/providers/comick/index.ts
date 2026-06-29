@@ -6,11 +6,12 @@
 // full comic metadata. This adapter talks to both and normalises everything
 // into the `MangaSource` contract.
 //
-// All HTTP goes through the global `fetch` (constructor-injectable for tests).
-// The only HTML parsing is extracting the embedded comic JSON, which is why we
-// pull in `cheerio/slim` instead of the full `cheerio` build.
+// All HTTP goes through the shared `HttpClient` (constructor-injectable for tests).
+// The only HTML parsing is extracting the embedded comic JSON, via the thin
+// `html.ts` wrapper around node-html-parser.
 
-import { load } from 'cheerio/slim'
+import { load } from '../../html'
+import { BROWSER_USER_AGENT, HttpClient, fetchJson, fetchText } from '../../http'
 
 import { MangaStatus } from '../../constants'
 import type { MangaSource } from '../../interface'
@@ -193,8 +194,7 @@ export class ComickSource implements MangaSource {
 
   private readonly baseUrl: string
   private readonly apiUrl: string
-  private readonly fetchFn: typeof fetch
-  private readonly timeoutMs: number
+  private readonly client: HttpClient
 
   /**
    * @param options - Optional overrides (baseUrl, fetch, timeoutMs).
@@ -202,8 +202,15 @@ export class ComickSource implements MangaSource {
   constructor(options: ComickSourceOptions = {}) {
     this.baseUrl = options.baseUrl ?? COMICK_BASE_URL
     this.apiUrl = `${this.baseUrl}/api`
-    this.fetchFn = options.fetch ?? fetch
-    this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
+    this.client = new HttpClient({
+      fetch: options.fetch,
+      timeoutMs: options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+      headers: {
+        Accept: 'application/json, text/html, */*',
+        'User-Agent': BROWSER_USER_AGENT,
+        Referer: this.baseUrl,
+      },
+    })
   }
 
   /**
@@ -252,7 +259,7 @@ export class ComickSource implements MangaSource {
         : ''
     }`
 
-    const payload = await this.getJson<ComickSearchResponse>(url)
+    const payload = await fetchJson<ComickSearchResponse>(this.client, url, { label: 'ComicK' })
 
     const items = Array.isArray(payload.data) ? payload.data : []
     const data = items.map((item): SourceSearchResult => ({
@@ -289,9 +296,9 @@ export class ComickSource implements MangaSource {
    * ```
    */
   async getManga(mangaId: string): Promise<SourceManga> {
-    const html = await this.getText(`${this.baseUrl}/comic/${encodeURIComponent(mangaId)}`)
+    const html = await fetchText(this.client, `${this.baseUrl}/comic/${encodeURIComponent(mangaId)}`, { label: 'ComicK' })
     const $ = load(html)
-    const rawJson = $('#comic-data').text().trim()
+    const rawJson = $.find('#comic-data').text().trim()
     if (!rawJson) {
       throw new SourceError(
         `ComicK: no #comic-data script on /comic/${mangaId}`,
@@ -368,7 +375,7 @@ export class ComickSource implements MangaSource {
 
     while (page <= maxPages) {
       const url = `${this.apiUrl}/comics/${encodeURIComponent(mangaId)}/chapters?page=${page}&limit=${limit}`
-      const payload = await this.getJson<ComickChapterListResponse>(url)
+      const payload = await fetchJson<ComickChapterListResponse>(this.client, url, { label: 'ComicK' })
       reportedTotal = payload.total ?? reportedTotal
 
       const batch = Array.isArray(payload.data) ? payload.data : []
@@ -410,7 +417,7 @@ export class ComickSource implements MangaSource {
    */
   async getChapterPages(chapterId: string): Promise<SourceChapterPage[]> {
     const url = `${this.apiUrl}/comics/${chapterId}`
-    const payload = await this.getJson<ComickChapterPagesResponse>(url)
+    const payload = await fetchJson<ComickChapterPagesResponse>(this.client, url, { label: 'ComicK' })
     const images = payload.chapter?.images
     if (!images || images.length === 0) {
       throw new SourceError(
@@ -453,73 +460,6 @@ export class ComickSource implements MangaSource {
     }
   }
 
-  /**
-   * GET a URL and parse the response as JSON.
-   *
-   * @throws {SourceError} 'UPSTREAM_ERROR' on network failure / non-2xx,
-   *   'RATE_LIMITED' on HTTP 429, 'PARSE_ERROR' on non-JSON body.
-   */
-  private async getJson<T>(url: string): Promise<T> {
-    const response = await this.rawGet(url)
-    let payload: T
-    try {
-      payload = (await response.json()) as T
-    } catch (err) {
-      throw new SourceError(
-        `ComicK: non-JSON response from ${url}`,
-        'PARSE_ERROR',
-        err,
-      )
-    }
-    return payload
-  }
-
-  /**
-   * GET a URL and return the response body as text.
-   *
-   * @throws {SourceError} 'UPSTREAM_ERROR' on network failure / non-2xx,
-   *   'RATE_LIMITED' on HTTP 429.
-   */
-  private async getText(url: string): Promise<string> {
-    const response = await this.rawGet(url)
-    return await response.text()
-  }
-
-  /**
-   * Issue a GET request with the adapter's standard headers + timeout and
-   * normalise non-2xx responses into `SourceError`.
-   */
-  private async rawGet(url: string): Promise<Response> {
-    let response: Response
-    try {
-      response = await this.fetchFn(url, {
-        method: 'GET',
-        headers: {
-          Accept: 'application/json, text/html, */*',
-          'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0',
-          Referer: this.baseUrl,
-        },
-        signal: this.timeoutMs > 0 ? AbortSignal.timeout(this.timeoutMs) : undefined,
-      })
-    } catch (err) {
-      throw new SourceError(
-        `ComicK network error: ${err instanceof Error ? err.message : String(err)}`,
-        'UPSTREAM_ERROR',
-        err,
-      )
-    }
-
-    if (response.status === 429) {
-      throw new SourceError(`ComicK rate limited (429): ${url}`, 'RATE_LIMITED')
-    }
-    if (!response.ok) {
-      throw new SourceError(
-        `ComicK HTTP ${response.status} ${response.statusText}: ${url}`,
-        'UPSTREAM_ERROR',
-      )
-    }
-    return response
-  }
 }
 
 /**

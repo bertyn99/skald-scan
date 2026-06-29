@@ -22,8 +22,48 @@ export interface OrchestratorOptions {
 }
 
 /**
+ * Circuit breaker that tracks consecutive failures per source.
+ * After `threshold` consecutive failures, the source is blocked for `cooldownMs`.
+ * A single success resets the failure counter.
+ */
+class CircuitBreaker {
+  private failures = new Map<string, { count: number; blockedUntil: number }>()
+
+  constructor(
+    private readonly threshold: number = 3,
+    private readonly cooldownMs: number = 60_000
+  ) {}
+
+  isTripped(sourceId: string): boolean {
+    const entry = this.failures.get(sourceId)
+    if (!entry) return false
+    if (Date.now() >= entry.blockedUntil) {
+      this.failures.delete(sourceId)
+      return false
+    }
+    return entry.count >= this.threshold
+  }
+
+  recordFailure(sourceId: string): void {
+    const entry = this.failures.get(sourceId) ?? { count: 0, blockedUntil: 0 }
+    entry.count += 1
+    if (entry.count >= this.threshold) {
+      entry.blockedUntil = Date.now() + this.cooldownMs
+    }
+    this.failures.set(sourceId, entry)
+  }
+
+  recordSuccess(sourceId: string): void {
+    this.failures.delete(sourceId)
+  }
+}
+
+/**
  * Orchestrates multi-source manga lookups with automatic fallback.
  * When one source fails (404, DMCA, timeout), tries the next source.
+ *
+ * Uses a built-in circuit breaker to skip dead providers after consecutive
+ * failures, preventing wasted time on unreachable sources.
  *
  * @example
  * ```ts
@@ -35,7 +75,17 @@ export interface OrchestratorOptions {
  * ```
  */
 export class SourceOrchestrator {
-  constructor(private readonly registry: MangaSourceRegistry) {}
+  private readonly circuitBreaker: CircuitBreaker
+
+  constructor(
+    private readonly registry: MangaSourceRegistry,
+    options?: { circuitBreakerThreshold?: number; circuitBreakerCooldownMs?: number }
+  ) {
+    this.circuitBreaker = new CircuitBreaker(
+      options?.circuitBreakerThreshold,
+      options?.circuitBreakerCooldownMs
+    )
+  }
 
   /** Get the ordered list of sources to try */
   private getSources(opts: OrchestratorOptions = {}): MangaSource[] {
@@ -56,13 +106,19 @@ export class SourceOrchestrator {
     const sources = this.getSources(orchOpts)
     const results: AggregatedResult<SourceSearchResult[]>[] = []
     for (const source of sources) {
+      if (this.circuitBreaker.isTripped(source.id)) {
+        console.warn(`[Orchestrator] ${source.id} circuit breaker tripped, skipping`)
+        continue
+      }
       try {
         const start = Date.now()
         const response = await source.searchManga(query, options)
+        this.circuitBreaker.recordSuccess(source.id)
         results.push({ data: response.data, sourceId: source.id, sourceName: source.name, durationMs: Date.now() - start })
         if (!orchOpts.aggregate && results.length > 0) return results
         if (orchOpts.maxSources && results.length >= orchOpts.maxSources) break
       } catch (err) {
+        this.circuitBreaker.recordFailure(source.id)
         console.warn(`[Orchestrator] ${source.id}.searchManga failed:`, String(err))
       }
     }
@@ -76,13 +132,19 @@ export class SourceOrchestrator {
   async getManga(title: string, orchOpts: OrchestratorOptions = {}): Promise<AggregatedResult<SourceManga> | null> {
     const sources = this.getSources(orchOpts)
     for (const source of sources) {
+      if (this.circuitBreaker.isTripped(source.id)) {
+        console.warn(`[Orchestrator] ${source.id} circuit breaker tripped, skipping`)
+        continue
+      }
       try {
         const search = await source.searchManga(title, { limit: 1 })
         if (search.data.length === 0) continue
         const start = Date.now()
         const manga = await source.getManga(search.data[0]!.id)
+        this.circuitBreaker.recordSuccess(source.id)
         return { data: manga, sourceId: source.id, sourceName: source.name, durationMs: Date.now() - start }
       } catch (err) {
+        this.circuitBreaker.recordFailure(source.id)
         console.warn(`[Orchestrator] ${source.id}.getManga failed:`, String(err))
       }
     }
@@ -99,6 +161,10 @@ export class SourceOrchestrator {
     let bestAvailableCount = 0
 
     for (const source of sources) {
+      if (this.circuitBreaker.isTripped(source.id)) {
+        console.warn(`[Orchestrator] ${source.id} circuit breaker tripped, skipping`)
+        continue
+      }
       try {
         const search = await source.searchManga(title, { limit: 1 })
         if (search.data.length === 0) continue
@@ -108,6 +174,7 @@ export class SourceOrchestrator {
 
         // If this source has available chapters, return immediately
         if (availableCount > 0) {
+          this.circuitBreaker.recordSuccess(source.id)
           return { data: response.data, sourceId: source.id, sourceName: source.name, durationMs: Date.now() - start }
         }
 
@@ -115,7 +182,9 @@ export class SourceOrchestrator {
         if (!bestResult || response.data.length > bestResult.data.length) {
           bestResult = { data: response.data, sourceId: source.id, sourceName: source.name, durationMs: Date.now() - start }
         }
+        this.circuitBreaker.recordSuccess(source.id)
       } catch (err) {
+        this.circuitBreaker.recordFailure(source.id)
         console.warn(`[Orchestrator] ${source.id}.getMangaChapters failed:`, String(err))
       }
     }
@@ -127,12 +196,26 @@ export class SourceOrchestrator {
    * @param sourceId - The source to use
    * @param mangaId - Manga ID in that source's format
    * @param chapterId - Chapter ID in that source's format
+   * @returns Pages result or null if the source is unknown, tripped by circuit breaker, or throws.
    */
   async getChapterPages(sourceId: string, mangaId: string, chapterId: string): Promise<AggregatedResult<SourceChapterPage[]> | null> {
     const source = this.registry.get(sourceId)
     if (!source) throw new Error(`Unknown source: ${sourceId}`)
+
+    if (this.circuitBreaker.isTripped(sourceId)) {
+      console.warn(`[Orchestrator] ${sourceId} circuit breaker tripped, skipping`)
+      return null
+    }
+
     const start = Date.now()
-    const pages = await source.getChapterPages(chapterId)
-    return { data: pages, sourceId: source.id, sourceName: source.name, durationMs: Date.now() - start }
+    try {
+      const pages = await source.getChapterPages(chapterId)
+      this.circuitBreaker.recordSuccess(sourceId)
+      return { data: pages, sourceId: source.id, sourceName: source.name, durationMs: Date.now() - start }
+    } catch (err) {
+      this.circuitBreaker.recordFailure(sourceId)
+      console.warn(`[Orchestrator] ${sourceId}.getChapterPages failed:`, String(err))
+      return null
+    }
   }
 }

@@ -7,9 +7,10 @@
 // chapters require per-page `chapterfun.ashx` AJAX calls whose responses are also
 // packed. This adapter handles both paths.
 //
-// All HTTP goes through the global `fetch` (constructor-injectable for tests).
+// All HTTP goes through the shared HttpClient (constructor-injectable for tests).
 
-import { load } from 'cheerio/slim'
+import { load, wrap, type Query } from '../../html'
+import { HttpClient, fetchText, SKALD_USER_AGENT } from '../../http'
 
 import { MangaStatus } from '../../constants'
 import type { MangaSource } from '../../interface'
@@ -35,6 +36,13 @@ const SEARCH_PAGE_SIZE = 30
 
 /** Cookie required to bypass the adult content gate. */
 const ADULT_COOKIE = 'isAdult=1'
+
+/** Headers sent with every MangaHere request. */
+const MANGAHERE_HEADERS: Record<string, string> = {
+  Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+  'User-Agent': SKALD_USER_AGENT,
+  Cookie: ADULT_COOKIE,
+}
 
 /**
  * Map MangaHere's status label to the local MangaStatus enum.
@@ -84,7 +92,7 @@ export class MangaHereSource implements MangaSource {
   readonly name = 'MangaHere'
 
   private readonly baseUrl: string
-  private readonly fetchFn: typeof fetch
+  private readonly http: HttpClient
   private readonly timeoutMs: number
 
   /**
@@ -92,7 +100,11 @@ export class MangaHereSource implements MangaSource {
    */
   constructor(options: MangaHereSourceOptions = {}) {
     this.baseUrl = options.baseUrl ?? MANGAHERE_BASE_URL
-    this.fetchFn = options.fetch ?? fetch
+    this.http = new HttpClient({
+      fetch: options.fetch,
+      timeoutMs: options.timeoutMs,
+      headers: MANGAHERE_HEADERS,
+    })
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
   }
 
@@ -102,19 +114,6 @@ export class MangaHereSource implements MangaSource {
    * Scrapes `/search?title=<query>&page=<page>` and parses the result grid.
    * MangaHere controls the page size server-side; this adapter maps the standard
    * `offset` option onto page numbers (`page = floor(offset / 30) + 1`).
-   *
-   * @param query - Title to search for.
-   * @param options - Optional `{ limit, offset }`. `limit` is treated as a hint;
-   *   the upstream page size is fixed.
-   * @returns Promise of `{ data: SourceSearchResult[]; total }`. `total` is a
-   *   lower-bound estimate because MangaHere does not expose a result count.
-   * @throws {SourceError} code 'UPSTREAM_ERROR' on network failure / non-2xx,
-   *   'RATE_LIMITED' on HTTP 429, 'PARSE_ERROR' if the page structure is unexpected.
-   *
-   * @example
-   * ```ts
-   * const { data } = await mangahere.searchManga('attack on titan', { offset: 30 })
-   * ```
    */
   async searchManga(
     query: string,
@@ -124,12 +123,13 @@ export class MangaHereSource implements MangaSource {
     const page = Math.floor(offset / SEARCH_PAGE_SIZE) + 1
     const url = `${this.baseUrl}/search?title=${encodeURIComponent(query)}&page=${page}`
 
-    const $ = await this.getHtml(url)
+    const html = await this.fetchHtml(url)
+    const $ = load(html)
 
-    const items = $('div.container > div > div > ul > li')
+    const items = $.find('div.container > div > div > ul > li')
       .toArray()
       .map((el): SourceSearchResult | null => {
-        const $el = $(el)
+        const $el = wrap(el)
         const link = $el.find('a').first()
         const href = link.attr('href')
         if (!href) return null
@@ -153,7 +153,7 @@ export class MangaHereSource implements MangaSource {
       })
       .filter((item): item is SourceSearchResult => item != null)
 
-    const activePager = $('div.pager-list-left > a.active')
+    const activePager = $.find('div.pager-list-left > a.active')
     const nextText = activePager.next().text().trim()
     const hasNextPage = nextText === '>' || /^\d+$/.test(nextText)
 
@@ -162,37 +162,24 @@ export class MangaHereSource implements MangaSource {
 
   /**
    * Fetch full metadata for one manga by its MangaHere id.
-   *
-   * Scrapes `/manga/<mangaId>` and extracts title, description, cover, genres,
-   * status, authors, and the chapter list.
-   *
-   * @param mangaId - MangaHere manga slug (e.g. `one_piece`).
-   * @returns Promise of `SourceManga`.
-   * @throws {SourceError} code 'NOT_FOUND' if the detail page cannot be parsed,
-   *   'UPSTREAM_ERROR' on network failure / non-2xx, 'PARSE_ERROR' on unexpected HTML.
-   *
-   * @example
-   * ```ts
-   * const manga = await mangahere.getManga('one_piece')
-   * console.log(manga.title, manga.status)
-   * ```
    */
   async getManga(mangaId: string): Promise<SourceManga> {
-    const $ = await this.getHtml(`${this.baseUrl}/manga/${encodeURIComponent(mangaId)}`)
+    const html = await this.fetchHtml(`${this.baseUrl}/manga/${encodeURIComponent(mangaId)}`)
+    const $ = load(html)
 
-    const title = $('span.detail-info-right-title-font').text().trim()
-    const description = $('div.detail-info-right > p.fullcontent').text().trim() || null
-    const coverUrl = $('div.detail-info-cover > img').attr('src') ?? null
-    const statusText = $('span.detail-info-right-title-tip').text()
+    const title = $.find('span.detail-info-right-title-font').first().text().trim()
+    const description = $.find('div.detail-info-right > p.fullcontent').text().trim() || null
+    const coverUrl = $.find('div.detail-info-cover > img').attr('src') ?? null
+    const statusText = $.find('span.detail-info-right-title-tip').text()
 
-    const tags = $('p.detail-info-right-tag-list > a')
+    const tags = $.find('p.detail-info-right-tag-list > a')
       .toArray()
-      .map(el => $(el).attr('title')?.trim())
+      .map(el => el.getAttribute('title')?.trim())
       .filter((tag): tag is string => Boolean(tag))
 
-    const authors = $('p.detail-info-right-say > a')
+    const authors = $.find('p.detail-info-right-say > a')
       .toArray()
-      .map(el => $(el).attr('title')?.trim())
+      .map(el => el.getAttribute('title')?.trim())
       .filter((author): author is string => Boolean(author))
 
     const chapters = this.parseChapterList($, mangaId)
@@ -212,27 +199,13 @@ export class MangaHereSource implements MangaSource {
 
   /**
    * List chapters for a MangaHere manga.
-   *
-   * The chapter list is embedded on the manga detail page, so this adapter fetches
-   * `/manga/<mangaId>` and parses `ul.detail-main-list > li`.
-   *
-   * @param mangaId - MangaHere manga slug.
-   * @param _options - Unused. MangaHere serves a single language and does not
-   *   support filtering unavailable chapters.
-   * @returns Promise of `{ data: SourceChapter[]; total }`.
-   * @throws {SourceError} code 'NOT_FOUND' if the chapter list cannot be parsed,
-   *   'UPSTREAM_ERROR' on network failure / non-2xx.
-   *
-   * @example
-   * ```ts
-   * const { data } = await mangahere.getMangaChapters('one_piece')
-   * ```
    */
   async getMangaChapters(
     mangaId: string,
     _options?: SourceChapterOptions,
   ): Promise<{ data: SourceChapter[]; total: number }> {
-    const $ = await this.getHtml(`${this.baseUrl}/manga/${encodeURIComponent(mangaId)}`)
+    const html = await this.fetchHtml(`${this.baseUrl}/manga/${encodeURIComponent(mangaId)}`)
+    const $ = load(html)
     const chapters = this.parseChapterList($, mangaId)
     return { data: chapters, total: chapters.length }
   }
@@ -243,27 +216,15 @@ export class MangaHereSource implements MangaSource {
    * The adapter first loads the chapter reader at `/manga/<chapterId>/1.html`.
    * Newer chapters expose all page URLs through one packed script; older chapters
    * require iterating `chapterfun.ashx` once per page.
-   *
-   * @param chapterId - MangaHere chapter slug, formatted as `<mangaId>/<chapterSlug>`.
-   * @returns Promise of `SourceChapterPage[]` in reading order.
-   * @throws {SourceError} code 'NOT_FOUND' if the chapter is unavailable / blocked,
-   *   'UPSTREAM_ERROR' on network failure / non-2xx, 'PARSE_ERROR' if the image
-   *   obfuscation cannot be unpacked.
-   *
-   * @example
-   * ```ts
-   * const pages = await mangahere.getChapterPages('one_piece/chapter_1')
-   * console.log(pages[0].url)
-   * ```
    */
   async getChapterPages(chapterId: string): Promise<SourceChapterPage[]> {
     const readerUrl = `${this.baseUrl}/manga/${chapterId}/1.html`
-    const $ = await this.getHtml(readerUrl)
-    const html = $.html()
+    const html = await this.fetchHtml(readerUrl)
+    const $ = load(html)
 
-    const blocked = $('p.detail-block-content')
+    const blocked = $.find('p.detail-block-content')
       .toArray()
-      .some(el => /Dear user|blocked/i.test($(el).text()))
+      .some(el => /Dear user|blocked/i.test(el.text))
     if (blocked) {
       throw new SourceError(
         `MangaHere chapter ${chapterId} is unavailable or blocked`,
@@ -271,7 +232,7 @@ export class MangaHereSource implements MangaSource {
       )
     }
 
-    if ($('script[src*="chapter_bar"]').length > 0) {
+    if ($.find('script[src*="chapter_bar"]').length > 0) {
       return this.extractPagesFromChapterBar(html, readerUrl)
     }
 
@@ -283,16 +244,16 @@ export class MangaHereSource implements MangaSource {
   /**
    * Parse the chapter list embedded in a MangaHere detail / reader page.
    *
-   * @param $ - Loaded Cheerio document.
+   * @param $ - Parsed document (Query from load()).
    * @param mangaId - Parent manga id (used for validation / fallback).
    * @returns Array of `SourceChapter` in page order.
    */
-  private parseChapterList($: ReturnType<typeof load>, mangaId: string): SourceChapter[] {
+  private parseChapterList($: Query, mangaId: string): SourceChapter[] {
     const chapters: SourceChapter[] = []
-    const listItems = $('ul.detail-main-list > li').toArray()
+    const listItems = $.find('ul.detail-main-list > li').toArray()
 
-    for (let i = 0; i < listItems.length; i++) {
-      const $el = $(listItems[i])
+    for (const item of listItems) {
+      const $el = wrap(item)
       const link = $el.find('a').first()
       const href = link.attr('href')
       if (!href) continue
@@ -387,7 +348,7 @@ export class MangaHereSource implements MangaSource {
     const key = this.extractAshxKey(html)
 
     const $ = load(html)
-    const lastPageLink = $('body > div').eq(5).find('> div > span').children('a').last()
+    const lastPageLink = $.find('body > div').eq(5).find('> div > span').children('a').last()
     const pageCount = Number.parseInt(lastPageLink.prev().attr('data-page') ?? '0', 10)
     if (!Number.isFinite(pageCount) || pageCount <= 0) {
       throw new SourceError('MangaHere: could not determine total page count', 'PARSE_ERROR')
@@ -401,15 +362,13 @@ export class MangaHereSource implements MangaSource {
 
       for (let attempt = 0; attempt < 3 && !imageUrl; attempt++) {
         const pageLink = `${pageBase}/chapterfun.ashx?cid=${chapterId}&page=${i}&key=${currentKey}`
-        const response = await this.fetchFn(pageLink, {
-          method: 'GET',
+        const response = await this.http.request(pageLink, {
           headers: {
             Accept: '*/*',
             Referer: readerUrl,
             'X-Requested-With': 'XMLHttpRequest',
             Cookie: ADULT_COOKIE,
           },
-          signal: this.timeoutMs > 0 ? AbortSignal.timeout(this.timeoutMs) : undefined,
         })
 
         if (!response.ok) {
@@ -488,68 +447,15 @@ export class MangaHereSource implements MangaSource {
   }
 
   /**
-   * GET a URL with MangaHere's required adult cookie and return a Cheerio instance.
+   * GET a URL and return the response body as HTML text.
    *
    * @param url - URL to fetch.
-   * @returns Loaded Cheerio document.
+   * @returns Promise of the HTML body string.
    * @throws {SourceError} 'UPSTREAM_ERROR' on network failure / non-2xx,
    *   'RATE_LIMITED' on HTTP 429, 'PARSE_ERROR' on non-HTML body.
    */
-  private async getHtml(url: string): Promise<ReturnType<typeof load>> {
-    const response = await this.rawGet(url)
-    const text = await response.text()
-    try {
-      return load(text)
-    } catch (err) {
-      throw new SourceError(
-        `MangaHere: failed to parse HTML from ${url}`,
-        'PARSE_ERROR',
-        err,
-      )
-    }
-  }
-
-  /**
-   * Issue a GET request with the adapter's standard headers, timeout, and adult cookie.
-   *
-   * @param url - URL to fetch.
-   * @returns Raw `Response` object.
-   * @throws {SourceError} 'UPSTREAM_ERROR' on network failure / non-2xx,
-   *   'RATE_LIMITED' on HTTP 429.
-   */
-  private async rawGet(url: string): Promise<Response> {
-    let response: Response
-    try {
-      response = await this.fetchFn(url, {
-        method: 'GET',
-        headers: {
-          Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-          'User-Agent': 'skald-scan/sources (+https://github.com/skald-scan)',
-          Cookie: ADULT_COOKIE,
-        },
-        signal: this.timeoutMs > 0 ? AbortSignal.timeout(this.timeoutMs) : undefined,
-      })
-    } catch (err) {
-      throw new SourceError(
-        `MangaHere network error: ${err instanceof Error ? err.message : String(err)}`,
-        'UPSTREAM_ERROR',
-        err,
-      )
-    }
-
-    if (response.status === 429) {
-      throw new SourceError(`MangaHere rate limited (429): ${url}`, 'RATE_LIMITED')
-    }
-    if (!response.ok) {
-      if (response.status === 404) {
-        throw new SourceError(`MangaHere not found: ${url}`, 'NOT_FOUND')
-      }
-      throw new SourceError(
-        `MangaHere HTTP ${response.status} ${response.statusText}: ${url}`,
-        'UPSTREAM_ERROR',
-      )
-    }
-    return response
+  private async fetchHtml(url: string): Promise<string> {
+    return fetchText(this.http, url, { label: 'MangaHere' })
   }
 }
 
@@ -557,11 +463,6 @@ export class MangaHereSource implements MangaSource {
  * Build the per-language translations map.
  *
  * MangaHere is English-only, so every field is grouped under `en`.
- *
- * @param title - Canonical title.
- * @param description - Canonical description (may be null).
- * @param tags - Genre / tag list.
- * @returns A `SourceMangaTranslations` object.
  */
 function buildTranslations(
   title: string,
