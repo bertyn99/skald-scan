@@ -1,5 +1,5 @@
-import { pages, processedJobs } from '@skald-scan/shared'
-import { eq, inArray } from 'drizzle-orm'
+import { mangaSources, pages, processedJobs } from '@skald-scan/shared'
+import { and, desc, eq, inArray } from 'drizzle-orm'
 import { createError, getQuery, getRouterParam, readBody, type H3Event } from 'h3'
 
 import { type D1Binding, useDrizzle } from './drizzle'
@@ -18,7 +18,8 @@ export type ExtractZipQueueMessage = {
 export type ImportMangaQueueMessage = {
   type: 'import-manga'
   jobId: string
-  mangaDexId: string
+  sourceId: string
+  sourceMangaId: string
   languages?: string[]
 }
 
@@ -26,7 +27,8 @@ export type SyncChaptersQueueMessage = {
   type: 'sync-chapters'
   jobId: string
   mangaId: string
-  mangaDexId: string
+  sourceId: string
+  sourceMangaId: string
 }
 
 export type DownloadPagesQueueMessage = {
@@ -34,14 +36,24 @@ export type DownloadPagesQueueMessage = {
   jobId: string
   mangaId: string
   chapterId: string
-  mangaDexChapterId: string
+  sourceId: string
+  sourceChapterId: string
 }
 
-export type SyncQueueMessage =
-  | ExtractZipQueueMessage
-  | ImportMangaQueueMessage
-  | SyncChaptersQueueMessage
-  | DownloadPagesQueueMessage
+export type ResolveFallbackQueueMessage = {
+  type: 'resolve-fallback'
+  jobId: string
+  mangaId: string
+  // Chapter IDs that need fallback discovery. Missing/empty = whole manga.
+  chapterIds?: string[]
+}
+
+export type SyncQueueMessage
+  = | ExtractZipQueueMessage
+    | ImportMangaQueueMessage
+    | SyncChaptersQueueMessage
+    | DownloadPagesQueueMessage
+    | ResolveFallbackQueueMessage
 
 type QueueBinding = {
   send: (message: SyncQueueMessage) => Promise<void>
@@ -221,14 +233,55 @@ export const readEventParam = (event: H3Event, name: string): string | undefined
 
 const sanitizePathSegment = (value: string): string => value.trim().replaceAll('/', '-')
 
+// Reclaim stuck processing rows after this threshold (15 min).
+// Workers evicted mid-handler (CPU limit, OOM, deploy) leave rows stuck at 'processing'.
+const STUCK_CUTOFF_MS = 15 * 60 * 1000
+
+/**
+ * Returns the canonical source row for a manga, with isPrimary-aware fallback.
+ *
+ * 1. Try the row marked isPrimary = true.
+ * 2. If none, fall back to the most recently synced source row.
+ * 3. Returns null when no source row exists for this manga at all.
+ *
+ * Prevents mangas from becoming unmanageable when their primary source row
+ * is deleted. Routes that previously filtered WHERE isPrimary = true should
+ * use this helper instead.
+ */
+export const getPrimarySourceRow = async (
+  db: ReturnType<typeof useDrizzle>,
+  mangaId: string
+): Promise<typeof mangaSources.$inferSelect | null> => {
+  // Try isPrimary first.
+  const primary = await db.select()
+    .from(mangaSources)
+    .where(and(eq(mangaSources.mangaId, mangaId), eq(mangaSources.isPrimary, true)))
+    .get()
+
+  if (primary) return primary
+
+  // Fall back to the most recently synced source row for this manga.
+  const fallback = await db.select()
+    .from(mangaSources)
+    .where(eq(mangaSources.mangaId, mangaId))
+    .orderBy(desc(mangaSources.lastSyncedAt))
+    .limit(1)
+    .get()
+
+  return fallback ?? null
+}
+
 /**
  * Atomic queue-job claim. Returns true when this caller is allowed to process
- * the job, false otherwise. Handles three cases in one statement:
+ * the job, false otherwise. Handles four cases in one statement:
  *
  *   1. Job has never been seen  → INSERT succeeds, claim granted.
  *   2. Job previously failed     → UPDATE back to 'processing', claim granted
  *      (so queue retries actually re-run the work instead of no-opping).
- *   3. Job is 'processing' or 'completed' → ON CONFLICT DO NOTHING, claim denied
+ *   3. Job is 'processing' but claimed > STUCK_CUTOFF_MS (15 min) ago
+ *      → UPDATE back to 'processing', claim granted (reclaims rows from
+ *      Workers that were evicted mid-handler).
+ *   4. Job is 'processing' (recent) or 'completed' → claim denied
  *      (protects against concurrent redeliveries and double-processing).
  *
  * Used by import-manga.ts, sync-chapters.ts, download-pages.ts, extract-zip.ts.
@@ -237,21 +290,25 @@ export const claimQueueJob = async (
   database: D1Binding,
   jobId: string
 ): Promise<boolean> => {
-  // processed_jobs schema requires processed_at + status (NOT NULL).
-  // Bind both explicitly; the UPSERT's WHERE clause gates reclaim to failed rows.
+  // processed_jobs schema requires processed_at + claimed_at + status (NOT NULL).
+  // Bind all three params; the UPSERT's WHERE clause gates reclaim to failed
+  // rows and stuck processing rows (STUCK_CUTOFF_MS).
   const now = Date.now()
+  const cutoff = now - STUCK_CUTOFF_MS
   const result = await database
     .prepare(
-      `INSERT INTO processed_jobs (job_id, processed_at, status, metadata)
-       VALUES (?1, ?2, 'processing', NULL)
+      `INSERT INTO processed_jobs (job_id, processed_at, claimed_at, status, metadata)
+       VALUES (?1, ?2, ?2, 'processing', NULL)
        ON CONFLICT (job_id) DO UPDATE
          SET processed_at = ?2,
+             claimed_at = ?2,
              status = 'processing',
              metadata = NULL
          WHERE processed_jobs.status = 'failed'
+            OR (processed_jobs.status = 'processing' AND processed_jobs.claimed_at < ?3)
        RETURNING job_id`
     )
-    .bind(jobId, now)
+    .bind(jobId, now, cutoff)
     .first<{ job_id: string }>()
 
   return result?.job_id === jobId
@@ -305,7 +362,7 @@ const R2_DELETE_CONCURRENCY = 5
 const CHAPTER_ID_CHUNK = 90
 
 export const purgeChapterStorage = async (
-  env: { STORAGE: StorageBucketBinding; DB: D1Binding },
+  env: { STORAGE: StorageBucketBinding, DB: D1Binding },
   chapterIds: string[]
 ): Promise<void> => {
   if (chapterIds.length === 0) return
@@ -335,7 +392,7 @@ export const purgeChapterStorage = async (
     for (let i = 0; i < keysToDelete.length; i += R2_DELETE_CONCURRENCY) {
       const batch = keysToDelete.slice(i, i + R2_DELETE_CONCURRENCY)
       await Promise.all(batch.map(key =>
-        env.STORAGE.delete!(key).catch(err => {
+        env.STORAGE.delete!(key).catch((err) => {
           console.warn(JSON.stringify({
             level: 'warn',
             message: 'R2 delete failed',

@@ -1,8 +1,7 @@
-import { MangaDexClient } from '@skald-scan/shared'
-
 import { handleDownloadPages } from '../services/download-pages'
 import { handleExtractZip } from '../services/extract-zip'
 import { handleImportManga } from '../services/import-manga'
+import { handleResolveFallback } from '../services/resolve-fallback'
 import { handleSyncChapters } from '../services/sync-chapters'
 import type { D1Binding } from './drizzle'
 import type { StorageBucketBinding, SyncQueueMessage } from './storage'
@@ -23,18 +22,20 @@ function shouldProcessQueueInline(): boolean {
 
 async function processSyncQueueMessage(
   env: SyncQueueRuntimeEnv,
-  message: SyncQueueMessage,
-  client: MangaDexClient,
+  message: SyncQueueMessage
 ): Promise<void> {
   switch (message.type) {
     case 'import-manga':
-      await handleImportManga(message, env, client)
+      await handleImportManga(message, env)
       break
     case 'sync-chapters':
-      await handleSyncChapters(message, env, client)
+      await handleSyncChapters(message, env)
       break
     case 'download-pages':
-      await handleDownloadPages(message, env, client)
+      await handleDownloadPages(message, env)
+      break
+    case 'resolve-fallback':
+      await handleResolveFallback(message, env)
       break
     case 'extract-zip':
       await handleExtractZip(message, env)
@@ -48,8 +49,7 @@ async function processSyncQueueMessage(
 
 export async function dispatchSyncQueueMessage(
   env: SyncQueueRuntimeEnv,
-  message: SyncQueueMessage,
-  client = new MangaDexClient(),
+  message: SyncQueueMessage
 ): Promise<void> {
   await env.SYNC_QUEUE.send(message)
 
@@ -57,5 +57,5 @@ export async function dispatchSyncQueueMessage(
     return
   }
 
-  await processSyncQueueMessage(env, message, client)
+  await processSyncQueueMessage(env, message)
 }
