@@ -230,13 +230,23 @@ describe('GET /api/manga/:mangaId/sync-status', () => {
       firstResult: {
         id: 'sync-1',
         manga_id: 'manga-1',
+        source_id: 'mangadex',
+        source_manga_id: 'md-1',
+        source_url: null,
+        original_title: null,
+        original_lang: null,
+        match_key: null,
+        per_locale_titles: null,
+        is_primary: 1,
+        auto_sync_enabled: 1,
         sync_status: 'idle',
         last_synced_at: 1000,
         last_error: null,
         remote_chapter_count: 42,
-        auto_sync_enabled: 1,
         languages: '["en","fr"]',
-        last_metadata_refresh_at: 2000
+        last_metadata_refresh_at: 2000,
+        created_at: 1000,
+        updated_at: 2000
       }
     }])
     const event = createReaderEvent({

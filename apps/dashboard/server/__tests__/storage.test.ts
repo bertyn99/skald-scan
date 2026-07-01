@@ -167,14 +167,17 @@ describe('storage + manga APIs', () => {
   })
 
   it('gets manga detail with chapters', async () => {
-    // Now runs 5 parallel queries (manga + chapters + sync + translation + langs).
-    // Each consumes one prepared statement from the queue.
+    // 7 queries: manga + chapters + getPrimarySourceRow(x2) + translation + langs
+    // + mangaSources.
+    // getPrimarySourceRow tries isPrimary first, then falls back to most-recent.
     const db = createDatabaseBinding([
       { firstResult: { id: 'm1', title: 'Manga One' } }, // manga
       { allResult: { results: [{ id: 'c1', mangaId: 'm1' }] } }, // chapters
-      { firstResult: null }, // sync row (none)
-      { firstResult: null }, // requested translation (none → fallback)
-      { allResult: { results: [] } } // availableLanguages
+      { firstResult: null }, // getPrimarySourceRow: isPrimary query (none)
+      { firstResult: null }, // getPrimarySourceRow: fallback query (none)
+      { firstResult: null }, // requested translation (none -> fallback)
+      { allResult: { results: [] } }, // availableLanguages
+      { allResult: { results: [] } } // mangaSources
     ])
 
     const event = createEvent<Parameters<typeof mangaGetHandler>[0]>({

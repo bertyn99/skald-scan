@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { ChapterStatus, MangaDexClient } from '@skald-scan/shared'
+import { ChapterStatus } from '@skald-scan/shared'
 
 import { handleDownloadPages } from '../services/download-pages'
 import { handleExtractZip } from '../services/extract-zip'
@@ -12,6 +12,20 @@ import { createMockD1, createMockQueue, createMockR2 } from './fixtures'
 const mockUnzipSync = vi.hoisted(() => vi.fn())
 vi.mock('fflate', () => ({
   unzipSync: mockUnzipSync
+}))
+
+// ─── source mock (hoisted) ────────────────────────────
+
+const { mockGetChapterPages, mockGetMangaChapters } = vi.hoisted(() => ({
+  mockGetChapterPages: vi.fn(),
+  mockGetMangaChapters: vi.fn()
+}))
+
+vi.mock('../utils/sources', () => ({
+  getSource: vi.fn(() => ({
+    getChapterPages: mockGetChapterPages,
+    getMangaChapters: mockGetMangaChapters
+  }))
 }))
 
 // ─── helpers ─────────────────────────────────────────────
@@ -38,12 +52,6 @@ function createMockR2Object(bytes: number[]): {
     arrayBuffer: () => Promise.resolve(buffer),
     text: () => Promise.resolve('')
   }
-}
-
-function createMockMangaDexClient(
-  overrides: Partial<Pick<MangaDexClient, keyof MangaDexClient>>
-): MangaDexClient {
-  return Object.assign(new MangaDexClient({ fetch: vi.fn() }), overrides)
 }
 
 // ─── extract-zip service ─────────────────────────────────
@@ -80,6 +88,7 @@ describe('handleExtractZip', () => {
 
     const db = createMockD1([
       { firstResult: { job_id: 'job-1' } }, // atomic claim succeeds
+      { firstResult: { source_id: 'mangadex' } }, // chapter sourceId lookup
       { allResult: { results: [] } } // completeQueueJob update (no-op mock)
     ])
     const storage = createMockR2({
@@ -114,7 +123,8 @@ describe('handleExtractZip', () => {
     const capturedBinds: unknown[][] = []
     const db = createMockD1([
       { firstResult: { job_id: 'job-fail' } }, // atomic claim succeeds
-      { onBind: (args) => capturedBinds.push(args) } // failQueueJob update
+      { firstResult: { source_id: 'mangadex' } }, // chapter sourceId lookup
+      { onBind: args => capturedBinds.push(args) } // failQueueJob update
     ])
     const storage = createMockR2()
 
@@ -160,6 +170,7 @@ describe('handleExtractZip', () => {
 
     const db = createMockD1([
       { firstResult: { job_id: 'job-empty' } }, // claim
+      { firstResult: { source_id: 'mangadex' } }, // chapter sourceId lookup
       { onBind: () => {} } // failQueueJob
     ])
     const storage = createMockR2({
@@ -185,6 +196,7 @@ describe('handleExtractZip', () => {
 
     const db = createMockD1([
       { firstResult: { job_id: 'job-sort' } },
+      { firstResult: { source_id: 'mangadex' } }, // chapter sourceId lookup
       { allResult: { results: [] } } // completeQueueJob
     ])
     const storage = createMockR2({
@@ -227,12 +239,10 @@ describe('handleDownloadPages', () => {
     ])
     const storage = createMockR2()
 
-    const mockClient = createMockMangaDexClient({
-      getChapterPages: vi.fn().mockResolvedValue([
-        { url: 'https://cdn.example/page1.webp' },
-        { url: 'https://cdn.example/page2.webp' }
-      ])
-    })
+    mockGetChapterPages.mockResolvedValue([
+      { url: 'https://cdn.example/page1.webp' },
+      { url: 'https://cdn.example/page2.webp' }
+    ])
 
     await handleDownloadPages(
       {
@@ -240,10 +250,10 @@ describe('handleDownloadPages', () => {
         jobId: 'job-dl-ok',
         mangaId: 'm-1',
         chapterId: 'c-1',
-        mangaDexChapterId: 'md-c-1'
+        sourceId: 'mangadex',
+        sourceChapterId: 'md-c-1'
       },
-      { DB: db, STORAGE: storage },
-      mockClient
+      { DB: db, STORAGE: storage }
     )
 
     expect(storage.put).toHaveBeenCalledTimes(2)
@@ -259,12 +269,10 @@ describe('handleDownloadPages', () => {
     const db = createMockD1([
       { firstResult: { job_id: 'job-dl-fail' } }, // atomic claim
       {}, // chapters status update (Processing)
-      { onBind: (args) => capturedBinds.push(args) } // failQueueJob
+      { onBind: args => capturedBinds.push(args) } // failQueueJob
     ])
 
-    const mockClient = createMockMangaDexClient({
-      getChapterPages: vi.fn().mockRejectedValue(new Error('MangaDex API error'))
-    })
+    mockGetChapterPages.mockRejectedValue(new Error('MangaDex API error'))
 
     await expect(
       handleDownloadPages(
@@ -273,14 +281,14 @@ describe('handleDownloadPages', () => {
           jobId: 'job-dl-fail',
           mangaId: 'm-1',
           chapterId: 'c-1',
-          mangaDexChapterId: 'md-c-1'
+          sourceId: 'mangadex',
+          sourceChapterId: 'md-c-1'
         },
-        { DB: db, STORAGE: createMockR2() },
-        mockClient
+        { DB: db, STORAGE: createMockR2() }
       )
     ).rejects.toThrow('MangaDex API error')
 
-    expect(mockClient.getChapterPages).toHaveBeenCalledWith('md-c-1')
+    expect(mockGetChapterPages).toHaveBeenCalledWith('md-c-1')
     expect(capturedBinds.length).toBeGreaterThanOrEqual(1)
     expect(capturedBinds.some(args => args.includes('failed') || args.includes('unavailable'))).toBe(true)
   })
@@ -345,35 +353,41 @@ describe('handleSyncChapters', () => {
       } as ReturnType<D1Database['prepare']>
     })
 
-    const mockClient = createMockMangaDexClient({
-      getAllMangaChapters: vi.fn().mockResolvedValue({
-        total: 2,
-        data: [
-          {
-            id: 'ch1',
-            type: 'chapter',
-            attributes: { chapter: '1', title: 'Ch 1', translatedLanguage: 'en', pages: 10 },
-            relationships: []
-          },
-          {
-            id: 'ch3',
-            type: 'chapter',
-            attributes: { chapter: '3', title: 'Ch 3', translatedLanguage: 'en', pages: 8 },
-            relationships: []
-          }
-        ]
-      })
+    mockGetMangaChapters.mockResolvedValue({
+      data: [
+        {
+          id: 'ch1',
+          title: 'Ch 1',
+          chapterNumber: 1,
+          language: 'en',
+          pagesCount: 10,
+          isUnavailable: false,
+          scanlatorId: null,
+          volume: null,
+          externalUrl: null
+        },
+        {
+          id: 'ch3',
+          title: 'Ch 3',
+          chapterNumber: 3,
+          language: 'en',
+          pagesCount: 8,
+          isUnavailable: false,
+          scanlatorId: null,
+          volume: null,
+          externalUrl: null
+        }
+      ],
+      total: 2
     })
-
     const queue = createMockQueue()
 
     await handleSyncChapters(
-      { type: 'sync-chapters', jobId: 'job-sync', mangaId: 'm-1', mangaDexId: 'md-1' },
-      { DB: db, STORAGE: createMockR2(), SYNC_QUEUE: { send: queue.send } },
-      mockClient
+      { type: 'sync-chapters', jobId: 'job-sync', mangaId: 'm-1', sourceId: 'mangadex', sourceMangaId: 'md-1' },
+      { DB: db, STORAGE: createMockR2(), SYNC_QUEUE: { send: queue.send } }
     )
 
-    expect(mockClient.getAllMangaChapters).toHaveBeenCalledWith(
+    expect(mockGetMangaChapters).toHaveBeenCalledWith(
       'md-1',
       expect.objectContaining({
         language: expect.any(Array),
