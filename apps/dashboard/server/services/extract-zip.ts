@@ -1,5 +1,5 @@
 import { unzipSync } from 'fflate'
-import { chapters, ChapterStatus, pages } from '@skald-scan/shared'
+import { chapters, ChapterStatus, pages, SourceId } from '@skald-scan/shared'
 import { eq } from 'drizzle-orm'
 
 import { type D1Binding, useDrizzle } from '../utils/drizzle'
@@ -79,6 +79,13 @@ export async function handleExtractZip(
     return
   }
 
+  // Look up the chapter's sourceId so pages are correctly attributed.
+  const chapterRow = await db.select({ sourceId: chapters.sourceId })
+    .from(chapters)
+    .where(eq(chapters.id, message.chapterId))
+    .get()
+  const chapterSourceId = chapterRow?.sourceId ?? SourceId.MangaDex
+
   try {
     const zipObject = await env.STORAGE.get(message.tempR2Key)
     if (!zipObject) {
@@ -105,6 +112,7 @@ export async function handleExtractZip(
       pageNumber: number
       imageUrl: string
       r2Key: string
+      sourceId: string
     }> = []
 
     for (let index = 0; index < imageEntries.length; index++) {
@@ -124,7 +132,8 @@ export async function handleExtractZip(
         chapterId: message.chapterId,
         pageNumber,
         imageUrl: `/api/manga/${message.mangaId}/chapters/${message.chapterId}/pages/${pageNumber}`,
-        r2Key
+        r2Key,
+        sourceId: chapterSourceId
       })
     }
 

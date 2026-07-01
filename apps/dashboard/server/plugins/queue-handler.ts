@@ -1,8 +1,8 @@
-import { MangaDexClient } from '@skald-scan/shared'
 import { handleImportManga } from '../services/import-manga'
 import { handleSyncChapters } from '../services/sync-chapters'
 import { handleDownloadPages } from '../services/download-pages'
 import { handleExtractZip } from '../services/extract-zip'
+import { handleResolveFallback } from '../services/resolve-fallback'
 import type { SyncQueueMessage } from '../utils/storage'
 
 type QueueHandlerEnv = {
@@ -41,19 +41,21 @@ const RETRY_BASE_DELAY_SECONDS = 30
 export default defineNitroPlugin((nitroApp) => {
   nitroApp.hooks.hook('cloudflare:queue', async (payload: QueuePayload) => {
     const { batch, env } = payload
-    const client = new MangaDexClient()
 
     for (const message of batch.messages) {
       try {
         switch (message.body.type) {
           case 'import-manga':
-            await handleImportManga(message.body, env, client)
+            await handleImportManga(message.body, env)
             break
           case 'sync-chapters':
-            await handleSyncChapters(message.body, env, client)
+            await handleSyncChapters(message.body, env)
             break
           case 'download-pages':
-            await handleDownloadPages(message.body, env, client)
+            await handleDownloadPages(message.body, env)
+            break
+          case 'resolve-fallback':
+            await handleResolveFallback(message.body, env)
             break
           case 'extract-zip':
             await handleExtractZip(message.body, env)

@@ -1,30 +1,25 @@
 import {
   DEFAULT_LANGUAGES,
   manga,
-  mangaDexSync,
-  parseLanguageList
+  mangaSources,
+  normalizeMatchKey,
+  parseLanguageList,
+  pickOriginalTitle,
+  SourceId,
+  SyncStatus
 } from '@skald-scan/shared'
-import type { MangaDexClient, MangaDexManga } from '@skald-scan/shared'
-import { buildMangaDexCoverUrl, MangaStatus, SyncStatus } from '@skald-scan/shared'
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 
-import { dispatchSyncQueueMessage, type SyncQueueRuntimeEnv } from '../utils/sync-queue'
 import { claimQueueJob, completeQueueJob, failQueueJob } from '../utils/storage'
+import type { ImportMangaQueueMessage } from '../utils/storage'
+import { dispatchSyncQueueMessage, type SyncQueueRuntimeEnv } from '../utils/sync-queue'
 import { useDrizzle } from '../utils/drizzle'
-import { refreshMangaTranslations } from '../utils/translations'
-
-interface ImportMangaMessage {
-  jobId: string
-  mangaDexId: string
-  // Optional per-manga language override; falls back to DEFAULT_LANGUAGES.
-  languages?: string[]
-  type: 'import-manga'
-}
+import { refreshTranslationsFromSource } from '../utils/translations'
+import { getSource } from '../utils/sources'
 
 export async function handleImportManga(
-  message: ImportMangaMessage,
-  env: SyncQueueRuntimeEnv,
-  client: MangaDexClient,
+  message: ImportMangaQueueMessage,
+  env: SyncQueueRuntimeEnv
 ): Promise<void> {
   if (!(await claimQueueJob(env.DB, message.jobId))) {
     return
@@ -34,42 +29,96 @@ export async function handleImportManga(
   const languages = parseLanguageList(message.languages ?? DEFAULT_LANGUAGES)
 
   try {
-    const response = await client.getManga(message.mangaDexId)
-    const mdManga = response.data
+    const source = getSource(message.sourceId)
+    const sourceManga = await source.getManga(message.sourceMangaId)
 
-    const title = mdManga.attributes.title.en
-      ?? Object.values(mdManga.attributes.title)[0]
-      ?? 'Unknown'
-    const description = mdManga.attributes.description?.en ?? null
-    const status = mapMangaDexStatus(mdManga.attributes.status)
-    const tags = mdManga.attributes.tags
-      ?.map((tag) => tag.attributes.name.en ?? Object.values(tag.attributes.name)[0] ?? '')
-      .filter((name): name is string => typeof name === 'string' && name.length > 0) ?? []
-    const tagsJson = tags.length > 0 ? JSON.stringify(tags) : null
+    const title = sourceManga.title
+    const description = sourceManga.description
+    const coverUrl = sourceManga.coverUrl
+    const status = sourceManga.status
+    const author = sourceManga.author
+    const artist = sourceManga.artist
+    const tagsJson = sourceManga.tags.length > 0 ? JSON.stringify(sourceManga.tags) : null
 
-    const { author, artist } = await resolveRelationshipNames(client, mdManga)
-    const coverUrl = resolveCoverUrl(message.mangaDexId, mdManga)
+    const { title: originalTitle, lang: originalLang } = pickOriginalTitle(sourceManga.translations.titles)
+    const matchKey = normalizeMatchKey(originalTitle)
 
-    const existingManga = await db.select({ id: manga.id })
-      .from(manga)
-      .where(eq(manga.mangaDexId, message.mangaDexId))
+    const existingSource = await db.select({ mangaId: mangaSources.mangaId })
+      .from(mangaSources)
+      .where(and(
+        eq(mangaSources.sourceId, message.sourceId),
+        eq(mangaSources.sourceMangaId, message.sourceMangaId)
+      ))
       .get()
 
-    const mangaId = existingManga?.id ?? crypto.randomUUID()
+    let mangaId = existingSource?.mangaId ?? null
 
-    if (!existingManga) {
-      await db.insert(manga).values({
-        id: mangaId,
-        title,
-        description,
-        coverUrl,
-        status,
-        mangaDexId: message.mangaDexId,
-        author,
-        artist,
-        tags: tagsJson
-      })
+    if (!mangaId && message.sourceId === SourceId.MangaDex) {
+      const existingManga = await db.select({ id: manga.id })
+        .from(manga)
+        .where(eq(manga.mangaDexId, message.sourceMangaId))
+        .get()
+      mangaId = existingManga?.id ?? null
+    }
+
+    // Cross-source dedup: if no source-specific match, try canonicalMatchKey
+    if (!mangaId && matchKey) {
+      const matchKeyMatch = await db.select({ id: manga.id })
+        .from(manga)
+        .where(eq(manga.canonicalMatchKey, matchKey))
+        .get()
+      if (matchKeyMatch) {
+        mangaId = matchKeyMatch.id
+      }
+    }
+
+    const isNewManga = !mangaId
+    mangaId = mangaId ?? crypto.randomUUID()
+
+    if (isNewManga) {
+      if (matchKey) {
+        const [inserted] = await db.insert(manga)
+          .values({
+            id: mangaId,
+            title,
+            description,
+            coverUrl,
+            status,
+            author,
+            artist,
+            tags: tagsJson,
+            mangaDexId: message.sourceId === SourceId.MangaDex ? message.sourceMangaId : null,
+            canonicalOriginalTitle: originalTitle,
+            canonicalOriginalLang: originalLang,
+            canonicalMatchKey: matchKey
+          })
+          .onConflictDoUpdate({
+            target: manga.canonicalMatchKey,
+            set: { updatedAt: new Date() }
+          })
+          .returning({ id: manga.id })
+        if (inserted) {
+          mangaId = inserted.id
+        }
+      } else {
+        await db.insert(manga).values({
+          id: mangaId,
+          title,
+          description,
+          coverUrl,
+          status,
+          author,
+          artist,
+          tags: tagsJson,
+          mangaDexId: message.sourceId === SourceId.MangaDex ? message.sourceMangaId : null,
+          canonicalOriginalTitle: originalTitle,
+          canonicalOriginalLang: originalLang,
+          canonicalMatchKey: matchKey
+        })
+      }
     } else {
+      const isPrimarySource = existingSource !== undefined
+
       await db.update(manga)
         .set({
           title,
@@ -78,114 +127,90 @@ export async function handleImportManga(
           status,
           author,
           artist,
-          tags: tagsJson
+          tags: tagsJson,
+          ...(message.sourceId === SourceId.MangaDex ? { mangaDexId: message.sourceMangaId } : {}),
+          ...(isPrimarySource
+            ? {
+                canonicalOriginalTitle: originalTitle,
+                canonicalOriginalLang: originalLang,
+                canonicalMatchKey: matchKey
+              }
+            : {})
         })
         .where(eq(manga.id, mangaId))
     }
 
-    // Atomic upsert of per-language translations. alt_titles is flattened
-    // to a string array per the FTS schema contract. Stale languages are removed.
-    await refreshMangaTranslations(db, mangaId, mdManga, languages)
-
     const languagesJson = JSON.stringify(languages)
-    const existingSync = await db.select({ id: mangaDexSync.id })
-      .from(mangaDexSync)
-      .where(eq(mangaDexSync.mangaId, mangaId))
-      .get()
 
-    if (!existingSync) {
-      await db.insert(mangaDexSync).values({
+    if (!existingSource) {
+      await db.insert(mangaSources).values({
         id: crypto.randomUUID(),
         mangaId,
-        syncStatus: SyncStatus.Syncing,
+        sourceId: message.sourceId,
+        sourceMangaId: message.sourceMangaId,
+        sourceUrl: null,
+        originalTitle,
+        originalLang,
+        matchKey,
+        perLocaleTitles: JSON.stringify(sourceManga.translations.titles),
+        isPrimary: isNewManga,
         autoSyncEnabled: true,
+        syncStatus: SyncStatus.Syncing,
         languages: languagesJson
       })
     } else {
-      await db.update(mangaDexSync)
+      await db.update(mangaSources)
         .set({
+          sourceMangaId: message.sourceMangaId,
+          sourceUrl: null,
+          originalTitle,
+          originalLang,
+          matchKey,
+          perLocaleTitles: JSON.stringify(sourceManga.translations.titles),
           syncStatus: SyncStatus.Syncing,
           lastError: null,
           languages: languagesJson
         })
-        .where(eq(mangaDexSync.mangaId, mangaId))
+        .where(and(
+          eq(mangaSources.mangaId, mangaId),
+          eq(mangaSources.sourceId, message.sourceId)
+        ))
     }
+
+    await refreshTranslationsFromSource(db, mangaId, sourceManga.translations, languages)
 
     try {
       await dispatchSyncQueueMessage(env, {
+        type: 'sync-chapters',
         jobId: crypto.randomUUID(),
         mangaId,
-        mangaDexId: message.mangaDexId,
-        type: 'sync-chapters'
-      }, client)
+        sourceId: message.sourceId,
+        sourceMangaId: message.sourceMangaId
+      })
     } catch (error) {
       console.error(JSON.stringify({
         level: 'error',
-        message: 'Chapter sync failed after manga import',
+        message: 'Chapter sync dispatch failed after manga import',
         mangaId,
-        mangaDexId: message.mangaDexId,
+        sourceId: message.sourceId,
+        sourceMangaId: message.sourceMangaId,
         error: String(error)
       }))
 
-      await db.update(mangaDexSync)
+      await db.update(mangaSources)
         .set({
           syncStatus: SyncStatus.Error,
           lastError: String(error)
         })
-        .where(eq(mangaDexSync.mangaId, mangaId))
+        .where(and(
+          eq(mangaSources.mangaId, mangaId),
+          eq(mangaSources.sourceId, message.sourceId)
+        ))
     }
 
     await completeQueueJob(env.DB, message.jobId, { mangaId })
   } catch (error) {
     await failQueueJob(env.DB, message.jobId, error)
     throw error
-  }
-}
-
-// Resolve both author and artist names with one fetch per unique author id.
-// Many manga have the same person as both author and artist; without dedup
-// we'd call client.getAuthor() twice for the same id.
-async function resolveRelationshipNames(
-  client: MangaDexClient,
-  mdManga: MangaDexManga
-): Promise<{ author: string | null; artist: string | null }> {
-  const authorRel = mdManga.relationships?.find(rel => rel.type === 'author')
-  const artistRel = mdManga.relationships?.find(rel => rel.type === 'artist')
-  const uniqueIds = new Set<string>()
-  if (authorRel?.id) uniqueIds.add(authorRel.id)
-  if (artistRel?.id) uniqueIds.add(artistRel.id)
-
-  const namesById = new Map<string, string>()
-  await Promise.all([...uniqueIds].map(async id => {
-    try {
-      const response = await client.getAuthor(id)
-      namesById.set(id, response.data.attributes.name)
-    } catch {
-      // leave unresolved
-    }
-  }))
-
-  return {
-    author: authorRel?.id ? (namesById.get(authorRel.id) ?? null) : null,
-    artist: artistRel?.id ? (namesById.get(artistRel.id) ?? null) : null
-  }
-}
-
-function resolveCoverUrl(mangaDexId: string, mdManga: MangaDexManga): string | null {
-  const coverRelationship = mdManga.relationships?.find((rel) => rel.type === 'cover_art')
-  const fileName = coverRelationship?.attributes?.fileName
-  if (!fileName) {
-    return null
-  }
-
-  return buildMangaDexCoverUrl(mangaDexId, fileName)
-}
-
-function mapMangaDexStatus(status?: string): string {
-  switch (status) {
-    case 'completed': return MangaStatus.Completed
-    case 'hiatus': return MangaStatus.Hiatus
-    case 'cancelled': return MangaStatus.Cancelled
-    default: return MangaStatus.Ongoing
   }
 }

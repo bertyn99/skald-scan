@@ -1,23 +1,16 @@
 import { chapters, ChapterStatus, pages } from '@skald-scan/shared'
-import type { MangaDexClient } from '@skald-scan/shared'
 import { eq } from 'drizzle-orm'
 
 import { type D1Binding, useDrizzle } from '../utils/drizzle'
+import { getSource } from '../utils/sources'
 import {
   buildPageR2Key,
   claimQueueJob,
   completeQueueJob,
   failQueueJob,
+  type DownloadPagesQueueMessage,
   type StorageBucketBinding
 } from '../utils/storage'
-
-interface DownloadPagesMessage {
-  jobId: string
-  mangaId: string
-  chapterId: string
-  mangaDexChapterId: string
-  type: 'download-pages'
-}
 
 export type DownloadPagesEnv = {
   DB: D1Binding
@@ -25,9 +18,8 @@ export type DownloadPagesEnv = {
 }
 
 export async function handleDownloadPages(
-  message: DownloadPagesMessage,
-  env: DownloadPagesEnv,
-  client: MangaDexClient,
+  message: DownloadPagesQueueMessage,
+  env: DownloadPagesEnv
 ): Promise<void> {
   if (!(await claimQueueJob(env.DB, message.jobId))) {
     return
@@ -40,7 +32,8 @@ export async function handleDownloadPages(
       .set({ status: ChapterStatus.Processing })
       .where(eq(chapters.id, message.chapterId))
 
-    const pagesData = await client.getChapterPages(message.mangaDexChapterId)
+    const source = getSource(message.sourceId)
+    const pagesData = await source.getChapterPages(message.sourceChapterId)
 
     const pageValues: Array<{
       id: string
@@ -49,6 +42,7 @@ export async function handleDownloadPages(
       imageUrl: string
       r2Key: string
       fileSize: number
+      sourceId: string
     }> = []
 
     for (const [index, page] of pagesData.entries()) {
@@ -76,7 +70,8 @@ export async function handleDownloadPages(
         pageNumber,
         imageUrl: page.url,
         r2Key,
-        fileSize: imageBuffer.byteLength
+        fileSize: imageBuffer.byteLength,
+        sourceId: message.sourceId
       })
     }
 

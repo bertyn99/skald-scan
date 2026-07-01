@@ -1,6 +1,5 @@
-import { manga, mangaDexSync } from '@skald-scan/shared'
-import { SyncStatus } from '@skald-scan/shared'
-import { and, asc, eq, isNull, lt, not, or } from 'drizzle-orm'
+import { mangaSources, SyncStatus } from '@skald-scan/shared'
+import { and, asc, eq, isNull, lt, or } from 'drizzle-orm'
 
 import type { SyncQueueMessage } from '../utils/storage'
 import { type D1Binding, useDrizzle } from '../utils/drizzle'
@@ -13,49 +12,44 @@ const MAX_MANGA_PER_RUN = 5
 const SYNC_INTERVAL_MS = 30 * 60 * 1000 // 30 minutes
 
 export async function handleScheduledSync(
-  env: { DB: D1Binding; SYNC_QUEUE: QueueBinding },
-): Promise<{ synced: number; queued: number }> {
+  env: { DB: D1Binding, SYNC_QUEUE: QueueBinding }
+): Promise<{ synced: number, queued: number }> {
   const db = useDrizzle(env.DB)
 
   const cutoff = new Date(Date.now() - SYNC_INTERVAL_MS)
 
-  const dueRaw = await db.select({
-    id: mangaDexSync.id,
-    mangaId: mangaDexSync.mangaId,
-    mangaDexId: manga.mangaDexId,
+  const due = await db.select({
+    id: mangaSources.id,
+    mangaId: mangaSources.mangaId,
+    sourceId: mangaSources.sourceId,
+    sourceMangaId: mangaSources.sourceMangaId
   })
-    .from(mangaDexSync)
-    .innerJoin(manga, eq(mangaDexSync.mangaId, manga.id))
+    .from(mangaSources)
     .where(and(
-      eq(mangaDexSync.autoSyncEnabled, true),
-      eq(mangaDexSync.syncStatus, SyncStatus.Idle),
-      or(isNull(mangaDexSync.lastSyncedAt), lt(mangaDexSync.lastSyncedAt, cutoff)),
-      not(isNull(manga.mangaDexId)),
+      eq(mangaSources.autoSyncEnabled, true),
+      eq(mangaSources.isPrimary, true),
+      eq(mangaSources.syncStatus, SyncStatus.Idle),
+      or(isNull(mangaSources.lastSyncedAt), lt(mangaSources.lastSyncedAt, cutoff))
     ))
-    .orderBy(asc(mangaDexSync.lastSyncedAt))
+    .orderBy(asc(mangaSources.lastSyncedAt))
     .limit(MAX_MANGA_PER_RUN)
     .all()
-
-  const due = dueRaw.filter((record): record is {
-    id: string
-    mangaId: string
-    mangaDexId: string
-  } => record.mangaDexId !== null)
 
   if (due.length === 0) {
     return { synced: 0, queued: 0 }
   }
 
   for (const record of due) {
-    await db.update(mangaDexSync)
+    await db.update(mangaSources)
       .set({ syncStatus: SyncStatus.Syncing })
-      .where(eq(mangaDexSync.id, record.id))
+      .where(eq(mangaSources.id, record.id))
 
     await env.SYNC_QUEUE.send({
       jobId: crypto.randomUUID(),
       mangaId: record.mangaId,
       type: 'sync-chapters',
-      mangaDexId: record.mangaDexId,
+      sourceId: record.sourceId,
+      sourceMangaId: record.sourceMangaId
     })
   }
 
