@@ -13,6 +13,14 @@
     "html_handling": "auto-trailing-slash",
     "run_worker_first": false
   },
+  "vars": {
+    "BETTER_AUTH_SECRET": "generate-a-long-random-string-for-production",
+    "BETTER_AUTH_URL": "http://localhost:3000",
+    "READER_URL": "http://localhost:3001",
+    "SEED_ADMIN_EMAIL": "admin@skald-scan.test",
+    "SEED_ADMIN_PASSWORD": "SkaldAdmin123!",
+    "SEED_ADMIN_NAME": "Skald Admin"
+  },
   "kv_namespaces": [
     {
       "binding": "SESSIONS",
@@ -51,6 +59,5 @@
         "queue": "skald-sync-queue"
       }
     ]
-  },
-  "vars": {}
+  }
 }

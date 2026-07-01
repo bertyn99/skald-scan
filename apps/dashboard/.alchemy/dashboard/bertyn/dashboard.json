@@ -90,7 +90,21 @@
         },
         "createdOn": "2026-06-17T14:15:50.041Z",
         "modifiedOn": "2026-06-17T14:15:50.041Z"
-      }
+      },
+      "BETTER_AUTH_SECRET": {
+        "@secret": {
+          "version": "v1",
+          "ciphertext": "hj5cpeZvoWDFkhvJaNYsvzyJ1jdxohAoEes3An1FhRq/rd9dqnznhDb1yl4=",
+          "iv": "Ek4MlpMsui5I/zNJ",
+          "salt": "/m4963QKD5nAlSo0v3NX2g==",
+          "tag": "F6jlvhS2HImDYLzt2j6zCA=="
+        }
+      },
+      "BETTER_AUTH_URL": "http://localhost:3000",
+      "READER_URL": "http://localhost:3001",
+      "SEED_ADMIN_EMAIL": "admin@skald-scan.test",
+      "SEED_ADMIN_PASSWORD": "SkaldAdmin123!",
+      "SEED_ADMIN_NAME": "Skald Admin"
     },
     "eventSources": [
       {
@@ -141,7 +155,7 @@
     "id": "dashboard",
     "format": "esm",
     "createdAt": 1781708375887,
-    "updatedAt": 1781863083005,
+    "updatedAt": 1782743009195,
     "url": "http://localhost:3000/",
     "routes": [],
     "domains": []
@@ -224,7 +238,21 @@
         },
         "createdOn": "2026-06-17T14:15:50.041Z",
         "modifiedOn": "2026-06-17T14:15:50.041Z"
-      }
+      },
+      "BETTER_AUTH_SECRET": {
+        "@secret": {
+          "version": "v1",
+          "ciphertext": "cRbNeelVatan1xj69H9ppsQGEpwd5mxO18oTbj7STPJqnXdsN/ZsC6PAphI=",
+          "iv": "EJ0r5B2W5V5vIxSF",
+          "salt": "Qk0po3zIerlrwgK3qjg8sA==",
+          "tag": "jUvYHaqoQC5ElO5fhgcWag=="
+        }
+      },
+      "BETTER_AUTH_URL": "http://localhost:3000",
+      "READER_URL": "http://localhost:3001",
+      "SEED_ADMIN_EMAIL": "admin@skald-scan.test",
+      "SEED_ADMIN_PASSWORD": "SkaldAdmin123!",
+      "SEED_ADMIN_NAME": "Skald Admin"
     },
     "eventSources": [
       {
