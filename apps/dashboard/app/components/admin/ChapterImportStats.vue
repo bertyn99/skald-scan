@@ -119,9 +119,8 @@ const showSyncBadge = computed(() =>
 )
 
 const syncBadgeStatus = computed(() => {
-  if (props.sync?.status === 'error') return 'failed' as const
-  if (isActive.value) return 'processing' as const
-  if (props.stats.total > 0 && props.stats.imported >= props.stats.total) return 'completed' as const
+  if (props.sync?.status === 'error') return 'error' as const
+  if (isActive.value) return 'syncing' as const
   return 'idle' as const
 })
 </script>

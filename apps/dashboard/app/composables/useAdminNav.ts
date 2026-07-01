@@ -25,8 +25,14 @@ export function useAdminNav() {
     {
       label: 'Import',
       icon: 'i-lucide-download',
-      to: '/admin/mangadex',
-      active: route.path.startsWith('/admin/mangadex')
+      to: '/admin/import',
+      active: route.path.startsWith('/admin/import')
+    },
+    {
+      label: 'Sources',
+      icon: 'i-lucide-globe',
+      to: '/admin/sources',
+      active: route.path.startsWith('/admin/sources')
     },
     {
       label: 'Jobs',

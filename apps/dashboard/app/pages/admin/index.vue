@@ -6,9 +6,16 @@
     />
 
     <UPageBody class="space-y-8">
-      <div v-if="pending" class="rounded-lg ring ring-default bg-elevated/30 p-1">
+      <div
+        v-if="pending"
+        class="rounded-lg ring ring-default bg-elevated/30 p-1"
+      >
         <div class="grid grid-cols-1 sm:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-default">
-          <USkeleton v-for="i in 5" :key="i" class="h-16 rounded-md" />
+          <USkeleton
+            v-for="i in 5"
+            :key="i"
+            class="h-16 rounded-md"
+          />
         </div>
       </div>
 
@@ -34,7 +41,10 @@
             class="flex items-center gap-3 px-5 py-4"
           >
             <div class="flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/10">
-              <UIcon :name="item.icon" class="size-4 text-primary" />
+              <UIcon
+                :name="item.icon"
+                class="size-4 text-primary"
+              />
             </div>
             <div class="min-w-0">
               <p class="text-sm text-muted tabular-nums">
@@ -48,8 +58,12 @@
 
       <section class="space-y-4">
         <div>
-          <h2 class="text-base font-semibold text-highlighted">Quick actions</h2>
-          <p class="text-sm text-muted mt-0.5">Jump straight into the workflows you use most.</p>
+          <h2 class="text-base font-semibold text-highlighted">
+            Quick actions
+          </h2>
+          <p class="text-sm text-muted mt-0.5">
+            Jump straight into the workflows you use most.
+          </p>
         </div>
         <UPageGrid class="lg:grid-cols-3">
           <UPageCard
@@ -62,9 +76,16 @@
           <UPageCard
             variant="subtle"
             title="Import from MangaDex"
-            description="Pull metadata and chapters from a MangaDex series ID."
+            description="Pull metadata and chapters from MangaDex or other sources."
             icon="i-lucide-download"
-            to="/admin/mangadex"
+            to="/admin/import"
+          />
+          <UPageCard
+            variant="subtle"
+            title="Sources"
+            description="Monitor source health, errors, and ban status across all providers."
+            icon="i-lucide-globe"
+            to="/admin/sources"
           />
           <UPageCard
             variant="subtle"
@@ -78,8 +99,12 @@
 
       <section class="space-y-4">
         <div>
-          <h2 class="text-base font-semibold text-highlighted">Library</h2>
-          <p class="text-sm text-muted mt-0.5">Browse and edit titles already in your collection.</p>
+          <h2 class="text-base font-semibold text-highlighted">
+            Library
+          </h2>
+          <p class="text-sm text-muted mt-0.5">
+            Browse and edit titles already in your collection.
+          </p>
         </div>
         <UPageCard
           variant="subtle"
