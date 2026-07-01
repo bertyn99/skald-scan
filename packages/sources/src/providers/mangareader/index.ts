@@ -316,7 +316,7 @@ export class MangaReaderSource implements MangaSource {
       const title = ($a.attr('title') ?? '').trim()
       const nameText = $a.find('span.name').first().text()
       const chapterMatch = nameText.match(/chapter\s*([\d.]+)/i)
-      const chapterNumber = chapterMatch ? Number.parseFloat(chapterMatch[1]) : Number.NaN
+      const chapterNumber = chapterMatch ? Number.parseFloat(chapterMatch[1] ?? '') : Number.NaN
       if (!Number.isFinite(chapterNumber)) return
 
       const language = 'en'

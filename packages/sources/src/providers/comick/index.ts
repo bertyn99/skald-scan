@@ -453,7 +453,7 @@ export class ComickSource implements MangaSource {
       pagesCount: 0, // ComicK's chapter list API does not include page counts.
       isUnavailable: false,
       scanlatorId: Array.isArray(ch.group_name) && ch.group_name.length > 0
-        ? ch.group_name[0]
+        ? (ch.group_name[0] ?? null)
         : null,
       volume: ch.vol ?? null,
       externalUrl: null,

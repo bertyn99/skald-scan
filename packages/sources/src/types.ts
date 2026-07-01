@@ -13,7 +13,7 @@ export class SourceError extends Error {
   constructor(
     message: string,
     readonly code: 'NOT_FOUND' | 'UPSTREAM_ERROR' | 'RATE_LIMITED' | 'PARSE_ERROR',
-    readonly cause?: unknown,
+    override readonly cause?: unknown,
   ) {
     super(message)
     this.name = 'SourceError'

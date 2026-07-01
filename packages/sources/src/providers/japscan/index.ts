@@ -352,7 +352,7 @@ export class JapScanSource implements MangaSource {
       const text = $a.text().trim()
       const chapterMatch = text.match(/(?:chapitre|chapter)\s*([\d.]+)/i)
         ?? text.match(/([\d.]+)/)
-      const chapterNumber = chapterMatch ? Number.parseFloat(chapterMatch[1]) : Number.NaN
+      const chapterNumber = chapterMatch ? Number.parseFloat(chapterMatch[1] ?? '') : Number.NaN
       if (!Number.isFinite(chapterNumber)) return
 
       const language = JAPSCAN_LANGUAGE
@@ -480,7 +480,7 @@ export class JapScanSource implements MangaSource {
  */
 function extractMangaSlug(href: string): string | null {
   const match = href.match(/\/lecture-en-ligne\/([^/]+)/i)
-  return match ? match[1] : null
+  return match ? (match[1] ?? null) : null
 }
 
 /**
@@ -491,7 +491,7 @@ function extractMangaSlug(href: string): string | null {
  */
 function extractChapterId(href: string, mangaId: string): string | null {
   const match = href.match(new RegExp(`/lecture-en-ligne/${escapeRegex(mangaId)}/([^/?#]+)/`, 'i'))
-  return match ? match[1] : null
+  return match ? (match[1] ?? null) : null
 }
 
 /** Escape a string for safe interpolation into a RegExp. */

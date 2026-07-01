@@ -319,7 +319,7 @@ export class MangaHereSource implements MangaSource {
       throw new SourceError('MangaHere: no image array in unpacked chapter_bar script', 'PARSE_ERROR')
     }
 
-    const urls = arrayMatch[1].split(/['"],['"]/)
+    const urls = (arrayMatch[1] ?? '').split(/['"],['"]/)
     return urls.map((url): SourceChapterPage => ({
       url: url.startsWith('http') ? url : `https:${url}`,
     }))
@@ -393,8 +393,8 @@ export class MangaHereSource implements MangaSource {
           const imageLinkMatch = unpacked.match(/pvalue\s*=\s*\[[^\]]*['"]([^'"]+)['"]/)
             || unpacked.match(/pvalue\s*=\s*['"]([^'"]+)['"]/)
           if (baseLinkMatch && imageLinkMatch) {
-            const base = baseLinkMatch[1].replace(/\/$/, '')
-            const image = imageLinkMatch[1].replace(/^\//, '')
+            const base = (baseLinkMatch[1] ?? '').replace(/\/$/, '')
+            const image = (imageLinkMatch[1] ?? '').replace(/^\//, '')
             imageUrl = `https:${base}/${image}`
           }
         } catch {
@@ -443,7 +443,7 @@ export class MangaHereSource implements MangaSource {
     if (!keyMatch) {
       throw new SourceError('MangaHere: signing key not found in unpacked script', 'PARSE_ERROR')
     }
-    return keyMatch[1]
+    return keyMatch[1] ?? ''
   }
 
   /**
@@ -496,7 +496,7 @@ function extractChapterNumber(title: string | null, chapterId: string): number {
     const match = text.match(/(?:ch(?:apter)?|c)[\s._-]*(\d+(?:\.\d+)?)/i)
       || text.match(/(?:vol\.?\s*\d+[\s._-]*)?ch(?:apter)?[\s._-]*(\d+(?:\.\d+)?)/i)
     if (match) {
-      const n = Number.parseFloat(match[1])
+      const n = Number.parseFloat(match[1] ?? '')
       if (Number.isFinite(n)) return n
     }
   }
@@ -505,7 +505,7 @@ function extractChapterNumber(title: string | null, chapterId: string): number {
   const slug = chapterId.split('/').pop() ?? ''
   const fallback = slug.match(/(\d+(?:\.\d+)?)(?!.*\d)/)
   if (fallback) {
-    const n = Number.parseFloat(fallback[1])
+    const n = Number.parseFloat(fallback[1] ?? '')
     if (Number.isFinite(n)) return n
   }
 
@@ -543,10 +543,10 @@ function unpackPacker(packedSource: string): string {
     throw new Error('Invalid Packer format or unable to parse safely.')
   }
 
-  const payload = match[1]
-  const radix = Number.parseInt(match[2], 10)
-  const count = Number.parseInt(match[3], 10)
-  const keywords = match[4].split('|')
+  const payload = match[1] ?? ''
+  const radix = Number.parseInt(match[2] ?? '', 10)
+  const count = Number.parseInt(match[3] ?? '', 10)
+  const keywords = (match[4] ?? '').split('|')
 
   if (!Number.isFinite(radix) || radix <= 0 || !Number.isFinite(count) || count <= 0) {
     throw new Error('Invalid Packer radix or count.')
@@ -555,7 +555,7 @@ function unpackPacker(packedSource: string): string {
   const chars = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'
 
   const toBase = (n: number): string => {
-    if (n < radix) return chars[n]
+    if (n < radix) return chars[n] ?? ''
     return toBase(Math.floor(n / radix)) + chars[n % radix]
   }
 

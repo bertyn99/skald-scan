@@ -55,7 +55,7 @@ export class RateLimiter {
 
     // Evict entries older than the window.
     const cutoff = now - this.windowMs
-    while (this.timestamps.length > 0 && this.timestamps[0] < cutoff) {
+    while (this.timestamps.length > 0 && (this.timestamps[0] ?? Infinity) < cutoff) {
       this.timestamps.shift()
     }
 
@@ -369,7 +369,7 @@ export const BROWSER_USER_AGENTS: readonly string[] = [
  * Equivalent to `BROWSER_USER_AGENTS[Math.floor(Math.random() * BROWSER_USER_AGENTS.length)]`.
  */
 export function pickRandomUserAgent(): string {
-  return BROWSER_USER_AGENTS[Math.floor(Math.random() * BROWSER_USER_AGENTS.length)]
+  return BROWSER_USER_AGENTS[Math.floor(Math.random() * BROWSER_USER_AGENTS.length)] ?? ''
 }
 
 /** Browser-like accept headers for HTML scraping. */

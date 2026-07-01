@@ -305,7 +305,7 @@ export class MangaPillSource implements MangaSource {
 
       const text = $a.text().trim()
       const chapterMatch = text.match(/chapter\s*([\d.]+)/i)
-      const chapterNumber = chapterMatch ? Number.parseFloat(chapterMatch[1]) : Number.NaN
+      const chapterNumber = chapterMatch ? Number.parseFloat(chapterMatch[1] ?? '') : Number.NaN
       if (!Number.isFinite(chapterNumber)) return
 
       const language = 'en'
