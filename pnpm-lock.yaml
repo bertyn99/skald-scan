@@ -38,6 +38,9 @@ importers:
       '@skald-scan/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@skald-scan/sources':
+        specifier: workspace:*
+        version: link:../../packages/sources
       better-auth:
         specifier: 1.4.16
         version: 1.4.16(drizzle-kit@0.31.8)(drizzle-orm@0.45.1(@cloudflare/workers-types@4.20260617.1)(kysely@0.28.15))(vitest@4.1.3)(vue@3.5.38(typescript@5.9.3))
