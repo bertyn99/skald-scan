@@ -1,0 +1,72 @@
+import { mangaSources, parseLanguageList } from '@skald-scan/shared'
+import { BUILTIN_SOURCES, createDefaultRegistry } from '@skald-scan/sources'
+import { eq } from 'drizzle-orm'
+import { createError, defineEventHandler } from 'h3'
+
+import { useDrizzle, readEventParam, requireAuthenticatedSession } from '../../../utils/storage'
+
+function safeJsonParse(raw: string | null | undefined): unknown {
+  if (!raw) return null
+  try {
+    return JSON.parse(raw)
+  } catch {
+    return null
+  }
+}
+
+function toEpochMs(val: unknown): number | null {
+  if (val instanceof Date) return val.getTime()
+  if (typeof val === 'number') return val
+  return null
+}
+
+export default defineEventHandler(async (event) => {
+  requireAuthenticatedSession(event)
+
+  const mangaId = readEventParam(event, 'mangaId')
+  if (!mangaId) {
+    throw createError({ statusCode: 400, statusMessage: 'mangaId is required' })
+  }
+
+  const db = useDrizzle(event)
+
+  const rows = await db.select({
+    id: mangaSources.id,
+    sourceId: mangaSources.sourceId,
+    sourceMangaId: mangaSources.sourceMangaId,
+    sourceUrl: mangaSources.sourceUrl,
+    originalTitle: mangaSources.originalTitle,
+    isPrimary: mangaSources.isPrimary,
+    autoSyncEnabled: mangaSources.autoSyncEnabled,
+    syncStatus: mangaSources.syncStatus,
+    lastSyncedAt: mangaSources.lastSyncedAt,
+    lastError: mangaSources.lastError,
+    remoteChapterCount: mangaSources.remoteChapterCount,
+    languages: mangaSources.languages,
+    lastMetadataRefreshAt: mangaSources.lastMetadataRefreshAt
+  })
+    .from(mangaSources)
+    .where(eq(mangaSources.mangaId, mangaId))
+    .all()
+
+  const registry = createDefaultRegistry(BUILTIN_SOURCES)
+
+  const sources = rows.map(row => ({
+    id: row.id,
+    sourceId: row.sourceId,
+    sourceName: registry.get(row.sourceId)?.name ?? row.sourceId,
+    sourceMangaId: row.sourceMangaId,
+    sourceUrl: row.sourceUrl,
+    originalTitle: row.originalTitle,
+    isPrimary: row.isPrimary,
+    autoSyncEnabled: row.autoSyncEnabled,
+    syncStatus: row.syncStatus,
+    lastSyncedAt: toEpochMs(row.lastSyncedAt),
+    lastError: row.lastError,
+    remoteChapterCount: row.remoteChapterCount,
+    languages: parseLanguageList(safeJsonParse(row.languages)),
+    lastMetadataRefreshAt: toEpochMs(row.lastMetadataRefreshAt)
+  }))
+
+  return { sources }
+})
