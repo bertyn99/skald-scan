@@ -7,8 +7,6 @@
 -- normalizeMatchKey() function (which does NFKC + full Unicode punctuation
 -- stripping). The next sync cycle will overwrite it with the proper value.
 
---> statement-breakpoint
-
 -- 1. Migrate manga_dex_sync rows into manga_sources.
 --    Every existing manga with a MangaDex link gets a primary source row.
 INSERT OR IGNORE INTO manga_sources (
