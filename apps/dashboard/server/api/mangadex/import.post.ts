@@ -28,16 +28,17 @@ export default defineEventHandler(async (event): Promise<TriggerImportResponse> 
       {
         type: 'import-manga',
         jobId,
-        mangaDexId: body.mangaDexId,
+        sourceId: 'mangadex',
+        sourceMangaId: body.mangaDexId,
         ...(languages ? { languages } : {})
-      },
+      }
     )
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error)
     throw createError({
       statusCode: 502,
       statusMessage: 'Import failed',
-      message: detail,
+      message: detail
     })
   }
 
