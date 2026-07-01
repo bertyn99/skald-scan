@@ -87,3 +87,35 @@ export function parseAcceptLanguage(header?: string | null): string | null {
 
   return null
 }
+
+export enum SourceId {
+  MangaDex = 'mangadex',
+  AsuraScans = 'asurascans',
+  WeebCentral = 'weebcentral',
+  FlameComics = 'flamecomics',
+  OlympusXyz = 'olympusxyz',
+  MangaHere = 'mangahere',
+  MangaPill = 'mangapill',
+  MangaKakalot = 'mangakakalot',
+  MangaReader = 'mangareader',
+  ComicK = 'comick',
+  Comix = 'comix',
+  AniList = 'anilist',
+  JapScan = 'japscan'
+}
+
+// Sources that can serve chapters+pages (vs metadata-only like AniList/JapScan).
+// Mirrors the priority bands in packages/sources/src/builtins.ts.
+export const FULL_SOURCE_IDS: ReadonlySet<string> = new Set([
+  SourceId.MangaDex,
+  SourceId.AsuraScans,
+  SourceId.WeebCentral,
+  SourceId.FlameComics,
+  SourceId.OlympusXyz,
+  SourceId.MangaHere,
+  SourceId.MangaPill,
+  SourceId.MangaKakalot,
+  SourceId.MangaReader,
+  SourceId.ComicK,
+  SourceId.Comix
+])

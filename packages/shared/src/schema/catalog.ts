@@ -5,10 +5,11 @@ import {
   primaryKey,
   real,
   sqliteTable,
-  text
+  text,
+  uniqueIndex
 } from 'drizzle-orm/sqlite-core'
 
-import { ChapterStatus, Language, MangaStatus, SyncStatus } from '../constants'
+import { ChapterStatus, Language, MangaStatus, SourceId, SyncStatus } from '../constants'
 
 const now = () => new Date()
 
@@ -27,12 +28,23 @@ export const manga = sqliteTable(
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).$defaultFn(now),
     updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).$defaultFn(now).$onUpdate(now),
     uploadedBy: text('uploaded_by'),
-    deletedAt: integer('deleted_at', { mode: 'timestamp_ms' })
+    deletedAt: integer('deleted_at', { mode: 'timestamp_ms' }),
+    // Multi-source: canonical cross-source identity (denormalized from primary mangaSources row).
+    canonicalOriginalTitle: text('canonical_original_title'),
+    canonicalOriginalLang: text('canonical_original_lang'), // 'ja' | 'ko' | 'zh' | null
+    canonicalMatchKey: text('canonical_match_key'), // normalized title for exact-match joins
+    // Publish/hide state. Visible=true -> reader can see it.
+    published: integer('published', { mode: 'boolean' }).notNull().default(true),
+    // Merge tracking. When non-null, this manga was merged INTO the referenced mangaId.
+    mergedIntoId: text('merged_into_id')
   },
   (table) => [
     index('manga_status_idx').on(table.status),
     index('manga_updated_at_idx').on(table.updatedAt),
-    index('manga_title_idx').on(table.title)
+    index('manga_title_idx').on(table.title),
+    index('manga_match_key_idx').on(table.canonicalMatchKey),
+    index('manga_published_idx').on(table.published),
+    index('manga_merged_into_idx').on(table.mergedIntoId)
   ]
 )
 
@@ -51,11 +63,20 @@ export const chapters = sqliteTable(
     scanlator: text('scanlator'),
     mangaDexChapterId: text('manga_dex_chapter_id').unique(),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).$defaultFn(now),
-    updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).$defaultFn(now).$onUpdate(now)
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).$defaultFn(now).$onUpdate(now),
+    // Multi-source provenance.
+    sourceId: text('source_id').notNull().default(SourceId.MangaDex),
+    sourceChapterId: text('source_chapter_id'), // provider-native chapter ID
+    // Ordering + publish state (admin reorderable).
+    sortOrder: integer('sort_order').notNull().default(0),
+    published: integer('published', { mode: 'boolean' }).notNull().default(true)
   },
   (table) => [
     index('chapters_manga_id_idx').on(table.mangaId),
-    index('chapters_chapter_number_idx').on(table.chapterNumber)
+    index('chapters_chapter_number_idx').on(table.chapterNumber),
+    uniqueIndex('chapters_source_chapter_uniq').on(table.sourceId, table.sourceChapterId),
+    index('chapters_source_idx').on(table.mangaId, table.sourceId),
+    index('chapters_published_idx').on(table.mangaId, table.published, table.sortOrder)
   ]
 )
 
@@ -72,7 +93,8 @@ export const pages = sqliteTable(
     height: integer('height'),
     fileSize: integer('file_size'),
     r2Key: text('r2_key'),
-    createdAt: integer('created_at', { mode: 'timestamp_ms' }).$defaultFn(now)
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).$defaultFn(now),
+    sourceId: text('source_id').notNull().default(SourceId.MangaDex)
   },
   (table) => [
     index('pages_chapter_id_idx').on(table.chapterId),
@@ -105,6 +127,55 @@ export const mangaDexSync = sqliteTable(
     index('manga_dex_sync_manga_id_idx').on(table.mangaId),
     index('manga_dex_sync_last_synced_at_idx').on(table.lastSyncedAt),
     index('manga_dex_sync_auto_sync_enabled_idx').on(table.autoSyncEnabled)
+  ]
+)
+
+// Multi-source junction + sync state. One row per (manga, source) pair.
+// Replaces mangaDexSync as the source-of-truth for sync tracking.
+// mangaDexSync is kept for backward compat during migration (dropped in a follow-up).
+export const mangaSources = sqliteTable(
+  'manga_sources',
+  {
+    id: text('id').primaryKey(),
+    mangaId: text('manga_id')
+      .notNull()
+      .references(() => manga.id, { onDelete: 'cascade' }),
+
+    // --- Identity / linkage ---
+    sourceId: text('source_id').notNull(), // 'mangadex' | 'asurascans' | ...
+    sourceMangaId: text('source_manga_id').notNull(), // provider-native ID
+    sourceUrl: text('source_url'), // deep link (admin UI)
+
+    // Cross-source matching.
+    originalTitle: text('original_title'),
+    originalLang: text('original_lang'), // 'ja' | 'ko' | 'zh' | null
+    matchKey: text('match_key'),
+
+    // Per-locale titles from this source (JSON: { en: "...", ja: "..." }).
+    perLocaleTitles: text('per_locale_titles'),
+
+    // Marks the authoritative source for this manga.
+    isPrimary: integer('is_primary', { mode: 'boolean' }).notNull().default(false),
+
+    // --- Sync state (folded in from mangaDexSync) ---
+    autoSyncEnabled: integer('auto_sync_enabled', { mode: 'boolean' }).notNull().default(true),
+    syncStatus: text('sync_status').notNull().default(SyncStatus.Idle),
+    lastSyncedAt: integer('last_synced_at', { mode: 'timestamp_ms' }),
+    lastError: text('last_error'),
+    remoteChapterCount: integer('remote_chapter_count'),
+    // JSON string[] of language codes. NULL -> use DEFAULT_LANGUAGES.
+    languages: text('languages'),
+    lastMetadataRefreshAt: integer('last_metadata_refresh_at', { mode: 'timestamp_ms' }),
+
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).$defaultFn(now),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).$defaultFn(now).$onUpdate(now)
+  },
+  (table) => [
+    uniqueIndex('manga_sources_manga_source_uniq').on(table.mangaId, table.sourceId),
+    uniqueIndex('manga_sources_source_manga_uniq').on(table.sourceId, table.sourceMangaId),
+    index('manga_sources_match_key_idx').on(table.matchKey, table.originalLang),
+    index('manga_sources_sync_due_idx').on(table.autoSyncEnabled, table.syncStatus, table.lastSyncedAt),
+    index('manga_sources_primary_idx').on(table.mangaId, table.isPrimary)
   ]
 )
 

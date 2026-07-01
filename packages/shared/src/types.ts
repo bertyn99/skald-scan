@@ -7,6 +7,7 @@ import {
   collections,
   manga,
   mangaDexSync,
+  mangaSources,
   mangaTranslations,
   pages,
   readingProgress,
@@ -50,3 +51,6 @@ export type InsertMangaDexSync = InferInsertModel<typeof mangaDexSync>
 
 export type MangaTranslation = InferSelectModel<typeof mangaTranslations>
 export type InsertMangaTranslation = InferInsertModel<typeof mangaTranslations>
+
+export type MangaSourceEntry = InferSelectModel<typeof mangaSources>
+export type InsertMangaSourceEntry = InferInsertModel<typeof mangaSources>
