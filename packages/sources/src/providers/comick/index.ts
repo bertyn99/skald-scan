@@ -23,8 +23,10 @@ import type {
   SourceMangaTranslations,
   SourceSearchOptions,
   SourceSearchResult,
+  LocaleTitles,
 } from '../../types'
 import { SourceError } from '../../types'
+import { finalizeSearchResults, mergeLocaleTitles } from '../../utils/search'
 
 /** ComicK base URL (HTML host). The JSON API lives under `${baseUrl}/api`. */
 const COMICK_BASE_URL = 'https://comick.art'
@@ -85,6 +87,22 @@ interface ComickSearchResponse {
   limit?: number
   next_cursor?: string | null
   prev_cursor?: string | null
+}
+
+function buildComickSearchLocaleTitles(item: ComickSearchItem): LocaleTitles {
+  const titles = mergeLocaleTitles(
+    item.title?.trim() ? { en: item.title.trim() } : undefined
+  )
+  for (const alt of item.md_titles ?? []) {
+    const value = alt.title?.trim()
+    if (!value || Object.values(titles).includes(value)) continue
+    if (!titles.ja && /[\u3040-\u9fff\uac00-\ud7af]/.test(value)) {
+      titles.ja = value
+    } else if (!titles['ja-ro']) {
+      titles['ja-ro'] = value
+    }
+  }
+  return titles
 }
 
 interface ComickGenre {
@@ -271,9 +289,10 @@ export class ComickSource implements MangaSource {
       tags: (item.md_comic_md_genres ?? [])
         .map(g => g.md_genres.name)
         .filter((n): n is string => Boolean(n)),
+      localeTitles: buildComickSearchLocaleTitles(item),
     }))
 
-    return { data, total: payload.total ?? data.length }
+    return { data: finalizeSearchResults(data), total: payload.total ?? data.length }
   }
 
   /**

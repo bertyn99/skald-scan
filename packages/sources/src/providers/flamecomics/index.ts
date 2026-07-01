@@ -23,6 +23,7 @@ import type {
   SourceSearchResult,
 } from '../../types'
 import { SourceError } from '../../types'
+import { finalizeSearchResults } from '../../utils/search'
 
 /** FlameComics base URL. */
 const FLAME_BASE_URL = 'https://flamecomics.xyz'
@@ -209,6 +210,7 @@ export class FlameComicsSource implements MangaSource {
         coverUrl,
         status: mapFlameStatus(series.status),
         tags: [],
+        chapterCount: series.chapter_count ?? null
       })
     }
 
@@ -216,7 +218,7 @@ export class FlameComicsSource implements MangaSource {
     const limit = options.limit && options.limit > 0 ? options.limit : matched.length
     const sliced = matched.slice(offset, offset + limit)
 
-    return { data: sliced, total: matched.length }
+    return { data: finalizeSearchResults(sliced), total: matched.length }
   }
 
   /**

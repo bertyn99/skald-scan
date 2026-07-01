@@ -1,4 +1,5 @@
 import { SourceError } from '../../types'
+import { finalizeSearchResults } from '../../utils/search'
 
 import { MangaStatus } from '../../constants'
 import {
@@ -184,10 +185,12 @@ export class MangaDexSource implements MangaSource {
         coverUrl,
         status: entry.attributes.status ? mapMangaDexStatus(entry.attributes.status) : null,
         tags,
+        localeTitles: { ...entry.attributes.title },
+        startYear: entry.attributes.year ?? null
       }
     })
 
-    return { data: results, total: response.total }
+    return { data: finalizeSearchResults(results), total: response.total }
     } catch (err) {
       if (err instanceof MangaDexClientError) {
         throw new SourceError(
@@ -245,6 +248,7 @@ export class MangaDexSource implements MangaSource {
       artist,
       coverUrl,
       translations: buildTranslations(attrs),
+      startYear: attrs.year ?? null
     }
     } catch (err) {
       if (err instanceof MangaDexClientError) {

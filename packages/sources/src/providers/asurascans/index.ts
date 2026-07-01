@@ -25,6 +25,7 @@ import type {
   SourceSearchResult,
 } from '../../types'
 import { SourceError } from '../../types'
+import { finalizeSearchResults } from '../../utils/search'
 
 /** AsuraScans base URL. */
 const ASURA_BASE_URL = 'https://asurascans.com'
@@ -212,16 +213,18 @@ export class AsuraScansSource implements MangaSource {
     // If no exact matches, return all (the site doesn't filter server-side)
     const results = (matching.length > 0 ? matching : allManga).slice(0, limit)
 
-    const data: SourceSearchResult[] = results.map((m) => ({
+    const data: SourceSearchResult[] = results.map(m => ({
       id: m.slug ?? 'unknown',
       title: m.title ?? m.slug ?? 'Unknown',
       description: null,
       coverUrl: m.cover_url ?? null,
       status: m.status ? mapAsuraStatus(m.status) : null,
       tags: (m.genres ?? []).map(g => g.name),
+      chapterCount: m.chapter_count ?? null,
+      author: m.author ?? null
     }))
 
-    return { data, total: data.length }
+    return { data: finalizeSearchResults(data), total: data.length }
   }
 
   /**

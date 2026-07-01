@@ -2,6 +2,12 @@ import type { SourceSearchResult } from '@skald-scan/sources'
 import { BUILTIN_SOURCES, createDefaultRegistry } from '@skald-scan/sources'
 import { createError, defineEventHandler } from 'h3'
 
+import {
+  enrichSearchBatch,
+  groupSearchResults,
+  type EnrichedSearchResult,
+  type MangaSearchGroup
+} from '../../utils/enrich-search-results'
 import { readEventQuery, requireAdminRole } from '../../utils/storage'
 
 const registry = createDefaultRegistry(BUILTIN_SOURCES)
@@ -15,7 +21,13 @@ export interface SourceSearchBatch {
   error?: string
 }
 
-export default defineEventHandler(async (event): Promise<SourceSearchBatch[]> => {
+export interface SourceSearchResponse {
+  batches: SourceSearchBatch[]
+  groups: MangaSearchGroup[]
+  enriched: EnrichedSearchResult[]
+}
+
+export default defineEventHandler(async (event): Promise<SourceSearchResponse> => {
   requireAdminRole(event)
 
   const query = readEventQuery(event)
@@ -49,7 +61,7 @@ export default defineEventHandler(async (event): Promise<SourceSearchBatch[]> =>
     })
   )
 
-  return settled.map((result, i) => {
+  const batches = settled.map((result, i) => {
     const source = sources[i]!
     if (result.status === 'fulfilled') {
       return result.value
@@ -62,4 +74,19 @@ export default defineEventHandler(async (event): Promise<SourceSearchBatch[]> =>
       error: result.reason instanceof Error ? result.reason.message : String(result.reason)
     }
   })
+
+  const enrichedBatches = await Promise.all(
+    batches.map(async (batch, i) => {
+      if ('error' in batch || batch.results.length === 0) {
+        return []
+      }
+      const source = sources[i]!
+      return enrichSearchBatch(source, batch.results)
+    })
+  )
+
+  const enriched = enrichedBatches.flat()
+  const groups = groupSearchResults(enriched)
+
+  return { batches, groups, enriched }
 })

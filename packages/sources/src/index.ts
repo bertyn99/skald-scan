@@ -6,6 +6,7 @@ export * from './orchestrator'
 export * from './builtins'
 export * from './html'
 export * from './http'
+export * from './utils/search'
 
 // ── Providers ──
 export { MangaDexSource, mapMangaDexStatus } from './providers/mangadex/index'

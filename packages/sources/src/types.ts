@@ -27,6 +27,9 @@ export interface SourceSearchOptions {
   contentRating?: string[]
 }
 
+/** Per-locale title map shared by search results and manga detail translations. */
+export type LocaleTitles = Record<string, string>
+
 export interface SourceSearchResult {
   id: string
   title: string
@@ -34,6 +37,18 @@ export interface SourceSearchResult {
   coverUrl: string | null
   status: MangaStatus | null
   tags: string[]
+  /** Chapter count when the provider exposes it at search time (may be approximate). */
+  chapterCount?: number | null
+  /**
+   * Per-locale titles when known without a detail fetch.
+   * Same shape as `SourceMangaTranslations.titles` — use `pickOriginalTitle()`
+   * downstream to derive original title/lang and match keys.
+   */
+  localeTitles?: LocaleTitles
+  /** Primary author/creator when known at search time. */
+  author?: string | null
+  /** Original publication / debut year when known at search time. */
+  startYear?: number | null
 }
 
 // Manga detail
@@ -46,6 +61,8 @@ export interface SourceManga {
   author: string | null
   artist: string | null
   coverUrl: string | null
+  /** Original publication / debut year when known. */
+  startYear?: number | null
   translations: SourceMangaTranslations
 }
 
@@ -53,7 +70,7 @@ export interface SourceManga {
 // Keys are BCP-47-ish language codes. altTitles is grouped per language
 // so downstream can flatten to a JSON string array for FTS tokenization.
 export interface SourceMangaTranslations {
-  titles: Record<string, string>
+  titles: LocaleTitles
   descriptions: Record<string, string>
   altTitles: Record<string, string[]>
   tags: Record<string, string[]>

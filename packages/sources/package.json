@@ -21,6 +21,7 @@
     "valibot": "^1.0.0"
   },
   "devDependencies": {
+    "@skald-scan/shared": "workspace:*",
     "typescript": "^5.8.3",
     "vitest": "3.2.4"
   }

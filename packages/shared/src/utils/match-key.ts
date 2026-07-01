@@ -49,6 +49,13 @@ const LANG_PRIORITY: Record<string, string[]> = {
 
 const DEFAULT_PRIORITY = ['ja', 'ko', 'zh']
 
+/** Romanized locale keys checked when the native script key is absent. */
+const ROMANIZATION_KEYS: Record<string, string[]> = {
+  ja: ['ja-ro'],
+  ko: ['ko-ro'],
+  zh: ['zh-hans', 'zh-hant']
+}
+
 /**
  * Pick the original-language title from a per-locale titles map.
  *
@@ -56,7 +63,8 @@ const DEFAULT_PRIORITY = ['ja', 'ko', 'zh']
  * returns the most "original" title available.
  *
  * Priority: if `hint` is provided ('ja', 'ko', or 'zh'), that language gets
- * priority. Otherwise, Japanese > Korean > Chinese. Falls back to the single
+ * priority. Otherwise, Japanese > Korean > Chinese. Falls back to romanized
+ * variants (`ja-ro`, `ko-ro`) before the next script. Falls back to the single
  * entry if there's only one, or null if nothing matches.
  */
 export function pickOriginalTitle(
@@ -69,6 +77,11 @@ export function pickOriginalTitle(
     if (titles[lang]) {
       return { title: titles[lang]!, lang }
     }
+    for (const romanized of ROMANIZATION_KEYS[lang] ?? []) {
+      if (titles[romanized]) {
+        return { title: titles[romanized]!, lang: romanized }
+      }
+    }
   }
 
   // Fallback: if there's exactly one entry, use it.
@@ -78,4 +91,33 @@ export function pickOriginalTitle(
   }
 
   return { title: null, lang: null }
+}
+
+/**
+ * Normalize an author/creator name for metadata matching.
+ * Strips parenthetical roles and common honorific noise.
+ */
+export function normalizeAuthorKey(author: string | null | undefined): string | null {
+  if (!author) return null
+
+  const cleaned = author
+    .replace(/\([^)]*\)/g, '')
+    .replace(/,/g, ' ')
+    .trim()
+
+  return normalizeMatchKey(cleaned)
+}
+
+/**
+ * Build a cross-source metadata match key from author + debut year.
+ * Both fields are required — year alone is too weak (many series share a year).
+ */
+export function buildMetadataMatchKey(
+  author: string | null | undefined,
+  startYear: number | null | undefined
+): string | null {
+  const authorKey = normalizeAuthorKey(author)
+  const year = typeof startYear === 'number' && startYear > 0 ? startYear : null
+  if (!authorKey || year == null) return null
+  return `${authorKey}|${year}`
 }

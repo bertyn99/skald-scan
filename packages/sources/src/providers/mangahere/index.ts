@@ -24,6 +24,7 @@ import type {
   SourceSearchResult,
 } from '../../types'
 import { SourceError } from '../../types'
+import { finalizeSearchResults } from '../../utils/search'
 
 /** MangaHere base URL. */
 const MANGAHERE_BASE_URL = 'https://www.mangahere.cc'
@@ -157,7 +158,7 @@ export class MangaHereSource implements MangaSource {
     const nextText = activePager.next().text().trim()
     const hasNextPage = nextText === '>' || /^\d+$/.test(nextText)
 
-    return { data: items, total: offset + items.length + (hasNextPage ? 1 : 0) }
+    return { data: finalizeSearchResults(items), total: offset + items.length + (hasNextPage ? 1 : 0) }
   }
 
   /**

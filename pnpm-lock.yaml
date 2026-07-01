@@ -159,6 +159,9 @@ importers:
         specifier: ^1.0.0
         version: 1.4.1(typescript@5.9.3)
     devDependencies:
+      '@skald-scan/shared':
+        specifier: workspace:*
+        version: link:../shared
       typescript:
         specifier: ^5.8.3
         version: 5.9.3

@@ -54,7 +54,7 @@ SET canonical_original_title = title,
     canonical_match_key = lower(
       replace(replace(replace(replace(replace(replace(replace(replace(
         title
-      , ' ', ''), ':', ''), '!', ''), '?', ''), '.', ''), ',', ''), '-', ''), ''', '')
+      , ' ', ''), ':', ''), '!', ''), '?', ''), '.', ''), ',', ''), '-', ''), char(39), '')
     )
 WHERE canonical_match_key IS NULL
   AND title IS NOT NULL;

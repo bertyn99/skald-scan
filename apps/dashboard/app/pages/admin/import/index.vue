@@ -99,8 +99,147 @@
 
       <div
         v-else
-        class="space-y-8"
+        class="space-y-6"
       >
+        <div class="flex items-center justify-between gap-3 flex-wrap">
+          <p class="text-sm text-muted">
+            {{ totalResults }} result{{ totalResults === 1 ? '' : 's' }}
+            <span v-if="groups.length > 0"> · {{ groups.length }} series group{{ groups.length === 1 ? '' : 's' }}</span>
+          </p>
+          <UFieldGroup size="xs">
+            <UButton
+              :color="viewMode === 'grouped' ? 'primary' : 'neutral'"
+              :variant="viewMode === 'grouped' ? 'solid' : 'outline'"
+              icon="i-lucide-layers"
+              @click="viewMode = 'grouped'"
+            >
+              By series
+            </UButton>
+            <UButton
+              :color="viewMode === 'source' ? 'primary' : 'neutral'"
+              :variant="viewMode === 'source' ? 'solid' : 'outline'"
+              icon="i-lucide-database"
+              @click="viewMode = 'source'"
+            >
+              By source
+            </UButton>
+          </UFieldGroup>
+        </div>
+
+        <div
+          v-if="viewMode === 'grouped'"
+          class="space-y-6"
+        >
+          <UCard
+            v-for="(group, groupIndex) in groups"
+            :key="group.matchKey ?? group.metadataMatchKey ?? groupIndex"
+            variant="subtle"
+            :ui="{ body: 'p-4 space-y-4' }"
+          >
+            <div class="space-y-1">
+              <h3 class="text-base font-semibold leading-snug">
+                {{ group.originalTitle ?? group.entries[0]?.title }}
+              </h3>
+              <div class="flex flex-wrap items-center gap-2 text-xs text-muted">
+                <span v-if="group.author">{{ group.author }}</span>
+                <span v-if="group.author && group.startYear">·</span>
+                <span v-if="group.startYear">{{ group.startYear }}</span>
+                <UBadge
+                  v-if="group.originalLang"
+                  color="neutral"
+                  variant="subtle"
+                  size="xs"
+                >
+                  {{ group.originalLang }}
+                </UBadge>
+                <UBadge
+                  v-if="group.entries.length > 1"
+                  color="primary"
+                  variant="subtle"
+                  size="xs"
+                >
+                  {{ group.entries.length }} sources
+                </UBadge>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              <div
+                v-for="entry in group.entries"
+                :key="`${entry.sourceId}-${entry.id}`"
+                class="flex gap-3 rounded-lg border border-default p-3"
+              >
+                <div class="w-14 h-20 rounded-md overflow-hidden bg-muted shrink-0 ring ring-default">
+                  <NuxtImg
+                    v-if="entry.coverUrl"
+                    :src="entry.coverUrl"
+                    :alt="entry.title"
+                    width="56"
+                    height="80"
+                    sizes="56px"
+                    class="w-full h-full object-cover"
+                    loading="lazy"
+                  />
+                  <div
+                    v-else
+                    class="w-full h-full flex items-center justify-center"
+                  >
+                    <UIcon
+                      name="i-lucide-image"
+                      class="size-4 text-muted"
+                    />
+                  </div>
+                </div>
+
+                <div class="min-w-0 flex-1 space-y-2">
+                  <div>
+                    <p class="text-sm font-medium leading-snug line-clamp-2">
+                      {{ entry.title }}
+                    </p>
+                    <div class="flex flex-wrap items-center gap-1.5 mt-1">
+                      <UBadge
+                        color="neutral"
+                        variant="subtle"
+                        size="xs"
+                      >
+                        {{ entry.sourceName }}
+                      </UBadge>
+                      <span
+                        v-if="entry.chapterCount != null"
+                        class="text-xs text-muted"
+                      >
+                        {{ entry.chapterCount }} ch.
+                      </span>
+                    </div>
+                    <p
+                      v-if="entry.availableLocales.length > 0"
+                      class="text-xs text-toned mt-1"
+                    >
+                      {{ entry.availableLocales.join(', ') }}
+                    </p>
+                  </div>
+
+                  <UButton
+                    size="xs"
+                    color="primary"
+                    variant="outline"
+                    icon="i-lucide-download"
+                    :loading="importingKey === `${entry.sourceId}:${entry.id}`"
+                    :disabled="!!importingKey"
+                    @click="triggerImport(entry, entry.sourceId)"
+                  >
+                    Import
+                  </UButton>
+                </div>
+              </div>
+            </div>
+          </UCard>
+        </div>
+
+        <div
+          v-else
+          class="space-y-8"
+        >
         <div
           v-for="batch in results"
           :key="batch.sourceId"
@@ -251,7 +390,35 @@ interface SourceSearchResult {
   tags: string[]
 }
 
-// API response shape from /api/sources/search. Mirrors server return type.
+interface EnrichedSearchResult extends SourceSearchResult {
+  sourceId: string
+  sourceName: string
+  originalTitle: string | null
+  originalLang: string | null
+  availableLocales: string[]
+  matchKey: string | null
+  metadataMatchKey: string | null
+  chapterCount: number | null
+  author: string | null
+  startYear: number | null
+}
+
+interface MangaSearchGroup {
+  matchKey: string | null
+  metadataMatchKey: string | null
+  originalTitle: string | null
+  originalLang: string | null
+  author: string | null
+  startYear: number | null
+  entries: EnrichedSearchResult[]
+}
+
+interface SourceSearchResponse {
+  batches: SourceSearchBatch[]
+  groups: MangaSearchGroup[]
+  enriched: EnrichedSearchResult[]
+}
+
 interface SourceSearchBatch {
   sourceId: string
   sourceName: string
@@ -272,7 +439,9 @@ const hasSearched = ref(false)
 const searching = ref(false)
 const error = ref(false)
 const searchErrorMessage = ref<string | null>(null)
+const viewMode = ref<'grouped' | 'source'>('grouped')
 const results = ref<SourceSearchBatch[]>([])
+const groups = ref<MangaSearchGroup[]>([])
 const importingKey = ref<string | null>(null)
 const importStatus = ref<{
   title: string
@@ -284,6 +453,7 @@ const importStatus = ref<{
 
 const totalResults = computed(() =>
   results.value.reduce((sum, batch) => sum + batch.results.length, 0)
+    || groups.value.reduce((sum, group) => sum + group.entries.length, 0)
 )
 const hasAnyError = computed(() =>
   results.value.some(batch => batch.error)
@@ -301,13 +471,16 @@ async function doSearch() {
   importStatus.value = null
 
   try {
-    results.value = await $fetch<SourceSearchBatch[]>('/api/sources/search', {
+    const response = await $fetch<SourceSearchResponse>('/api/sources/search', {
       params: { q },
-      timeout: 15000
+      timeout: 30000
     })
+    results.value = response.batches
+    groups.value = response.groups
   } catch (err) {
     error.value = true
     results.value = []
+    groups.value = []
     searchErrorMessage.value = getFetchErrorMessage(err)
   } finally {
     searching.value = false
@@ -405,7 +578,7 @@ async function pollImportStatus(jobId: string, title: string) {
   }
 }
 
-async function triggerImport(manga: SourceSearchResult, sourceId: string) {
+async function triggerImport(manga: Pick<SourceSearchResult, 'id' | 'title'>, sourceId: string) {
   importingKey.value = `${sourceId}:${manga.id}`
   importStatus.value = { title: manga.title, message: 'Starting import...', error: false, progress: true }
 

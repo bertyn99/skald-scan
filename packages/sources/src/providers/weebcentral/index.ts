@@ -22,6 +22,7 @@ import type {
   SourceSearchResult,
 } from '../../types'
 import { SourceError } from '../../types'
+import { finalizeSearchResults } from '../../utils/search'
 
 /** Default base URL for the WeebCentral site. */
 const DEFAULT_BASE_URL = 'https://weebcentral.com'
@@ -156,7 +157,7 @@ export class WeebCentralSource implements MangaSource {
       }
     })
 
-    return { data: results, total: results.length }
+    return { data: finalizeSearchResults(results), total: results.length }
   }
 
   /**

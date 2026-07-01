@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { normalizeMatchKey, pickOriginalTitle } from '../utils/match-key'
+import { normalizeMatchKey, pickOriginalTitle, buildMetadataMatchKey } from '../utils/match-key'
 
 describe('normalizeMatchKey', () => {
   it('basic latin title', () => {
@@ -111,11 +111,38 @@ describe('pickOriginalTitle', () => {
     })
   })
 
+  it('falls back to ko-ro when ko script is absent', () => {
+    expect(pickOriginalTitle({
+      en: 'The Stellar Swordmaster',
+      'ko-ro': 'Byeol eul Pumeun Swordmaster'
+    })).toEqual({
+      title: 'Byeol eul Pumeun Swordmaster',
+      lang: 'ko-ro'
+    })
+  })
+
   it('falls through priority chain when hinted language is absent', () => {
-    // Hint 'ko' -> priority ['ko', 'ja', 'zh']; no ko, so picks ja
     expect(pickOriginalTitle({ ja: 'A', en: 'B' }, 'ko')).toEqual({
       title: 'A',
       lang: 'ja'
     })
+  })
+})
+
+describe('buildMetadataMatchKey', () => {
+  it('requires both author and year', () => {
+    expect(buildMetadataMatchKey('Hong Jacga', 2020)).toBe('hongjacga|2020')
+    expect(buildMetadataMatchKey('Hong Jacga', null)).toBeNull()
+    expect(buildMetadataMatchKey(null, 2020)).toBeNull()
+  })
+
+  it('normalizes author punctuation', () => {
+    expect(buildMetadataMatchKey('Hong, Jacga', 2020)).toBe('hongjacga|2020')
+  })
+
+  it('unifies entries with different English titles', () => {
+    const keyA = buildMetadataMatchKey('Hong Jacga', 2020)
+    const keyB = buildMetadataMatchKey('Hong Jac-ga', 2020)
+    expect(keyA).toBe(keyB)
   })
 })

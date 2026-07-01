@@ -32,6 +32,7 @@ import type {
   SourceSearchResult,
 } from '../../types'
 import { SourceError } from '../../types'
+import { finalizeSearchResults } from '../../utils/search'
 
 /** JapScan base URL. The domain rotates periodically; override via constructor. */
 const JAPSCAN_BASE_URL = 'https://www.japscan.foo'
@@ -213,7 +214,7 @@ export class JapScanSource implements MangaSource {
     const limit = options.limit && options.limit > 0 ? options.limit : all.length
     const sliced = all.slice(offset, offset + limit)
 
-    return { data: sliced, total: all.length }
+    return { data: finalizeSearchResults(sliced, JAPSCAN_LANGUAGE), total: all.length }
   }
 
   /**

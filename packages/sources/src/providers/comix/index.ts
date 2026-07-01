@@ -21,6 +21,7 @@ import type {
   SourceSearchResult,
 } from '../../types'
 import { SourceError } from '../../types'
+import { finalizeSearchResults } from '../../utils/search'
 
 /** Comix base URL. */
 const COMIX_BASE_URL = 'https://comix.to'
@@ -245,7 +246,7 @@ export class ComixSource implements MangaSource {
 
     const pagination = payload.result?.pagination
     const hasNextPage = pagination != null && pagination.current_page < pagination.last_page
-    return { data, total: offset + data.length + (hasNextPage ? 1 : 0) }
+    return { data: finalizeSearchResults(data), total: offset + data.length + (hasNextPage ? 1 : 0) }
   }
 
   /**

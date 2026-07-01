@@ -29,6 +29,7 @@ import type {
   SourceSearchResult,
 } from '../../types'
 import { SourceError } from '../../types'
+import { finalizeSearchResults } from '../../utils/search'
 
 /** MangaReader base URL. */
 const MANGAREADER_BASE_URL = 'https://mangareader.to'
@@ -190,7 +191,7 @@ export class MangaReaderSource implements MangaSource {
     const limit = options.limit && options.limit > 0 ? options.limit : all.length
     const sliced = all.slice(offset, offset + limit)
 
-    return { data: sliced, total: all.length }
+    return { data: finalizeSearchResults(sliced), total: all.length }
   }
 
   /**

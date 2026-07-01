@@ -25,6 +25,7 @@ import type {
   SourceSearchResult,
 } from '../../types'
 import { SourceError } from '../../types'
+import { finalizeSearchResults } from '../../utils/search'
 
 /** Default base URL for the MangaKakalot site. */
 const DEFAULT_BASE_URL = 'https://www.mangakakalot.gg'
@@ -158,7 +159,7 @@ export class MangaKakalotSource implements MangaSource {
       }
     })
 
-    return { data: results, total: results.length }
+    return { data: finalizeSearchResults(results), total: results.length }
   }
 
   /**

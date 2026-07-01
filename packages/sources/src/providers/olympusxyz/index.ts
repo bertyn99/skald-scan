@@ -22,6 +22,7 @@ import type {
   SourceSearchResult,
 } from '../../types'
 import { SourceError } from '../../types'
+import { finalizeSearchResults } from '../../utils/search'
 
 /** OlympusXYZ base URL. */
 const OLYMPUS_BASE_URL = 'https://olympusxyz.com'
@@ -77,13 +78,39 @@ interface OlympusSeriesListItem {
   status?: OlympusStatus
   type?: string
   cover?: string
+  chapter_count?: number
 }
 
-interface OlympusSeriesListResponse {
+interface OlympusSeriesListPage {
   data?: OlympusSeriesListItem[]
   total?: number
   per_page?: number
   current_page?: number
+}
+
+interface OlympusSeriesListResponse {
+  /** Legacy flat list (tests / older API). */
+  data?: OlympusSeriesListItem[] | {
+    series?: OlympusSeriesListPage
+    recommended_series?: unknown
+  }
+  total?: number
+  per_page?: number
+  current_page?: number
+}
+
+function parseSeriesListPage(body: OlympusSeriesListResponse): OlympusSeriesListPage {
+  const root = body.data
+  if (root && !Array.isArray(root) && Array.isArray(root.series?.data)) {
+    return root.series
+  }
+  const items = Array.isArray(root) ? root : []
+  return {
+    data: items,
+    total: body.total ?? items.length,
+    per_page: body.per_page ?? 15,
+    current_page: body.current_page ?? 1
+  }
 }
 
 // ─── Type guards & walkers ─────────────────────────────────────────────────
@@ -305,7 +332,8 @@ export class OlympusXYZSource implements MangaSource {
     for (let page = 1; page <= SEARCH_MAX_PAGES; page++) {
       const url = `${this.baseUrl}/api/series?type=comic&direction=asc&page=${page}`
       const body = await this.fetchJson<OlympusSeriesListResponse>(url)
-      const items = Array.isArray(body?.data) ? body.data : []
+      const listPage = parseSeriesListPage(body)
+      const items = listPage.data ?? []
       if (items.length === 0) break
 
       for (const item of items) {
@@ -327,13 +355,15 @@ export class OlympusXYZSource implements MangaSource {
           coverUrl: typeof item.cover === 'string' ? item.cover : null,
           status: mapOlympusStatus(statusName),
           tags: [],
+          chapterCount: item.chapter_count ?? null,
+          localeTitles: { es: name }
         })
       }
 
       if (matches.length >= hardCap) break
 
-      const total = typeof body?.total === 'number' ? body.total : 0
-      const perPage = typeof body?.per_page === 'number' ? body.per_page : 15
+      const total = listPage.total ?? 0
+      const perPage = listPage.per_page ?? 15
       if (page * perPage >= total) break
     }
 
@@ -341,7 +371,7 @@ export class OlympusXYZSource implements MangaSource {
     const limit = options.limit && options.limit > 0 ? options.limit : matches.length
     const sliced = matches.slice(offset, offset + limit)
 
-    return { data: sliced, total: matches.length }
+    return { data: finalizeSearchResults(sliced, 'es'), total: matches.length }
   }
 
   /**

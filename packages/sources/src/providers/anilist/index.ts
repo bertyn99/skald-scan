@@ -23,6 +23,7 @@ import type {
   SourceSearchResult,
 } from '../../types'
 import { SourceError } from '../../types'
+import { finalizeSearchResults } from '../../utils/search'
 import type { AniListMedia } from './schema'
 import {
   AniListSearchResponseSchema,
@@ -77,15 +78,32 @@ function pickAniListTitle(title: AniListMedia['title']): string {
   return title?.english ?? title?.romaji ?? title?.native ?? title?.userPreferred ?? 'Unknown'
 }
 
+function assignAniListLocaleTitles(title: AniListMedia['title']): Record<string, string> {
+  const titles: Record<string, string> = {}
+  if (title?.english) titles.en = title.english
+  if (title?.native) {
+    if (/[\uac00-\ud7af]/.test(title.native)) {
+      titles.ko = title.native
+      if (title.romaji) titles['ko-ro'] = title.romaji
+    } else if (/[\u3040-\u9fff\u3400-\u4dbf]/.test(title.native)) {
+      titles.ja = title.native
+      if (title.romaji) titles['ja-ro'] = title.romaji
+    } else {
+      titles.ja = title.native
+      if (title.romaji) titles['ja-ro'] = title.romaji
+    }
+  } else if (title?.romaji) {
+    titles['ja-ro'] = title.romaji
+  }
+  return titles
+}
+
 /** Build the per-language translations map. AniList is single-language-ish; we put EN first. */
 function buildTranslations(media: AniListMedia): SourceMangaTranslations {
-  const titles: Record<string, string> = {}
+  const titles = assignAniListLocaleTitles(media.title)
   const descriptions: Record<string, string> = {}
   const altTitles: Record<string, string[]> = {}
 
-  if (media.title?.english) titles.en = media.title.english
-  if (media.title?.romaji) titles['ja-ro'] = media.title.romaji
-  if (media.title?.native) titles.ja = media.title.native
   if (media.synonyms?.length) {
     altTitles.en = media.synonyms.filter((s): s is string => Boolean(s))
   }
@@ -97,6 +115,19 @@ function buildTranslations(media: AniListMedia): SourceMangaTranslations {
   if (media.genres?.length) tags.en = [...media.genres]
 
   return { titles, descriptions, altTitles, tags }
+}
+
+/** Pick the primary story author from AniList staff edges. */
+function pickAniListStoryAuthor(media: AniListMedia & {
+  staff?: { edges?: Array<{ role?: string | null, node?: { name?: { full?: string | null } | null } | null }> }
+}): string | null {
+  const edges = media.staff?.edges ?? []
+  const story = edges.find(edge =>
+    typeof edge.role === 'string' && /story|author/i.test(edge.role)
+  )
+  const name = story?.node?.name?.full
+    ?? edges[0]?.node?.name?.full
+  return name?.trim() || null
 }
 
 /**
@@ -157,6 +188,8 @@ export class AniListSource implements MangaSource {
             title { romaji english native userPreferred }
             description
             status
+            chapters
+            startDate { year }
             coverImage { extraLarge large medium }
             genres
             siteUrl
@@ -183,9 +216,12 @@ export class AniListSource implements MangaSource {
       coverUrl: m.coverImage?.extraLarge ?? m.coverImage?.large ?? m.coverImage?.medium ?? null,
       status: mapAniListStatus(m.status),
       tags: m.genres ?? [],
+      chapterCount: m.chapters ?? null,
+      localeTitles: assignAniListLocaleTitles(m.title),
+      startYear: m.startDate?.year ?? null
     }))
 
-    return { data, total: pageData.pageInfo.total }
+    return { data: finalizeSearchResults(data), total: pageData.pageInfo.total }
   }
 
   /**
@@ -215,6 +251,12 @@ export class AniListSource implements MangaSource {
           meanScore
           startDate { year month day }
           endDate { year month day }
+          staff(perPage: 5) {
+            edges {
+              role
+              node { name { full } }
+            }
+          }
         }
       }`
 
@@ -250,17 +292,20 @@ export class AniListSource implements MangaSource {
   }
 
   /** Convert a raw AniList media object into our SourceManga shape. */
-  private toSourceManga(media: AniListMedia): SourceManga {
+  private toSourceManga(media: AniListMedia & {
+    staff?: { edges?: Array<{ role?: string | null, node?: { name?: { full?: string | null } | null } | null }> }
+  }): SourceManga {
     return {
       id: `${ANILIST_ID_PREFIX}${media.id}`,
       title: pickAniListTitle(media.title),
       description: stripHtml(media.description),
       status: mapAniListStatus(media.status),
       tags: media.genres ?? [],
-      author: null,
+      author: pickAniListStoryAuthor(media),
       artist: null,
       coverUrl: media.coverImage?.extraLarge ?? media.coverImage?.large ?? media.coverImage?.medium ?? null,
       translations: buildTranslations(media),
+      startYear: media.startDate?.year ?? null
     }
   }
 
