@@ -58,7 +58,7 @@
       },
       {
         "id": "0006b_backfill_sources.sql",
-        "hash": "ff718326ce46216897654d2b020616eb2598a845672036722589024582b4b285"
+        "hash": "9665abf27a82eb72dee2d0f41f0b0707ce4e6ee0533468dc5e3785ae9a1753cb"
       },
       {
         "id": "0007_dedup_and_recovery.sql",
@@ -97,6 +97,18 @@
       {
         "id": "0005_remarkable_invisible_woman.sql",
         "hash": "33edb778860adaf1139be439df6da724fcfecfe403427bca588cdc16351dd6a2"
+      },
+      {
+        "id": "0006_unique_smasher.sql",
+        "hash": "6f11bcad0973fee9e71e35c39c152e2d8d72bfea2a07d13ddf2ee6897a6c45a8"
+      },
+      {
+        "id": "0006b_backfill_sources.sql",
+        "hash": "ff718326ce46216897654d2b020616eb2598a845672036722589024582b4b285"
+      },
+      {
+        "id": "0007_dedup_and_recovery.sql",
+        "hash": "7f123a527c07eec9f1023337752264b1f0e66c8cb0e3bad2a3cdfc10b6e31666"
       }
     ],
     "importFiles": [],
