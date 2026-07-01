@@ -337,7 +337,7 @@
                 :source-name="source.sourceName"
                 :source-id="source.sourceId"
                 :source-url="source.sourceUrl"
-                :is-primary="source.isPrimary"
+                :sync-priority="source.syncPriority"
                 :auto-sync-enabled="source.autoSyncEnabled"
                 :sync-status="source.syncStatus"
                 :last-synced-at="source.lastSyncedAt"
@@ -346,7 +346,9 @@
                 :languages="source.languages"
                 :syncing="syncingSourceId === source.id"
                 @sync="syncSource(source.id)"
-                @set-primary="setPrimary(source.id)"
+                @move-up="moveSourceUp(source.id)"
+                @move-down="moveSourceDown(source.id)"
+                @enable-sync="enableSourceSync(source.id)"
                 @toggle-auto-sync="(enabled: boolean) => toggleAutoSync(source.id, enabled)"
               />
             </div>
@@ -596,7 +598,7 @@ interface SourceRow {
   sourceMangaId: string
   sourceUrl: string | null
   originalTitle: string
-  isPrimary: boolean
+  syncPriority: number | null
   autoSyncEnabled: boolean
   syncStatus: 'idle' | 'syncing' | 'error'
   lastSyncedAt: number | null
@@ -762,16 +764,54 @@ async function syncSource(sourceRowId: string) {
   }
 }
 
-async function setPrimary(sourceRowId: string) {
+async function moveSourceUp(sourceRowId: string) {
+  const sources = sourcesData.value?.sources ?? []
+  const idx = sources.findIndex(s => s.id === sourceRowId)
+  if (idx < 0) return
+  const current = sources[idx]!
+  if (current.syncPriority === null || current.syncPriority === 0) return
   try {
     await $fetch(`/api/manga/${mangaId}/sources/${sourceRowId}`, {
       method: 'PUT',
-      body: { isPrimary: true }
+      body: { syncPriority: current.syncPriority - 1 }
     })
-    toast.add({ title: 'Primary source updated', color: 'success' })
     await refreshSources()
   } catch (err) {
-    toast.add({ title: 'Failed to set primary', description: (err as Error).message, color: 'error' })
+    toast.add({ title: 'Failed to reorder', description: (err as Error).message, color: 'error' })
+  }
+}
+
+async function moveSourceDown(sourceRowId: string) {
+  const sources = sourcesData.value?.sources ?? []
+  const idx = sources.findIndex(s => s.id === sourceRowId)
+  if (idx < 0) return
+  const current = sources[idx]!
+  if (current.syncPriority === null) return
+  try {
+    await $fetch(`/api/manga/${mangaId}/sources/${sourceRowId}`, {
+      method: 'PUT',
+      body: { syncPriority: current.syncPriority + 1 }
+    })
+    await refreshSources()
+  } catch (err) {
+    toast.add({ title: 'Failed to reorder', description: (err as Error).message, color: 'error' })
+  }
+}
+
+async function enableSourceSync(sourceRowId: string) {
+  const sources = sourcesData.value?.sources ?? []
+  const maxPriority = sources.reduce((max, s) => {
+    return s.syncPriority !== null && s.syncPriority > max ? s.syncPriority : max
+  }, 0)
+  try {
+    await $fetch(`/api/manga/${mangaId}/sources/${sourceRowId}`, {
+      method: 'PUT',
+      body: { syncPriority: maxPriority + 1 }
+    })
+    toast.add({ title: 'Sync enabled', color: 'success' })
+    await refreshSources()
+  } catch (err) {
+    toast.add({ title: 'Failed to enable sync', description: (err as Error).message, color: 'error' })
   }
 }
 
@@ -812,7 +852,7 @@ const rangeSyncError = ref<string | null>(null)
 const rangeSourceOptions = computed(() => {
   if (!sourcesData.value?.sources) return []
   return sourcesData.value.sources.map(s => ({
-    label: s.isPrimary ? `${s.sourceName} · Primary` : s.sourceName,
+    label: s.syncPriority !== null ? `${s.sourceName} · #${s.syncPriority + 1}` : s.sourceName,
     value: s.sourceId
   }))
 })

@@ -237,7 +237,7 @@ describe('GET /api/manga/:mangaId/sync-status', () => {
         original_lang: null,
         match_key: null,
         per_locale_titles: null,
-        is_primary: 1,
+        sync_priority: 0,
         auto_sync_enabled: 1,
         sync_status: 'idle',
         last_synced_at: 1000,

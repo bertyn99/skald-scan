@@ -154,8 +154,8 @@ export const mangaSources = sqliteTable(
     // Per-locale titles from this source (JSON: { en: "...", ja: "..." }).
     perLocaleTitles: text('per_locale_titles'),
 
-    // Marks the authoritative source for this manga.
-    isPrimary: integer('is_primary', { mode: 'boolean' }).notNull().default(false),
+    // Sync priority: 0 = highest, null = disabled.
+    syncPriority: integer('sync_priority'),
 
     // --- Sync state (folded in from mangaDexSync) ---
     autoSyncEnabled: integer('auto_sync_enabled', { mode: 'boolean' }).notNull().default(true),
@@ -175,7 +175,7 @@ export const mangaSources = sqliteTable(
     uniqueIndex('manga_sources_source_manga_uniq').on(table.sourceId, table.sourceMangaId),
     index('manga_sources_match_key_idx').on(table.matchKey, table.originalLang),
     index('manga_sources_sync_due_idx').on(table.autoSyncEnabled, table.syncStatus, table.lastSyncedAt),
-    index('manga_sources_primary_idx').on(table.mangaId, table.isPrimary)
+    index('manga_sources_sync_priority_idx').on(table.mangaId, table.syncPriority)
   ]
 )
 

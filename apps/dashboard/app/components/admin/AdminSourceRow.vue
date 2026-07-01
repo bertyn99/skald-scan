@@ -5,12 +5,12 @@
       <div class="flex items-center gap-2 flex-wrap">
         <span class="text-sm font-semibold">{{ sourceName }}</span>
         <UBadge
-          v-if="isPrimary"
+          v-if="syncPriority !== null"
           color="primary"
           variant="subtle"
           size="xs"
         >
-          Primary
+          #{{ syncPriority + 1 }}
         </UBadge>
         <UBadge
           v-if="!autoSyncEnabled"
@@ -62,6 +62,23 @@
 
     <!-- Right section: actions -->
     <div class="flex items-center gap-2 shrink-0">
+      <div v-if="syncPriority !== null" class="flex items-center gap-1">
+        <UButton
+          size="xs"
+          variant="ghost"
+          color="neutral"
+          icon="i-lucide-chevron-up"
+          :disabled="syncPriority === 0"
+          @click="emit('moveUp')"
+        />
+        <UButton
+          size="xs"
+          variant="ghost"
+          color="neutral"
+          icon="i-lucide-chevron-down"
+          @click="emit('moveDown')"
+        />
+      </div>
       <UButton
         size="xs"
         variant="outline"
@@ -73,10 +90,7 @@
       >
         Sync
       </UButton>
-      <UDropdownMenu
-        v-if="!isPrimary || !autoSyncEnabled"
-        :items="menuItems"
-      >
+      <UDropdownMenu :items="menuItems">
         <UButton
           size="xs"
           variant="ghost"
@@ -93,7 +107,7 @@ const props = defineProps<{
   sourceName: string
   sourceId: string
   sourceUrl: string | null
-  isPrimary: boolean
+  syncPriority: number | null
   autoSyncEnabled: boolean
   syncStatus: 'idle' | 'syncing' | 'error'
   lastSyncedAt: number | null
@@ -105,17 +119,19 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   sync: []
-  setPrimary: []
+  moveUp: []
+  moveDown: []
+  enableSync: []
   toggleAutoSync: [enabled: boolean]
 }>()
 
 const menuItems = computed(() => {
   const items: Array<{ label: string, icon: string, onSelect: () => void }> = []
-  if (!props.isPrimary) {
+  if (props.syncPriority === null) {
     items.push({
-      label: 'Set as primary',
+      label: 'Enable sync',
       icon: 'i-lucide-star',
-      onSelect: () => emit('setPrimary')
+      onSelect: () => emit('enableSync')
     })
   }
   items.push({

@@ -80,7 +80,7 @@ export default defineEventHandler(async (event) => {
       id: mangaSources.id,
       sourceId: mangaSources.sourceId,
       sourceMangaId: mangaSources.sourceMangaId,
-      isPrimary: mangaSources.isPrimary,
+      syncPriority: mangaSources.syncPriority,
       syncStatus: mangaSources.syncStatus,
       lastSyncedAt: mangaSources.lastSyncedAt,
       lastError: mangaSources.lastError
@@ -151,7 +151,7 @@ export default defineEventHandler(async (event) => {
       id: row.id,
       sourceId: row.sourceId,
       sourceMangaId: row.sourceMangaId,
-      isPrimary: row.isPrimary,
+      syncPriority: row.syncPriority,
       syncStatus: row.syncStatus,
       lastSyncedAt: row.lastSyncedAt instanceof Date ? row.lastSyncedAt.getTime() : (row.lastSyncedAt ? Number(row.lastSyncedAt) : null),
       lastError: row.lastError ?? null

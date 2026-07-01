@@ -1,6 +1,6 @@
 import { mangaSources, parseLanguageList } from '@skald-scan/shared'
 import { BUILTIN_SOURCES, createDefaultRegistry } from '@skald-scan/sources'
-import { eq } from 'drizzle-orm'
+import { asc, eq } from 'drizzle-orm'
 import { createError, defineEventHandler } from 'h3'
 
 import { useDrizzle, readEventParam, requireAuthenticatedSession } from '../../../utils/storage'
@@ -36,7 +36,7 @@ export default defineEventHandler(async (event) => {
     sourceMangaId: mangaSources.sourceMangaId,
     sourceUrl: mangaSources.sourceUrl,
     originalTitle: mangaSources.originalTitle,
-    isPrimary: mangaSources.isPrimary,
+    syncPriority: mangaSources.syncPriority,
     autoSyncEnabled: mangaSources.autoSyncEnabled,
     syncStatus: mangaSources.syncStatus,
     lastSyncedAt: mangaSources.lastSyncedAt,
@@ -47,6 +47,7 @@ export default defineEventHandler(async (event) => {
   })
     .from(mangaSources)
     .where(eq(mangaSources.mangaId, mangaId))
+    .orderBy(asc(mangaSources.syncPriority))
     .all()
 
   const registry = createDefaultRegistry(BUILTIN_SOURCES)
@@ -58,7 +59,7 @@ export default defineEventHandler(async (event) => {
     sourceMangaId: row.sourceMangaId,
     sourceUrl: row.sourceUrl,
     originalTitle: row.originalTitle,
-    isPrimary: row.isPrimary,
+    syncPriority: row.syncPriority,
     autoSyncEnabled: row.autoSyncEnabled,
     syncStatus: row.syncStatus,
     lastSyncedAt: toEpochMs(row.lastSyncedAt),

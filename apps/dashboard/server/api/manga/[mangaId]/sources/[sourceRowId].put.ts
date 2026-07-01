@@ -1,14 +1,14 @@
 import { mangaSources } from '@skald-scan/shared'
-import { and, eq } from 'drizzle-orm'
+import { and, asc, eq } from 'drizzle-orm'
 import { createError, defineEventHandler } from 'h3'
 
 import { useDrizzle, readEventBody, readEventParam, requireAdminRole } from '../../../../utils/storage'
 
+
 interface UpdateSourceSettingsBody {
-  isPrimary?: boolean
+  syncPriority?: number | null
   autoSyncEnabled?: boolean
 }
-
 export default defineEventHandler(async (event) => {
   requireAdminRole(event)
 
@@ -24,8 +24,8 @@ export default defineEventHandler(async (event) => {
 
   const body = await readEventBody<UpdateSourceSettingsBody>(event)
 
-  if (body.isPrimary === undefined && body.autoSyncEnabled === undefined) {
-    throw createError({ statusCode: 400, statusMessage: 'At least one of isPrimary or autoSyncEnabled is required' })
+  if (body.syncPriority === undefined && body.autoSyncEnabled === undefined) {
+    throw createError({ statusCode: 400, statusMessage: 'At least one of syncPriority or autoSyncEnabled is required' })
   }
 
   const db = useDrizzle(event)
@@ -39,14 +39,37 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, statusMessage: 'Source row not found' })
   }
 
-  if (body.isPrimary === true) {
-    await db.update(mangaSources)
-      .set({ isPrimary: false })
-      .where(eq(mangaSources.mangaId, mangaId))
+  if (body.syncPriority !== undefined) {
+    // Setting syncPriority on this row; reorder all others.
+    if (body.syncPriority !== null) {
+      const siblings = await db.select({ id: mangaSources.id, syncPriority: mangaSources.syncPriority })
+        .from(mangaSources)
+        .where(eq(mangaSources.mangaId, mangaId))
+        .orderBy(asc(mangaSources.syncPriority))
+        .all()
 
-    await db.update(mangaSources)
-      .set({ isPrimary: true })
-      .where(and(eq(mangaSources.id, sourceRowId), eq(mangaSources.mangaId, mangaId)))
+      // Build the new priority list.
+      const others = siblings.filter(r => r.id !== sourceRowId)
+      let rank = 0
+      for (const s of others) {
+        if (rank === body.syncPriority) rank++
+        if (s.syncPriority !== rank) {
+          await db.update(mangaSources)
+            .set({ syncPriority: rank })
+            .where(eq(mangaSources.id, s.id))
+        }
+        rank++
+      }
+      // Insert this row at the target position.
+      await db.update(mangaSources)
+        .set({ syncPriority: body.syncPriority })
+        .where(and(eq(mangaSources.id, sourceRowId), eq(mangaSources.mangaId, mangaId)))
+    } else {
+      // Disable sync for this row.
+      await db.update(mangaSources)
+        .set({ syncPriority: null })
+        .where(and(eq(mangaSources.id, sourceRowId), eq(mangaSources.mangaId, mangaId)))
+    }
   }
 
   if (body.autoSyncEnabled !== undefined) {

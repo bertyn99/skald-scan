@@ -69,6 +69,14 @@
       "tag": "0007_dedup_and_recovery",
       "breakpoints": true,
       "manual": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1783240000000,
+      "tag": "0008_sync_priority",
+      "breakpoints": true,
+      "manual": true
     }
   ]
 }

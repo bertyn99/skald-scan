@@ -100,7 +100,7 @@ export async function handleResolveFallback(
             originalLang,
             matchKey: sourceMatchKey,
             perLocaleTitles: JSON.stringify(sourceManga.translations.titles),
-            isPrimary: false,
+            syncPriority: null,
             syncStatus: SyncStatus.Idle
           })
 

@@ -1,5 +1,5 @@
 import { mangaSources, pages, processedJobs } from '@skald-scan/shared'
-import { and, desc, eq, inArray } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNotNull } from 'drizzle-orm'
 import { createError, getQuery, getRouterParam, readBody, type H3Event } from 'h3'
 
 import { type D1Binding, useDrizzle } from './drizzle'
@@ -238,9 +238,9 @@ const sanitizePathSegment = (value: string): string => value.trim().replaceAll('
 const STUCK_CUTOFF_MS = 15 * 60 * 1000
 
 /**
- * Returns the canonical source row for a manga, with isPrimary-aware fallback.
+ * Returns the canonical source row for a manga, with syncPriority-aware fallback.
  *
- * 1. Try the row marked isPrimary = true.
+ * 1. Try the row with the lowest non-null syncPriority.
  * 2. If none, fall back to the most recently synced source row.
  * 3. Returns null when no source row exists for this manga at all.
  *
@@ -252,10 +252,15 @@ export const getPrimarySourceRow = async (
   db: ReturnType<typeof useDrizzle>,
   mangaId: string
 ): Promise<typeof mangaSources.$inferSelect | null> => {
-  // Try isPrimary first.
+  // Try the highest-priority source (lowest syncPriority value).
   const primary = await db.select()
     .from(mangaSources)
-    .where(and(eq(mangaSources.mangaId, mangaId), eq(mangaSources.isPrimary, true)))
+    .where(and(
+      eq(mangaSources.mangaId, mangaId),
+      isNotNull(mangaSources.syncPriority)
+    ))
+    .orderBy(asc(mangaSources.syncPriority))
+    .limit(1)
     .get()
 
   if (primary) return primary

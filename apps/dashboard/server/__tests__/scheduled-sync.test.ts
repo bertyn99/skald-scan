@@ -27,6 +27,7 @@ vi.mock('drizzle-orm', () => ({
   lt: vi.fn((_col, _val) => 'lt'),
   asc: vi.fn(_col => 'asc'),
   not: vi.fn(_val => 'not'),
+  isNotNull: vi.fn(_col => 'isNotNull'),
   isNull: vi.fn(_col => 'isNull'),
   or: vi.fn((..._args) => 'or')
 }))
@@ -39,7 +40,8 @@ vi.mock('@skald-scan/shared', () => ({
     sourceMangaId: 'source_manga_id',
     autoSyncEnabled: 'auto_sync_enabled',
     syncStatus: 'sync_status',
-    lastSyncedAt: 'last_synced_at'
+    lastSyncedAt: 'last_synced_at',
+    syncPriority: 'sync_priority'
   },
   SyncStatus: { Idle: 'idle', Syncing: 'syncing', Error: 'error' }
 }))

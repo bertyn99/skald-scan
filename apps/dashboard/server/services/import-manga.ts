@@ -77,14 +77,8 @@ export async function handleImportManga(
 
     if (isNewManga) {
       if (matchKey) {
-        const raceMatch = await db.select({ id: manga.id })
-          .from(manga)
-          .where(eq(manga.canonicalMatchKey, matchKey))
-          .get()
-        if (raceMatch) {
-          mangaId = raceMatch.id
-        } else {
-          await db.insert(manga).values({
+        const [inserted] = await db.insert(manga)
+          .values({
             id: mangaId,
             title,
             description,
@@ -98,6 +92,13 @@ export async function handleImportManga(
             canonicalOriginalLang: originalLang,
             canonicalMatchKey: matchKey
           })
+          .onConflictDoUpdate({
+            target: manga.canonicalMatchKey,
+            set: { updatedAt: new Date() }
+          })
+          .returning({ id: manga.id })
+        if (inserted) {
+          mangaId = inserted.id
         }
       } else {
         await db.insert(manga).values({
@@ -152,7 +153,7 @@ export async function handleImportManga(
         originalLang,
         matchKey,
         perLocaleTitles: JSON.stringify(sourceManga.translations.titles),
-        isPrimary: isNewManga,
+        syncPriority: isNewManga ? 0 : null,
         autoSyncEnabled: true,
         syncStatus: SyncStatus.Syncing,
         languages: languagesJson

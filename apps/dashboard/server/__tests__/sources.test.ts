@@ -43,7 +43,7 @@ function fullSourceRow(overrides: Record<string, unknown> = {}) {
     original_lang: null,
     match_key: null,
     per_locale_titles: null,
-    is_primary: 1,
+    sync_priority: 0,
     auto_sync_enabled: 1,
     sync_status: 'idle',
     last_synced_at: 1000,
@@ -65,12 +65,12 @@ describe('GET /api/manga/:mangaId/sources', () => {
       allResult: {
         results: [
           // Columns in SELECT order: id, sourceId, sourceMangaId, sourceUrl,
-          // originalTitle, isPrimary, autoSyncEnabled, syncStatus, lastSyncedAt,
+          // originalTitle, syncPriority, autoSyncEnabled, syncStatus, lastSyncedAt,
           // lastError, remoteChapterCount, languages, lastMetadataRefreshAt
           {
             id: 'src-1', source_id: 'mangadex', source_manga_id: 'md-123',
             source_url: null, original_title: null,
-            is_primary: 1, auto_sync_enabled: 1, sync_status: 'idle',
+            sync_priority: 0, auto_sync_enabled: 1, sync_status: 'idle',
             last_synced_at: 1000, last_error: null,
             remote_chapter_count: 42, languages: '["en","fr"]',
             last_metadata_refresh_at: 2000
@@ -78,7 +78,7 @@ describe('GET /api/manga/:mangaId/sources', () => {
           {
             id: 'src-2', source_id: 'comick', source_manga_id: 'ck-456',
             source_url: null, original_title: null,
-            is_primary: 0, auto_sync_enabled: 1, sync_status: 'idle',
+            sync_priority: 1, auto_sync_enabled: 1, sync_status: 'idle',
             last_synced_at: 2000, last_error: null,
             remote_chapter_count: 10, languages: '["en"]',
             last_metadata_refresh_at: 3000
@@ -99,7 +99,7 @@ describe('GET /api/manga/:mangaId/sources', () => {
       sourceId: 'mangadex',
       sourceName: 'MangaDex',
       sourceMangaId: 'md-123',
-      isPrimary: true,
+      syncPriority: 0,
       syncStatus: 'idle',
       lastSyncedAt: 1000,
       lastError: null,
@@ -108,7 +108,7 @@ describe('GET /api/manga/:mangaId/sources', () => {
       lastMetadataRefreshAt: 2000
     })
     expect(result.sources[1].sourceName).toBe('ComicK')
-    expect(result.sources[1].isPrimary).toBe(false)
+    expect(result.sources[1].syncPriority).toBe(1)
   })
 
   it('returns empty sources array when no sources linked', async () => {
@@ -193,7 +193,7 @@ describe('PUT /api/manga/:mangaId/sources/:sourceRowId', () => {
     const event = createAdminEvent({
       env: { DB: db },
       params: { mangaId: 'manga-1', sourceRowId: 'src-2' },
-      body: { isPrimary: true }
+      body: { syncPriority: 1 }
     })
 
     const result = await sourceUpdateHandler(event)
@@ -317,7 +317,7 @@ describe('POST /api/manga/:mangaId/sync (source-agnostic)', () => {
   it('returns 400 when no primary source exists', async () => {
     const db = createMockD1([
       { firstResult: { id: 'manga-1' } }, // manga exists
-      { firstResult: null }, // isPrimary query
+      { firstResult: null }, // syncPriority query (none)
       { firstResult: null } // fallback query
     ])
     const event = createAdminEvent({

@@ -10,7 +10,7 @@ export default defineEventHandler(async (event) => {
 
   const rows = await db.select({
     sourceId: mangaSources.sourceId,
-    isPrimary: mangaSources.isPrimary,
+    syncPriority: mangaSources.syncPriority,
     autoSyncEnabled: mangaSources.autoSyncEnabled,
     syncStatus: mangaSources.syncStatus,
     lastError: mangaSources.lastError,
@@ -46,7 +46,7 @@ export default defineEventHandler(async (event) => {
       bySource.set(row.sourceId, agg)
     }
     agg.totalManga++
-    if (row.isPrimary) agg.primaryCount++
+    if (row.syncPriority !== null) agg.primaryCount++
     if (row.autoSyncEnabled) agg.autoSyncCount++
     if (row.syncStatus === SyncStatus.Error) agg.errorCount++
     if (row.syncStatus === SyncStatus.Syncing) agg.syncingCount++

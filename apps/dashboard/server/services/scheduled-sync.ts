@@ -1,5 +1,5 @@
 import { mangaSources, SyncStatus } from '@skald-scan/shared'
-import { and, asc, eq, isNull, lt, or } from 'drizzle-orm'
+import { and, asc, eq, isNotNull, isNull, lt, or } from 'drizzle-orm'
 
 import type { SyncQueueMessage } from '../utils/storage'
 import { type D1Binding, useDrizzle } from '../utils/drizzle'
@@ -27,11 +27,11 @@ export async function handleScheduledSync(
     .from(mangaSources)
     .where(and(
       eq(mangaSources.autoSyncEnabled, true),
-      eq(mangaSources.isPrimary, true),
+      isNotNull(mangaSources.syncPriority),
       eq(mangaSources.syncStatus, SyncStatus.Idle),
       or(isNull(mangaSources.lastSyncedAt), lt(mangaSources.lastSyncedAt, cutoff))
     ))
-    .orderBy(asc(mangaSources.lastSyncedAt))
+    .orderBy(asc(mangaSources.syncPriority), asc(mangaSources.lastSyncedAt))
     .limit(MAX_MANGA_PER_RUN)
     .all()
 
