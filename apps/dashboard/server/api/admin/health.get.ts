@@ -1,4 +1,4 @@
-import { mangaDexSync } from '@skald-scan/shared'
+import { mangaSources } from '@skald-scan/shared'
 import { desc } from 'drizzle-orm'
 import { createError, defineEventHandler } from 'h3'
 import {
@@ -21,20 +21,20 @@ export default defineEventHandler(async (event) => {
   try {
     const db = getDatabaseFromEvent(event)
     await db.prepare('SELECT 1').first()
-  } catch (dbErr) {
+  } catch {
     checks.db = 'error'
   }
 
   try {
     const storage = getStorageFromEvent(event)
     await storage.get('__health_check__')
-  } catch (storageErr) {
+  } catch {
     checks.storage = 'error'
   }
 
   try {
     getSyncQueueFromEvent(event)
-  } catch (queueErr) {
+  } catch {
     checks.queue = 'error'
   }
 
@@ -43,9 +43,9 @@ export default defineEventHandler(async (event) => {
   try {
     const drizzleDb = useDrizzle(event)
     const latestSync = await drizzleDb
-      .select({ lastSyncedAt: mangaDexSync.lastSyncedAt })
-      .from(mangaDexSync)
-      .orderBy(desc(mangaDexSync.lastSyncedAt))
+      .select({ lastSyncedAt: mangaSources.lastSyncedAt })
+      .from(mangaSources)
+      .orderBy(desc(mangaSources.lastSyncedAt))
       .limit(1)
       .get()
     if (latestSync?.lastSyncedAt) {

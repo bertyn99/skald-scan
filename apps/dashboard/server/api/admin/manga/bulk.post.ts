@@ -1,10 +1,10 @@
-import { manga, mangaDexSync } from '@skald-scan/shared'
-import { SyncStatus } from '@skald-scan/shared'
+import { manga, mangaSources, SyncStatus } from '@skald-scan/shared'
 import { eq, inArray } from 'drizzle-orm'
 import { createError, defineEventHandler } from 'h3'
 
 import {
   getDatabaseFromEvent,
+  getPrimarySourceRow,
   useDrizzle,
   getStorageFromEvent,
   getSyncQueueFromEvent,
@@ -53,11 +53,14 @@ export default defineEventHandler(async (event) => {
     let queued = 0
     for (const record of records) {
       if (!record.mangaDexId) continue
-      const jobId = crypto.randomUUID()
-      await db.update(mangaDexSync)
-        .set({ syncStatus: SyncStatus.Syncing })
-        .where(eq(mangaDexSync.mangaId, record.id))
 
+      const sourceRow = await getPrimarySourceRow(db, record.id)
+      if (!sourceRow) continue
+
+      const jobId = crypto.randomUUID()
+      await db.update(mangaSources)
+        .set({ syncStatus: SyncStatus.Syncing })
+        .where(eq(mangaSources.id, sourceRow.id))
       await dispatchSyncQueueMessage(
         {
           DB: getDatabaseFromEvent(event),
@@ -68,7 +71,8 @@ export default defineEventHandler(async (event) => {
           type: 'sync-chapters',
           jobId,
           mangaId: record.id,
-          mangaDexId: record.mangaDexId
+          sourceId: 'mangadex',
+          sourceMangaId: record.mangaDexId
         }
       )
       queued++

@@ -1,9 +1,8 @@
-import { chapters, manga, mangaDexSync, mangaTranslations } from '@skald-scan/shared'
-import { ChapterStatus, Language, parseLanguageList } from '@skald-scan/shared'
+import { chapters, ChapterStatus, Language, manga, mangaSources, mangaTranslations, parseLanguageList } from '@skald-scan/shared'
 import { and, asc, eq, isNull } from 'drizzle-orm'
 import { createError, defineEventHandler, setResponseHeader } from 'h3'
 
-import { useDrizzle, readEventParam } from '../../utils/storage'
+import { getPrimarySourceRow, useDrizzle, readEventParam } from '../../utils/storage'
 import { resolveResponseLanguage } from '../../utils/language'
 
 function safeJsonParse(raw: string | null | undefined): unknown {
@@ -25,8 +24,9 @@ export default defineEventHandler(async (event) => {
   const { language: requestedLang } = resolveResponseLanguage(event)
 
   // Parallel queries: canonical manga row + chapters list + sync row +
-  // translation for the requested language + distinct available languages.
-  const [item, chapterItems, syncRow, requestedTranslation, availableLangs] = await Promise.all([
+  // translation for the requested language + distinct available languages +
+  // all source rows.
+  const [item, chapterItems, syncRow, requestedTranslation, availableLangs, sourceRows] = await Promise.all([
     db.select({
       id: manga.id,
       title: manga.title,
@@ -57,16 +57,7 @@ export default defineEventHandler(async (event) => {
       .orderBy(asc(chapters.chapterNumber))
       .all(),
 
-    db.select({
-      syncStatus: mangaDexSync.syncStatus,
-      lastSyncedAt: mangaDexSync.lastSyncedAt,
-      lastError: mangaDexSync.lastError,
-      remoteChapterCount: mangaDexSync.remoteChapterCount,
-      languages: mangaDexSync.languages
-    })
-      .from(mangaDexSync)
-      .where(eq(mangaDexSync.mangaId, mangaId))
-      .get(),
+    getPrimarySourceRow(db, mangaId),
 
     db.select({
       title: mangaTranslations.title,
@@ -83,6 +74,19 @@ export default defineEventHandler(async (event) => {
     db.select({ language: mangaTranslations.language })
       .from(mangaTranslations)
       .where(eq(mangaTranslations.mangaId, mangaId))
+      .all(),
+
+    db.select({
+      id: mangaSources.id,
+      sourceId: mangaSources.sourceId,
+      sourceMangaId: mangaSources.sourceMangaId,
+      isPrimary: mangaSources.isPrimary,
+      syncStatus: mangaSources.syncStatus,
+      lastSyncedAt: mangaSources.lastSyncedAt,
+      lastError: mangaSources.lastError
+    })
+      .from(mangaSources)
+      .where(eq(mangaSources.mangaId, mangaId))
       .all()
   ])
 
@@ -142,6 +146,15 @@ export default defineEventHandler(async (event) => {
       importing,
       imported,
       total
-    }
+    },
+    sources: sourceRows.map(row => ({
+      id: row.id,
+      sourceId: row.sourceId,
+      sourceMangaId: row.sourceMangaId,
+      isPrimary: row.isPrimary,
+      syncStatus: row.syncStatus,
+      lastSyncedAt: row.lastSyncedAt instanceof Date ? row.lastSyncedAt.getTime() : (row.lastSyncedAt ? Number(row.lastSyncedAt) : null),
+      lastError: row.lastError ?? null
+    }))
   }
 })

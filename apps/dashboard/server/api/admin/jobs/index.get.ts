@@ -1,8 +1,8 @@
-import { mangaDexSync, processedJobs } from '@skald-scan/shared'
+import { mangaSources, processedJobs } from '@skald-scan/shared'
 import { desc } from 'drizzle-orm'
 import { defineEventHandler } from 'h3'
 
-import { useDrizzle, requireAdminRole } from '../../../utils/storage'
+import { getPrimarySourceRow, useDrizzle, requireAdminRole } from '../../../utils/storage'
 
 export default defineEventHandler(async (event) => {
   requireAdminRole(event)
@@ -20,13 +20,23 @@ export default defineEventHandler(async (event) => {
     .limit(100)
     .all()
 
-  const syncErrors = await db.select({
-    mangaId: mangaDexSync.mangaId,
-    lastError: mangaDexSync.lastError,
-    syncStatus: mangaDexSync.syncStatus
-  })
-    .from(mangaDexSync)
+  // Resolve the canonical source row for every manga that has at least one source row.
+  // getPrimarySourceRow picks isPrimary first, falls back to most recently synced.
+  const mangaIds = await db.selectDistinct({ mangaId: mangaSources.mangaId })
+    .from(mangaSources)
     .all()
+
+  const syncErrors: Array<{ mangaId: string, lastError: string | null, syncStatus: string | null }> = []
+  for (const { mangaId } of mangaIds) {
+    const sourceRow = await getPrimarySourceRow(db, mangaId)
+    if (sourceRow) {
+      syncErrors.push({
+        mangaId: sourceRow.mangaId,
+        lastError: sourceRow.lastError,
+        syncStatus: sourceRow.syncStatus
+      })
+    }
+  }
 
   return {
     jobs: jobs.map(job => ({

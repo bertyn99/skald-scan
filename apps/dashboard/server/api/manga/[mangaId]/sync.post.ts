@@ -1,10 +1,10 @@
-import { manga, mangaDexSync } from '@skald-scan/shared'
-import { SyncStatus } from '@skald-scan/shared'
+import { manga, mangaSources, SyncStatus } from '@skald-scan/shared'
 import { eq, and, isNull } from 'drizzle-orm'
 import { createError, defineEventHandler } from 'h3'
 
 import {
   getDatabaseFromEvent,
+  getPrimarySourceRow,
   useDrizzle,
   getStorageFromEvent,
   getSyncQueueFromEvent,
@@ -24,8 +24,7 @@ export default defineEventHandler(async (event) => {
   const db = useDrizzle(event)
 
   const record = await db.select({
-    id: manga.id,
-    mangaDexId: manga.mangaDexId
+    id: manga.id
   })
     .from(manga)
     .where(and(eq(manga.id, mangaId), isNull(manga.deletedAt)))
@@ -35,16 +34,16 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, statusMessage: 'Manga not found' })
   }
 
-  if (!record.mangaDexId) {
-    throw createError({ statusCode: 400, statusMessage: 'This manga is not linked to MangaDex' })
+  const sourceRow = await getPrimarySourceRow(db, mangaId)
+  if (!sourceRow) {
+    throw createError({ statusCode: 400, statusMessage: 'No source linked to this manga' })
   }
 
   const jobId = crypto.randomUUID()
 
-  await db.update(mangaDexSync)
+  await db.update(mangaSources)
     .set({ syncStatus: SyncStatus.Syncing, lastError: null })
-    .where(eq(mangaDexSync.mangaId, mangaId))
-
+    .where(eq(mangaSources.id, sourceRow.id))
   await dispatchSyncQueueMessage(
     {
       DB: getDatabaseFromEvent(event),
@@ -55,7 +54,8 @@ export default defineEventHandler(async (event) => {
       type: 'sync-chapters',
       jobId,
       mangaId,
-      mangaDexId: record.mangaDexId
+      sourceId: sourceRow.sourceId,
+      sourceMangaId: sourceRow.sourceMangaId
     }
   )
 

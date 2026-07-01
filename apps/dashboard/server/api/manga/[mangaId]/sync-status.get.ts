@@ -1,8 +1,6 @@
-import { mangaDexSync } from '@skald-scan/shared'
-import { eq } from 'drizzle-orm'
 import { createError, defineEventHandler } from 'h3'
 
-import { useDrizzle, readEventParam, requireAuthenticatedSession } from '../../../utils/storage'
+import { getPrimarySourceRow, useDrizzle, readEventParam, requireAuthenticatedSession } from '../../../utils/storage'
 
 export default defineEventHandler(async (event) => {
   requireAuthenticatedSession(event)
@@ -14,20 +12,7 @@ export default defineEventHandler(async (event) => {
 
   const db = useDrizzle(event)
 
-  const sync = await db.select({
-    id: mangaDexSync.id,
-    mangaId: mangaDexSync.mangaId,
-    syncStatus: mangaDexSync.syncStatus,
-    lastSyncedAt: mangaDexSync.lastSyncedAt,
-    lastError: mangaDexSync.lastError,
-    remoteChapterCount: mangaDexSync.remoteChapterCount,
-    autoSyncEnabled: mangaDexSync.autoSyncEnabled,
-    languages: mangaDexSync.languages,
-    lastMetadataRefreshAt: mangaDexSync.lastMetadataRefreshAt,
-  })
-    .from(mangaDexSync)
-    .where(eq(mangaDexSync.mangaId, mangaId))
-    .get()
+  const sync = await getPrimarySourceRow(db, mangaId)
 
   if (!sync) {
     throw createError({ statusCode: 404, statusMessage: 'Sync status not found for this manga' })

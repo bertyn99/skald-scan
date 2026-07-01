@@ -1,9 +1,9 @@
 import type { SetMangaLanguagesRequest } from '@skald-scan/shared'
-import { manga, mangaDexSync, parseLanguageList } from '@skald-scan/shared'
+import { manga, mangaSources, parseLanguageList } from '@skald-scan/shared'
 import { and, eq, isNull } from 'drizzle-orm'
 import { createError, defineEventHandler } from 'h3'
 
-import { useDrizzle, readEventParam, readEventBody, requireAdminRole, getDatabaseFromEvent, getStorageFromEvent, getSyncQueueFromEvent } from '../../../utils/storage'
+import { getPrimarySourceRow, useDrizzle, readEventParam, readEventBody, requireAdminRole, getDatabaseFromEvent, getStorageFromEvent, getSyncQueueFromEvent } from '../../../utils/storage'
 import { dispatchSyncQueueMessage } from '../../../utils/sync-queue'
 
 export default defineEventHandler(async (event) => {
@@ -33,25 +33,16 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, statusMessage: 'Manga not found' })
   }
 
-  // Upsert the sync row's languages config. Re-sync immediately so the new
+  // Update the primary source row's languages config. Re-sync immediately so the new
   // language set is mirrored without waiting for the 30-min cron.
-  const existingSync = await db.select({ id: mangaDexSync.id })
-    .from(mangaDexSync)
-    .where(eq(mangaDexSync.mangaId, mangaId))
-    .get()
-
-  if (!existingSync) {
-    await db.insert(mangaDexSync).values({
-      id: crypto.randomUUID(),
-      mangaId,
-      languages: languagesJson
-    })
-  } else {
-    await db.update(mangaDexSync)
-      .set({ languages: languagesJson })
-      .where(eq(mangaDexSync.mangaId, mangaId))
+  const sourceRow = await getPrimarySourceRow(db, mangaId)
+  if (!sourceRow) {
+    throw createError({ statusCode: 404, statusMessage: 'No source linked to this manga' })
   }
 
+  await db.update(mangaSources)
+    .set({ languages: languagesJson })
+    .where(eq(mangaSources.id, sourceRow.id))
   if (target.mangaDexId) {
     await dispatchSyncQueueMessage(
       {
@@ -63,7 +54,8 @@ export default defineEventHandler(async (event) => {
         type: 'sync-chapters',
         jobId: crypto.randomUUID(),
         mangaId,
-        mangaDexId: target.mangaDexId
+        sourceId: 'mangadex',
+        sourceMangaId: target.mangaDexId
       }
     )
   }
