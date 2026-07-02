@@ -1,19 +1,20 @@
 # skald-scan
 
-Self-hosted manga reader. Two Nuxt apps deploy to Cloudflare (Workers via Alchemy IaC) and share a Drizzle/SQLite schema + MangaDex sync pipeline + multi-source provider library.
+Self-hosted manga reader. Two Nuxt 4 apps deploy to Cloudflare Workers via Alchemy IaC and share a Drizzle/SQLite schema, a multi-source provider library, and a queue-driven sync pipeline.
 
 ## What this is
 
 A monorepo for a self-hosted manga reader with:
-- **Dashboard** (admin ops app, port 3000) — manga catalog, MangaDex sync pipeline, user management, storage
+- **Dashboard** (admin ops app, port 3000) — manga catalog, multi-source sync pipeline, user management, storage
 - **Reader** (end-user app, port 3001) — stateless BFF proxy with offline support, fullscreen reader
-- **Shared** — Drizzle/D1 schema, domain types, MangaDex API client
+- **Shared** — Drizzle/D1 schema, domain types, MangaDex API client (admin search)
 - **Sources** — 13-provider manga source library with circuit breaker and automatic fallback
 
 ## Quick start
 
 ```bash
 pnpm install          # installs deps + runs nuxt prepare in each app
+cp .env.example .env  # optional: local auth/seed defaults
 pnpm dev              # dashboard :3000, reader :3001
 pnpm test             # vitest across all packages
 pnpm typecheck        # vue-tsc / tsc
@@ -23,17 +24,17 @@ pnpm lint             # eslint via @nuxt/eslint
 ### Deploy
 
 ```bash
-pnpm deploy:infra     # provisions D1, R2, KV, Queue on Cloudflare
+pnpm deploy:infra     # provisions D1, R2, KV, Queue + applies migrations
 pnpm deploy:apps      # deploys dashboard + reader via Alchemy
 pnpm deploy           # both, in sequence
 ```
 
-Deploy secrets for dashboard: `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `READER_URL` (see `.env.example`).
+Deploy secrets for dashboard: `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `READER_URL` (see `.env.example`). Pass `--profile <name>` to Alchemy commands for consistent staging.
 
 ## Repository layout
 
 ```
-apps/dashboard     Admin ops app. Nuxt 3 + Better Auth + Drizzle. Owns all API routes.
+apps/dashboard     Admin ops app. Nuxt 4 + Better Auth + Drizzle. Owns all API routes.
 apps/reader        End-user reader. Nuxt 4. Proxies /api/proxy/* → dashboard /api/*.
 packages/shared    @skald-scan/shared: Drizzle schema, enums, MangaDex client, types.
 packages/sources   @skald-scan/sources: 13 manga providers + orchestrator. Standalone.
@@ -50,40 +51,41 @@ alchemy.run.ts     Root IaC: D1, R2, KV, Queue.
 
 | Layer | Tech |
 |-------|------|
-| Framework | Nuxt 3 (dashboard) / Nuxt 4 (reader) + Nitro |
+| Framework | Nuxt 4 + Nitro |
 | Database | Cloudflare D1 (SQLite) + Drizzle ORM |
 | Storage | Cloudflare R2 |
-| Sessions | Cloudflare KV |
+| Sessions | D1 via Better Auth (KV bound but unused) |
 | Queue | Cloudflare Queues |
 | Auth | Better Auth (email/password + Bearer) |
-| UI | Nuxt UI v3 + Tailwind v4 |
+| UI | Nuxt UI v4 + Tailwind v4 |
 | IaC | Alchemy |
 | Monorepo | pnpm workspaces + Turborepo |
-| Deployment | Cloudflare Workers (cloudflare_module preset) |
+| Deployment | Cloudflare Workers (`cloudflare_module` preset) |
 
-## MangaDex sync flow
+## Multi-source sync flow
 
 ```
-POST /api/mangadex/import → queue(import-manga)
-  → handleImportManga()     insert manga + mangaDexSync + translations
-  → queue(sync-chapters)
-    → handleSyncChapters()  upsert chapter list from MangaDex
-    → queue(download-pages) per new chapter
-      → handleDownloadPages()  download page images to R2
+POST /api/mangadex/import  or  POST /api/sources/import
+  → queue(import-manga)
+    → handleImportManga()     insert manga + manga_sources + translations
+    → queue(sync-chapters)
+      → handleSyncChapters()  diff remote chapters, insert new ones
+      → queue(download-pages) per new chapter
+        → handleDownloadPages()  download page images to R2
 
-Cron (every 30 min)
-  → handleScheduledSync()   find due manga, re-enqueue sync-chapters
+Scheduled (every 30 min via Nitro scheduledTasks)
+  → handleScheduledSync()   find due manga_sources rows, re-enqueue sync-chapters
 ```
 
-Every queue worker checks the `processedJobs` table for idempotency.
+Every queue worker checks the `processed_jobs` table for idempotency.
 
 ## Testing
 
 ```bash
 pnpm test                                # all packages
-pnpm --filter dashboard test             # dashboard only
-pnpm --filter @skald-scan/shared test     # shared only
-pnpm --filter @skald-scan/sources test    # sources only (227 tests)
+pnpm --filter dashboard test             # dashboard only (14 test files)
+pnpm --filter @skald-scan/shared test    # shared only
+pnpm --filter @skald-scan/sources test   # sources only (20 test files)
 ```
 
 CI (`.github/workflows/ci.yml`) runs `lint`, `typecheck`, and `test`. Node 22, pnpm cached.

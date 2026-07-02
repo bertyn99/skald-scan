@@ -1,6 +1,6 @@
 # skald-scan Architecture
 
-Self-hosted manga reader monorepo. Two Nuxt apps deploy to Cloudflare (Workers/Pages via Alchemy IaC) and share a Drizzle/SQLite schema + MangaDex API client + multi-source provider library.
+Self-hosted manga reader monorepo. Two Nuxt 4 apps deploy to Cloudflare Workers via Alchemy IaC and share a Drizzle/SQLite schema, a multi-source provider library, and a queue-driven sync pipeline.
 
 ## Repository layout
 
@@ -23,40 +23,41 @@ skald-scan/
 
 ### Dashboard (`apps/dashboard`, port 3000)
 
-The admin operations center. Owns every write path and the full MangaDex sync pipeline.
+The admin operations center and sole API backend. Owns every write path, the multi-source sync pipeline, and Better Auth.
 
-**Stack**: Nuxt 3 + Nitro (cloudflare_module preset) + Drizzle ORM + D1 + Better Auth + Nuxt UI v3 + Tailwind v4.
+**Stack**: Nuxt 4 + Nitro (`cloudflare_module` preset) + Drizzle ORM + D1 + Better Auth + Nuxt UI v4 + Tailwind v4.
 
 **Modules**: `@nuxt/eslint`, `@nuxt/ui`, `@nuxt/image`, `evlog/nuxt`.
 
-**Scheduled tasks**: `sync-chapters` runs every 30 minutes via Nitro's `scheduledTasks`.
+**Scheduled tasks**: `sync-chapters` runs every 30 minutes via Nitro `scheduledTasks` in `nuxt.config.ts` → `server/tasks/sync-chapters.ts`.
 
-#### API tiers (42 endpoints)
+#### API tiers (~52 endpoints)
+
+Auth is opt-in per handler via `requireAuthenticatedSession` / `requireAdminRole`. Server middleware always resolves the session but does not block unauthenticated requests.
 
 | Tier | Auth gate | Routes |
 |------|-----------|--------|
-| **Public** | None | `GET /api/manga/**`, `GET /api/health`, covers, page images |
-| **User** | `requireAuthenticatedSession` | reading-progress, collections, profile, sync-status |
-| **Admin** | `requireAdminRole` | manga CRUD, MangaDex import/sync, storage uploads, user management, stats |
-
-Auth endpoints (`/api/auth/**`) bypass middleware entirely — handled by Better Auth catch-all.
+| **Public** | None | `GET /api/manga/**`, covers, page images, CBZ download, `GET /api/health`, `GET /api/mangadex/search` |
+| **User** | `requireAuthenticatedSession` | reading-progress, collections, profile, manga sources, sync-status |
+| **Admin** | `requireAdminRole` | manga CRUD, MangaDex/sources import, storage uploads, user management, stats, jobs |
+| **Auth infra** | Bypass middleware | `ALL /api/auth/**` (Better Auth catch-all) |
 
 #### Server structure
 
 ```
 server/
-├── api/                    42 route handlers (auth, manga, chapters, pages, admin, mangadex, storage, webhooks)
+├── api/                    ~52 route handlers (auth, manga, chapters, pages, admin, mangadex, sources, storage)
 ├── middleware/
 │   ├── auth.ts             Attaches event.context.auth + authSession (skips /api/auth/**)
 │   ├── cors.ts             CORS for reader URL + localhost
 │   └── request-logger.ts   Structured request logging
 ├── plugins/
-│   └── queue-handler.ts    Nitro cloudflare:queue hook — dispatches 4 message types with retry
-├── services/               Queue job handlers (import-manga, sync-chapters, download-pages, extract-zip, scheduled-sync)
-├── tasks/                  Nitro scheduled tasks (sync-chapters cron, seed-admin)
-├── utils/                  9 modules: storage accessors, auth factory, drizzle client, logger, language, etc.
+│   └── queue-handler.ts    Nitro cloudflare:queue hook — dispatches 5 message types with retry
+├── services/               Queue job handlers + scheduled-sync
+├── tasks/                  Nitro tasks (sync-chapters cron, seed-admin)
+├── utils/                  storage accessors, auth factory, drizzle client, sources registry, sync-queue
 ├── types/auth.d.ts         H3EventContext augmentation
-└── seed/                   Admin seeding logic
+└── seed/                   Admin seeding logic (ensureSeedAdmin)
 ```
 
 #### Binding access pattern
@@ -68,14 +69,16 @@ Handlers never read `event.context.cloudflare.env` directly. All access goes thr
 - `requireAdminRole(event)` → 403 gate
 - `readEventBody` / `readEventQuery` / `readEventParam` — check `event.context` first (test injection), fall back to h3
 
-#### MangaDex sync pipeline
+Use `getPrimarySourceRow(db, mangaId)` for source selection — picks lowest `syncPriority`, falls back to most recently synced.
+
+#### Multi-source sync pipeline
 
 ```
-POST /api/mangadex/import
+POST /api/mangadex/import  or  POST /api/sources/import
   → queue("import-manga")
-    → handleImportManga()       fetch metadata, insert manga + mangaDexSync + translations
+    → handleImportManga()       fetch metadata via getSource(), insert manga + manga_sources + translations
     → queue("sync-chapters")
-      → handleSyncChapters()    fetch chapter list, upsert chapters
+      → handleSyncChapters()    diff remote chapters, insert new ones
       → queue("download-pages") per new chapter
         → handleDownloadPages() download page images to R2
 
@@ -83,18 +86,32 @@ POST /api/storage/upload-zip
   → queue("extract-zip")
     → handleExtractZip()        extract zip/cbz to R2 page images
 
-Cron (every 30 min)
+POST /api/manga/:id/fallback
+  → queue("resolve-fallback")
+    → handleResolveFallback()   multi-source discovery via SourceOrchestrator
+
+Scheduled (every 30 min)
   → server/tasks/sync-chapters.ts
-    → handleScheduledSync()     find due manga, enqueue sync-chapters
+    → handleScheduledSync()     find up to 5 due manga_sources rows, enqueue sync-chapters
 ```
 
-Every worker checks `processedJobs` table for idempotency before doing work.
+**Queue message types**: `import-manga`, `sync-chapters`, `download-pages`, `extract-zip`, `resolve-fallback`.
+
+Every worker checks `processedJobs` table for idempotency via `claimQueueJob` / `completeQueueJob` / `failQueueJob` (stuck-job reclaim after 15 min).
+
+**Dev inline processing**: `server/utils/sync-queue.ts` dispatches to the queue and also processes inline in dev so local dev works without a queue consumer.
+
+**Source access**:
+- Routine sync: `getSource(sourceId)` from `server/utils/sources.ts`
+- Fallback discovery: `getSourceOrchestrator()` with circuit breaker
+- Admin MangaDex search: shared `MangaDexClient` directly (not the sources copy)
 
 #### Auth flow
 
 1. **Middleware** (`server/middleware/auth.ts`) runs on every request except `/api/auth/**`. Creates Better Auth instance via `getAuthFromEvent`, resolves session from headers/cookies.
 2. **Better Auth** (`server/utils/auth.ts`) uses Drizzle adapter against shared `users/sessions/accounts/verifications` tables when `env.DB` is present; falls back to in-memory adapter for tests. Supports email/password + Bearer token plugin. Custom fields: `role` (admin/reader), `preferredLanguage`.
 3. **Client** (`lib/auth.ts`) builds Better Auth browser client with `basePath: '/api/auth'`.
+4. **Seed admin** (`server/seed/seed-admin.ts`): Nitro task `seed-admin` bootstraps admin from `SEED_ADMIN_*` env vars.
 
 #### UI structure
 
@@ -102,10 +119,10 @@ Every worker checks `processedJobs` table for idempotency before doing work.
 app/
 ├── app.vue                 Root: <UApp><NuxtLayout><NuxtPage /></NuxtLayout></UApp>
 ├── app.config.ts           Nuxt UI theme: primary green, neutral slate
-├── pages/                  10 pages (auth/sign-in, auth/forbidden, admin/*)
-├── components/admin/       5 components (MangaAdminCard, ChapterList, SyncStatusBadge, etc.)
-├── composables/            4 composables (useAuthClient, useAdminNav, useChapterZipUpload, etc.)
-├── middleware/             2 route guards (admin.ts, guest.ts)
+├── pages/                  admin/* (library, import, sources, users, jobs, upload, settings), auth/*
+├── components/admin/       Admin UI components
+├── composables/            useAuthClient, useAdminNav, useChapterZipUpload
+├── middleware/             admin.ts, guest.ts (client-side route guards)
 └── layouts/admin.vue       Sidebar layout
 ```
 
@@ -115,7 +132,7 @@ app/
 
 Stateless BFF (backend-for-frontend) proxy. No database of its own, no auth storage, no business logic. Delegates everything to the dashboard.
 
-**Stack**: Nuxt 4 + Nitro (cloudflare_module preset) + Nuxt UI v3 + Tailwind v4.
+**Stack**: Nuxt 4 + Nitro (`cloudflare_module` preset) + Nuxt UI v4 + Tailwind v4.
 
 #### Proxy architecture
 
@@ -123,19 +140,27 @@ Stateless BFF (backend-for-frontend) proxy. No database of its own, no auth stor
 Browser → Reader server
            ├─ /api/proxy/[...]       Generic catch-all proxy → dashboard
            ├─ /api/mangadex/search   Server-side MangaDex search (calls dashboard)
-           └─ /api/mangadex/import   Server-side import trigger (calls dashboard)
+           └─ /api/mangadex/import   Server-side import trigger (requires Authorization)
 ```
 
-The proxy (`server/api/proxy/[...].ts`) strips `/api/proxy` prefix, normalizes path (adds `/api` if missing), forwards safelisted headers only (`authorization`, `content-type`, `accept`, `accept-language`, `user-agent`), sets per-origin CORS.
+The proxy (`server/api/proxy/[...].ts`):
+1. Strips `/api/proxy` prefix
+2. Normalizes path (adds `/api` if missing)
+3. Forwards safelisted headers only (`authorization`, `content-type`, `accept`, `accept-language`, `user-agent`)
+4. Sets per-origin CORS (reflects allowed origins — not global `*`)
 
-CORS is wide open (`*`) on `/api/**` in reader's `nuxt.config.ts` — by design, since the reader is a separate origin. Auth is handled by the proxied dashboard endpoints, not the reader.
+Client URL helper (`app/utils/dashboardApi.ts`): `dashboardApi('/manga')` → `/api/proxy/api/manga`.
+
+**Cloudflare bindings**: `DB` and `STORAGE` are provisioned in `alchemy.run.ts` but unused by current server code — reserved for possible future edge page serving.
 
 #### Auth flow
 
 Reader uses **Bearer token** auth against the dashboard's Better Auth instance:
 1. `lib/auth.ts` creates Better Auth client pointed at `dashboardUrl/api/auth` with Bearer token
 2. Token stored in `localStorage('skald-auth-token')` via `useAuthSession()` composable
-3. Token forwarded through proxy via `Authorization` header
+3. Token forwarded through proxy via `Authorization` header when attached by the client
+
+Auth pages exist (`/auth/sign-in`, `/auth/sign-up`) but are not linked from the main navigation.
 
 #### Offline architecture
 
@@ -143,7 +168,7 @@ Two-tier offline system:
 1. **Service Worker** (`public/sw.js`) — cache-first for static assets, stale-while-revalidate for page images (500 MB LRU)
 2. **`useOfflineCache` composable** — chapter-level offline cache: page bodies in Cache API (`skald-scan-pages-v2`), metadata in IndexedDB
 
-#### Pages (8 routes)
+#### Pages
 
 | Route | Purpose |
 |-------|---------|
@@ -154,17 +179,17 @@ Two-tier offline system:
 | `/search` | Dual-mode: local catalog + MangaDex search |
 | `/manga/:id` | Manga detail + chapter list with language filter |
 | `/read/:mangaId/:chapterId` | Fullscreen page-by-page reader |
-| `/shelf` | Continue Reading (reading progress) |
+| `/shelf` | Continue Reading (reading progress) — not in main nav |
 
 #### Key composables
 
 | Composable | Role |
 |------------|------|
 | `useAuthSession` | Bearer token auth (sign in/up/out) |
-| `useReaderLanguage` | Language resolution (5-level priority chain) |
+| `useReaderLanguage` | Language resolution (profile → cookie → Accept-Language → `en`) |
 | `useProgressSync` | Debounced reading progress sync (500ms) |
 | `useOfflineCache` | Offline chapter cache (Cache API + IndexedDB, 500 MB LRU) |
-| `useReader` | Current page/total page state tracking |
+| `canReadChapter` | Stub — always allows (P3 credit gate placeholder) |
 
 ---
 
@@ -172,9 +197,9 @@ Two-tier offline system:
 
 ### `@skald-scan/shared` (`packages/shared`)
 
-Source-of-truth for the database schema, domain types, enums, and the MangaDex API client.
+Source-of-truth for the database schema, domain types, enums, and the MangaDex API client (used for admin search).
 
-**Consumed as** `workspace:*` with `main`/`exports` pointing directly at `src/` (no build step for local dev; `tsc` emits to `dist/` but apps import from `src`).
+**Consumed as** `workspace:*` with `main`/`exports` pointing directly at `src/` (no build step for local dev).
 
 #### Schema (Drizzle, sqlite/d1 dialect)
 
@@ -183,13 +208,15 @@ Split into 4 modules in `src/schema/`:
 | Module | Tables | Purpose |
 |--------|--------|---------|
 | `auth.ts` | `users`, `accounts`, `verifications`, `sessions` | Better Auth tables |
-| `catalog.ts` | `manga`, `chapters`, `pages`, `mangaDexSync`, `mangaTranslations` | Core manga catalog |
-| `library.ts` | `collections`, `collectionManga`, `readingProgress` | User library |
-| `jobs.ts` | `processedJobs` | Queue idempotency store |
+| `catalog.ts` | `manga`, `chapters`, `pages`, `manga_dex_sync` (legacy), `manga_sources`, `manga_translations` | Core manga catalog + multi-source sync |
+| `library.ts` | `collections`, `collection_manga`, `reading_progress` | User library |
+| `jobs.ts` | `processed_jobs` | Queue idempotency store |
 
-**FTS5**: `manga_fts` and `manga_translations_fts` are manual virtual tables with triggers (`mangaFtsSql` / `mangaFtsStatements` in schema). NOT managed by drizzle-kit — apply raw SQL separately for fresh DBs.
+**Multi-source model**: `manga_sources` is the current source-of-truth (one row per `(mangaId, sourceId)`), with `syncPriority`, `matchKey`, and folded-in sync fields. `manga.canonicalMatchKey` supports cross-provider dedup.
 
-**Migrations**: `pnpm --filter @skald-scan/shared generate` (runs `drizzle-kit generate`). Output in `packages/shared/drizzle/`. Existing migrations committed (`0000`…`0005`).
+**FTS5**: `manga_fts` and `manga_translations_fts` are manual virtual tables with triggers. NOT managed by drizzle-kit.
+
+**Migrations**: `pnpm --filter @skald-scan/shared generate`. Output in `packages/shared/drizzle/`. Committed `0000`…`0008`. Alchemy applies on `deploy:infra`.
 
 #### Constants & enums
 
@@ -200,23 +227,31 @@ Split into 4 modules in `src/schema/`:
 | `UserRole` | `Admin`, `Reader` |
 | `ChapterStatus` | `Available`, `Unavailable`, `Processing` |
 | `Language` | `En`, `Ja`, `Ko`, `Zh`, `Fr`, `Es`, `EsLa`, `Pt`, `PtBr` |
-| `DEFAULT_LANGUAGES` | `['en', 'fr', 'es', 'pt']` |
-| `parseLanguageList` | Filters valid languages, falls back to DEFAULT_LANGUAGES |
-| `parseAcceptLanguage` | RFC 7231 parser with q-weighting, region-stripping |
+| `SourceId` / `FULL_SOURCE_IDS` | Provider IDs matching `@skald-scan/sources` |
 
 #### MangaDex client (`src/mangadex/client.ts`)
 
-`MangaDexClient` class with rate-limit-aware retry, injectable fetch/sleep/random for testing. Methods: `searchManga`, `getManga`, `getMangaChapters`, `getAllMangaChapters`, `getChapterPages`, `getCoverArt`, `getAuthor`.
+`MangaDexClient` class with rate-limit-aware retry, injectable fetch/sleep/random for testing. Used by dashboard `GET /api/mangadex/search`.
 
-**Note**: `packages/sources` has its own copy of the MangaDex client (standalone, no shared dependency).
+**Note**: `packages/sources` has its own copy of the MangaDex client (standalone, no shared dependency, with valibot validation and timeout support).
 
 ---
 
 ### `@skald-scan/sources` (`packages/sources`)
 
-Standalone multi-source manga provider library. 13 providers, circuit breaker, fallback orchestrator. Fully independent — does NOT depend on `@skald-scan/shared`.
+Standalone multi-source manga provider library. 13 providers, circuit breaker, fallback orchestrator. Fully independent — does NOT depend on `@skald-scan/shared` at runtime.
 
-See [`packages/sources/README.md`](../packages/sources/README.md) for full documentation.
+| Priority | Providers |
+|----------|-----------|
+| **FULL** (11) | mangadex, comick, mangahere, mangapill, mangareader, asurascans, weebcentral, mangakakalot, comix, olympusxyz, flamecomics |
+| **METADATA** (2) | anilist, japscan |
+
+**Dashboard wiring** (`server/utils/sources.ts`):
+- `getSourceRegistry()` — singleton registry
+- `getSource(sourceId)` — direct access for routine sync/import/download
+- `getSourceOrchestrator()` — fallback discovery only
+
+See [`packages/sources/README.md`](../packages/sources/README.md) for full provider documentation.
 
 ---
 
@@ -230,17 +265,17 @@ App: `skald-scan-infra`. Provisions all Cloudflare resources.
 |---------|----------|--------------|---------|
 | `db` | D1Database | `skald-scan-${stage}-db` | dashboard, reader |
 | `storage` | R2Bucket | `skald-scan-${stage}-manga` | dashboard, reader |
-| `sessions` | KVNamespace | `skald-scan-${stage}-sessions` | dashboard |
+| `sessions` | KVNamespace | `skald-scan-${stage}-sessions` | dashboard (bound, unused) |
 | `syncQueue` | Queue | `skald-scan-${stage}-sync-queue` | dashboard |
-| `syncDlq` | Queue (DLQ) | `skald-scan-${stage}-sync-dlq` | dashboard (dead letter) |
+| `syncDlq` | Queue (DLQ) | `skald-scan-${stage}-sync-dlq` | dashboard |
 
-### App-level binding
+D1 migrations applied automatically from `packages/shared/drizzle` on deploy.
 
-Each app's `alchemy.run.ts` imports from root and attaches bindings:
+### App-level bindings
 
-**Dashboard**: `DB`→db, `STORAGE`→storage, `SESSIONS`→sessions, `SYNC_QUEUE`→syncQueue. Queue consumer: batchSize 5, maxConcurrency 5, maxRetries 3. Secrets: `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `READER_URL`, `SEED_ADMIN_*`.
+**Dashboard**: `DB`, `STORAGE`, `SESSIONS`, `SYNC_QUEUE`. Queue consumer: batchSize 5, maxConcurrency 5, maxRetries 3. Secrets: `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `READER_URL`, `SEED_ADMIN_*`.
 
-**Reader**: `DB`→db, `STORAGE`→storage. No secrets, no queue consumer.
+**Reader**: `DB`, `STORAGE` only. No secrets, no queue consumer.
 
 ---
 
@@ -250,15 +285,13 @@ Each app's `alchemy.run.ts` imports from root and attaches bindings:
 
 | Task | dependsOn | Cached | Persistent | Outputs |
 |------|-----------|--------|------------|---------|
-| `build` | `^build` | ✅ | — | `.nuxt/**`, `.output/**`, `dist/**` |
-| `dev` | — | ❌ | ✅ | — |
-| `lint` | `^build` | ✅ | — | — |
-| `test` | `^build` | ✅ | — | — |
-| `typecheck` | `^build` | ✅ | — | — |
-| `deploy` | `^deploy` | ❌ | — | — |
-| `destroy` | `^destroy` | ❌ | — | — |
-
-All `^build` means "build dependencies first". If you add a task, wire it in `turbo.json` AND each package's `package.json` scripts.
+| `build` | `^build` | yes | — | `.nuxt/**`, `.output/**`, `dist/**` |
+| `dev` | — | no | yes | — |
+| `lint` | `^build` | yes | — | — |
+| `test` | `^build` | yes | — | — |
+| `typecheck` | `^build` | yes | — | — |
+| `deploy` | `^deploy` | no | — | — |
+| `destroy` | `reader#destroy` → `dashboard#destroy` | no | — | — |
 
 ### Commands
 
@@ -267,23 +300,37 @@ pnpm install          # also runs nuxt prepare in each app (postinstall)
 pnpm dev              # turbo dev → dashboard :3000, reader :3001
 pnpm build            # turbo build
 pnpm typecheck        # turbo typecheck — run before lint
-pnpm lint             # turbo lint
+pnpm lint             # turbo lint (apps only; shared/sources have no lint script)
 pnpm test             # turbo test — vitest run, non-watch
-pnpm deploy:infra     # root alchemy.run.ts → D1, R2, KV, Queue
+pnpm deploy:infra     # root alchemy.run.ts → D1, R2, KV, Queue + migrations
 pnpm deploy:apps      # turbo deploy → alchemy deploy --app <dashboard|reader>
 pnpm deploy           # deploy:infra then deploy:apps
+pnpm destroy          # apps first (reader → dashboard), then infra
 ```
 
-CI (`.github/workflows/ci.yml`) runs `lint`, `typecheck`, and `test`. Node 22, pnpm cached.
+CI (`.github/workflows/ci.yml`) runs `lint`, `typecheck`, and `test`. Node 22, pnpm cached. No automated deploy.
+
+### Environment variables
+
+| Variable | Where | Default |
+|----------|-------|---------|
+| `ALCHEMY_PASSWORD` | Alchemy state encryption | `dev-only-alchemy-password` |
+| `BETTER_AUTH_SECRET` | Dashboard auth | required in prod |
+| `BETTER_AUTH_URL` | Dashboard public URL | `http://localhost:3000` |
+| `READER_URL` | Reader origin (CORS) | `http://localhost:3001` |
+| `SEED_ADMIN_*` | Bootstrap admin | see `.env.example` |
+| `NUXT_PUBLIC_DASHBOARD_URL` | Dashboard runtime config | falls back to `BETTER_AUTH_URL` |
+| `NUXT_PUBLIC_READER_URL` | Reader runtime config | `''` |
+| `READER_CORS_ALLOW_ORIGINS` | Reader proxy CORS allowlist | comma-separated |
 
 ---
 
 ## Data flow
 
 ```
-                    MangaDex API
+                    External manga APIs (13 providers)
                          ↓
-              MangaDexClient (shared package)
+              @skald-scan/sources (getSource / orchestrator)
                          ↓
          Dashboard API routes (server/api/)
                          ↓
@@ -292,7 +339,7 @@ CI (`.github/workflows/ci.yml`) runs `lint`, `typecheck`, and `test`. Node 22, p
     Queue workers (server/plugins/queue-handler.ts
                  → server/services/)
                          ↓
-         Idempotency via processedJobs table
+         Idempotency via processed_jobs table
                          ↓
       ┌──────────────────────────────────┐
       │  D1 Database (skald-scan-db)     │
@@ -306,10 +353,15 @@ CI (`.github/workflows/ci.yml`) runs `lint`, `typecheck`, and `test`. Node 22, p
 
 ## Testing
 
-- Vitest per-package. Dashboard: `server/__tests__/**/*.test.ts`. Shared: `src/__tests__/**/*.test.ts`. Reader: smoke `setup.test.ts`.
-- Dashboard tests do **not** boot Nuxt — they import handler functions directly and construct fake `event` objects with `context.cloudflare.env`, `context.body`, `context.params`, `context.authSession`.
-- `h3` and `drizzle-orm/d1` are frequently `vi.mock`ed at the top of test files.
-- Reader's vitest sets `globals: true`; dashboard and shared do not — import `describe/it/expect` from `vitest` explicitly.
+| Package | Tests | Approach |
+|---------|-------|----------|
+| dashboard | 14 files in `server/__tests__/` | Handler-level, fake events via `fixtures.ts`, no Nuxt boot |
+| shared | 4 files in `src/__tests__/` | Schema, MangaDex client, match-key, timestamps |
+| sources | 20 files in `src/__tests__/` | Per-provider mocks + orchestrator/registry; opt-in e2e |
+| reader | 1 smoke file | Proxy path normalization + header forwarding |
+
+- `h3` and `drizzle-orm/d1` are frequently `vi.mock`ed in dashboard tests.
+- Reader vitest sets `globals: true`; dashboard and shared import from `vitest` explicitly.
 
 ---
 
@@ -317,5 +369,5 @@ CI (`.github/workflows/ci.yml`) runs `lint`, `typecheck`, and `test`. Node 22, p
 
 - ESLint via `@nuxt/eslint` with stylistic overrides: **`commaDangle: "never"`, `braceStyle: "1tbs"`**.
 - 2-space indent, LF, UTF-8, trim trailing whitespace (`.editorconfig`).
-- Imports from shared package use `@skald-scan/shared` (bare specifier). No relative paths into `packages/shared/src`.
-- Tailwind v4 + Nuxt UI v3. CSS entry: `~/assets/css/main.css`.
+- Imports from shared package use `@skald-scan/shared` (bare specifier).
+- Tailwind v4 + Nuxt UI v4. CSS entry: `~/assets/css/main.css`.
