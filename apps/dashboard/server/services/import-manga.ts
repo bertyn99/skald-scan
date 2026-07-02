@@ -8,10 +8,11 @@ import {
   SourceId,
   SyncStatus
 } from '@skald-scan/shared'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, isNotNull } from 'drizzle-orm'
 
 import { claimQueueJob, completeQueueJob, failQueueJob } from '../utils/storage'
 import type { ImportMangaQueueMessage } from '../utils/storage'
+import { canonicalCoverApiPath, isExternalCoverUrl, mirrorCoverToR2 } from '../utils/cover'
 import { dispatchSyncQueueMessage, type SyncQueueRuntimeEnv } from '../utils/sync-queue'
 import { useDrizzle } from '../utils/drizzle'
 import { refreshTranslationsFromSource } from '../utils/translations'
@@ -94,6 +95,8 @@ export async function handleImportManga(
           })
           .onConflictDoUpdate({
             target: manga.canonicalMatchKey,
+            // Partial unique index manga_match_key_uniq (WHERE canonical_match_key IS NOT NULL).
+            targetWhere: isNotNull(manga.canonicalMatchKey),
             set: { updatedAt: new Date() }
           })
           .returning({ id: manga.id })
@@ -138,6 +141,24 @@ export async function handleImportManga(
             : {})
         })
         .where(eq(manga.id, mangaId))
+    }
+
+    if (coverUrl && isExternalCoverUrl(coverUrl)) {
+      try {
+        if (await mirrorCoverToR2(env.STORAGE, mangaId, coverUrl)) {
+          await db.update(manga)
+            .set({ coverUrl: canonicalCoverApiPath(mangaId) })
+            .where(eq(manga.id, mangaId))
+        }
+      } catch (error) {
+        console.warn(JSON.stringify({
+          level: 'warn',
+          message: 'Cover mirror failed during import',
+          mangaId,
+          sourceId: message.sourceId,
+          error: String(error)
+        }))
+      }
     }
 
     const languagesJson = JSON.stringify(languages)

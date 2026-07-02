@@ -1,14 +1,20 @@
 import { manga } from '@skald-scan/shared'
 import { eq } from 'drizzle-orm'
-import { createError, defineEventHandler, getQuery, sendRedirect } from 'h3'
+import { createError, defineEventHandler, getQuery } from 'h3'
 
 import {
-  buildCoverR2Key,
-  useDrizzle,
-  getStorageFromEvent,
-  readEventParam
-} from '../../../utils/storage'
+  canonicalCoverApiPath,
+  fetchExternalCover,
+  isExternalCoverUrl,
+  mirrorCoverToR2
+} from '../../../utils/cover'
 import { buildResizeOptions, buildVariantR2Key, imageResponseHeaders } from '../../../utils/image-optimization'
+import {
+  buildCoverR2Key,
+  getStorageFromEvent,
+  readEventParam,
+  useDrizzle
+} from '../../../utils/storage'
 
 export default defineEventHandler(async (event) => {
   const mangaId = readEventParam(event, 'mangaId')
@@ -29,13 +35,13 @@ export default defineEventHandler(async (event) => {
     if (variant?.body) {
       return new Response(variant.body, {
         status: 200,
-        headers: imageResponseHeaders(),
+        headers: imageResponseHeaders()
       })
     }
     objectKey = coverKey
   }
 
-  const object = await storage.get(objectKey)
+  let object = await storage.get(objectKey)
   if (!object?.body) {
     const db = useDrizzle(event)
     const record = await db.select({ coverUrl: manga.coverUrl })
@@ -43,22 +49,43 @@ export default defineEventHandler(async (event) => {
       .where(eq(manga.id, mangaId))
       .get()
 
-    if (record?.coverUrl) {
-      return sendRedirect(event, record.coverUrl, 302)
+    if (record?.coverUrl && isExternalCoverUrl(record.coverUrl)) {
+      const mirrored = await mirrorCoverToR2(storage, mangaId, record.coverUrl)
+      if (mirrored) {
+        await db.update(manga)
+          .set({ coverUrl: canonicalCoverApiPath(mangaId) })
+          .where(eq(manga.id, mangaId))
+        object = await storage.get(objectKey)
+      } else {
+        const proxied = await fetchExternalCover(record.coverUrl)
+        if (!proxied.ok) {
+          throw createError({ statusCode: 404, statusMessage: 'Cover image not found' })
+        }
+
+        return new Response(proxied.body, {
+          status: 200,
+          headers: {
+            'Content-Type': proxied.headers.get('content-type') ?? 'image/jpeg',
+            'Cache-Control': 'public, max-age=86400'
+          }
+        })
+      }
     }
 
-    throw createError({ statusCode: 404, statusMessage: 'Cover image not found' })
+    if (!object?.body) {
+      throw createError({ statusCode: 404, statusMessage: 'Cover image not found' })
+    }
   }
 
   if (resizeOpts && object.httpMetadata?.contentType !== 'image/webp') {
     const arrayBuf = await new Response(object.body).arrayBuffer()
     await storage.put(buildVariantR2Key(coverKey, resizeOpts.width!), arrayBuf, {
-      httpMetadata: { contentType: 'image/webp' },
+      httpMetadata: { contentType: 'image/webp' }
     })
 
     return new Response(arrayBuf, {
       status: 200,
-      headers: imageResponseHeaders(),
+      headers: imageResponseHeaders()
     })
   }
 
@@ -67,7 +94,7 @@ export default defineEventHandler(async (event) => {
     headers: {
       'Content-Type': object.httpMetadata?.contentType || 'image/webp',
       'Cache-Control': 'public, max-age=31536000, immutable',
-      ...(object.httpEtag ? { ETag: object.httpEtag } : {}),
-    },
+      ...(object.httpEtag ? { ETag: object.httpEtag } : {})
+    }
   })
 })

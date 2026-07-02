@@ -1,11 +1,8 @@
 export function mangaCoverUrl(mangaId: string, coverUrl?: string | null): string | null {
-  if (!coverUrl || coverUrl === 'data:uploaded') {
-    return `/api/manga/${mangaId}/cover`
+  if (!coverUrl) {
+    return null
   }
-  if (coverUrl.startsWith('/api/manga/')) {
-    return coverUrl
-  }
-  return coverUrl
+  return `/api/manga/${mangaId}/cover`
 }
 
 export async function uploadMangaCover(mangaId: string, file: File): Promise<string> {

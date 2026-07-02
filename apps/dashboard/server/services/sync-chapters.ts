@@ -91,11 +91,14 @@ export async function handleSyncChapters(
         sortOrder: index
       }))
 
-    // Batch insert chapters (chunked to respect D1 parameter limits).
-    const CHAPTER_CHUNK_SIZE = 9
+    // Batch insert chapters (chunked to respect D1's 100 bound-parameter limit).
+    // ~14 bound params/row × 6 rows = 84 (manga_dex_chapter_id is always null here).
+    const CHAPTER_CHUNK_SIZE = 6
     for (let i = 0; i < chapterRecords.length; i += CHAPTER_CHUNK_SIZE) {
       const chunk = chapterRecords.slice(i, i + CHAPTER_CHUNK_SIZE)
-      await db.insert(chapters).values(chunk).onConflictDoNothing()
+      await db.insert(chapters).values(chunk).onConflictDoNothing({
+        target: [chapters.sourceId, chapters.sourceChapterId]
+      })
     }
 
     // Enqueue download-pages only for available chapters with pages.

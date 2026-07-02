@@ -21,8 +21,8 @@
       <div class="flex gap-6 flex-col md:flex-row">
         <div class="w-48 h-64 rounded-lg overflow-hidden bg-muted flex-shrink-0 mx-auto md:mx-0">
           <img
-            v-if="mangaData.coverUrl"
-            :src="mangaData.coverUrl"
+            v-if="displayCoverUrl"
+            :src="displayCoverUrl"
             :alt="mangaData.title"
             class="w-full h-full object-cover"
           >
@@ -137,6 +137,7 @@
 <script setup lang="ts">
 import type { MangaFull, ChapterSummary } from '@skald-scan/shared'
 import { ChapterStatus, Language } from '@skald-scan/shared'
+import { mangaCoverUrl } from '~/utils/mangaCover'
 
 const route = useRoute()
 const mangaId = route.params.id as string
@@ -162,6 +163,9 @@ const { data: response, pending, error, refresh } = await useFetch<{ manga: Mang
 )
 
 const mangaData = computed(() => response.value?.manga)
+const displayCoverUrl = computed(() =>
+  mangaData.value ? mangaCoverUrl(mangaData.value.id, mangaData.value.coverUrl) : null
+)
 const chapters = computed(() => response.value?.chapters ?? [])
 const languageFallback = computed(() => Boolean(mangaData.value?.languageFallback))
 
