@@ -72,10 +72,11 @@ export default defineEventHandler(async (event) => {
           SELECT rowid, bm25(manga_fts) FROM manga_fts WHERE manga_fts MATCH ${ftsQuery}
         ),
         localized(rowid, rank) AS (
-          SELECT mt.rowid, bm25(manga_translations_fts)
-          FROM manga_translations_fts mtf
-          JOIN manga_translations mt ON mt.rowid = mtf.rowid
-          WHERE mtf MATCH ${ftsQuery}
+          SELECT manga.rowid, bm25(manga_translations_fts)
+          FROM manga_translations_fts
+          JOIN manga_translations ON manga_translations.rowid = manga_translations_fts.rowid
+          JOIN manga ON manga.id = manga_translations.manga_id
+          WHERE manga_translations_fts MATCH ${ftsQuery}
         )
         SELECT rowid, MIN(rank) AS rank
         FROM (

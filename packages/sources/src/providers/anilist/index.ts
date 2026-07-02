@@ -190,6 +190,7 @@ export class AniListSource implements MangaSource {
             status
             chapters
             startDate { year }
+            staff(perPage: 1) { edges { role node { name { full } } } }
             coverImage { extraLarge large medium }
             genres
             siteUrl
@@ -209,17 +210,26 @@ export class AniListSource implements MangaSource {
     }
 
     const pageData = result.output.Page
-    const data = pageData.media.map((m): SourceSearchResult => ({
-      id: `${ANILIST_ID_PREFIX}${m.id}`,
-      title: pickAniListTitle(m.title),
-      description: stripHtml(m.description),
-      coverUrl: m.coverImage?.extraLarge ?? m.coverImage?.large ?? m.coverImage?.medium ?? null,
-      status: mapAniListStatus(m.status),
-      tags: m.genres ?? [],
-      chapterCount: m.chapters ?? null,
-      localeTitles: assignAniListLocaleTitles(m.title),
-      startYear: m.startDate?.year ?? null
-    }))
+    const data = pageData.media.map((m): SourceSearchResult => {
+      const staff = (m as typeof m & {
+        staff?: { edges?: Array<{ role?: string | null, node?: { name?: { full?: string | null } | null } | null }> }
+      }).staff
+      const edges = staff?.edges ?? []
+      const storyEdge = edges.find(edge => typeof edge.role === 'string' && /story|author/i.test(edge.role))
+      const author = storyEdge?.node?.name?.full?.trim() || edges[0]?.node?.name?.full?.trim() || null
+      return {
+        id: `${ANILIST_ID_PREFIX}${m.id}`,
+        title: pickAniListTitle(m.title),
+        description: stripHtml(m.description),
+        coverUrl: m.coverImage?.extraLarge ?? m.coverImage?.large ?? m.coverImage?.medium ?? null,
+        status: mapAniListStatus(m.status),
+        tags: m.genres ?? [],
+        chapterCount: m.chapters ?? null,
+        localeTitles: assignAniListLocaleTitles(m.title),
+        startYear: m.startDate?.year ?? null,
+        author
+      }
+    })
 
     return { data: finalizeSearchResults(data), total: pageData.pageInfo.total }
   }

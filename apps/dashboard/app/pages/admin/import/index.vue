@@ -340,6 +340,7 @@
           </div>
         </div>
       </div>
+    </div>
     </UPageBody>
   </UPage>
 </template>
@@ -388,6 +389,10 @@ interface SourceSearchResult {
   coverUrl: string | null
   status: MangaStatus | null
   tags: string[]
+  chapterCount?: number | null
+  localeTitles?: Record<string, string>
+  author?: string | null
+  startYear?: number | null
 }
 
 interface EnrichedSearchResult extends SourceSearchResult {
@@ -416,7 +421,6 @@ interface MangaSearchGroup {
 interface SourceSearchResponse {
   batches: SourceSearchBatch[]
   groups: MangaSearchGroup[]
-  enriched: EnrichedSearchResult[]
 }
 
 interface SourceSearchBatch {

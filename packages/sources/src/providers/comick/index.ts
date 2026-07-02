@@ -96,8 +96,12 @@ function buildComickSearchLocaleTitles(item: ComickSearchItem): LocaleTitles {
   for (const alt of item.md_titles ?? []) {
     const value = alt.title?.trim()
     if (!value || Object.values(titles).includes(value)) continue
-    if (!titles.ja && /[\u3040-\u9fff\uac00-\ud7af]/.test(value)) {
-      titles.ja = value
+    if (/[\uac00-\ud7af]/.test(value)) {
+      if (!titles.ko) titles.ko = value
+      else if (!titles['ko-ro']) titles['ko-ro'] = value
+    } else if (/[\u3040-\u9fff\u3400-\u4dbf]/.test(value)) {
+      if (!titles.ja) titles.ja = value
+      else if (!titles['ja-ro']) titles['ja-ro'] = value
     } else if (!titles['ja-ro']) {
       titles['ja-ro'] = value
     }

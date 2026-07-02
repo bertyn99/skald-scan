@@ -1,9 +1,16 @@
 import type { MangaSource, SourceSearchResult } from '@skald-scan/sources'
-import { buildMetadataMatchKey, normalizeMatchKey, pickOriginalTitle } from '@skald-scan/shared'
+import {
+  buildMetadataMatchKey,
+  normalizeAuthorKey,
+  normalizeMatchKey,
+  pickOriginalTitle
+} from '@skald-scan/shared'
 
 const DETAIL_TIMEOUT_MS = 4_000
 const CHAPTER_TIMEOUT_MS = 3_000
 const ENRICH_CONCURRENCY = 4
+const TRUSTED_METADATA_SOURCES = new Set(['anilist', 'mangadex'])
+const ORIGINAL_SCRIPT_LOCALES = new Set(['ja', 'ko', 'zh', 'ja-ro', 'ko-ro', 'zh-hans', 'zh-hant'])
 
 export interface EnrichedSearchResult extends SourceSearchResult {
   sourceId: string
@@ -101,11 +108,82 @@ async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   ])
 }
 
+function hasOriginalScriptLocale(locales: string[]): boolean {
+  return locales.some(locale => ORIGINAL_SCRIPT_LOCALES.has(locale))
+}
+
 function isEnrichmentComplete(result: EnrichedSearchResult): boolean {
-  return result.availableLocales.length > 0
-    && result.chapterCount != null
-    && result.author != null
-    && result.startYear != null
+  // English-only search hits still need detail fetch for author/year unless we
+  // already have a metadata key or a non-English title for identity matching.
+  if (result.metadataMatchKey != null) return true
+  if (hasOriginalScriptLocale(result.availableLocales)) return true
+  return false
+}
+
+/** Score how well a title matches the user's search query (higher = better). */
+export function scoreTitleRelevance(title: string | null | undefined, query: string): number {
+  if (!title?.trim() || !query.trim()) return 0
+
+  const qKey = normalizeMatchKey(query)
+  const tKey = normalizeMatchKey(title)
+  if (qKey && tKey) {
+    if (tKey === qKey) return 100
+    if (tKey.includes(qKey) || qKey.includes(tKey)) return 85
+  }
+
+  const tokens = query
+    .toLowerCase()
+    .split(/[\s\-_]+/)
+    .filter(token => token.length > 2)
+  if (tokens.length === 0) return 0
+
+  const titleLower = title.toLowerCase()
+  const matched = tokens.filter(token => titleLower.includes(token)).length
+  return Math.round((matched / tokens.length) * 70)
+}
+
+function scoreEntryRelevance(entry: EnrichedSearchResult, query: string): number {
+  return Math.max(
+    scoreTitleRelevance(entry.title, query),
+    scoreTitleRelevance(entry.originalTitle, query)
+  )
+}
+
+function scoreGroupRelevance(group: MangaSearchGroup, query: string): number {
+  const bestEntry = Math.max(...group.entries.map(e => scoreEntryRelevance(e, query)), 0)
+  const sourceBonus = Math.min(group.entries.length, 5) * 4
+  const metadataBonus = group.metadataMatchKey ? 8 : 0
+  const originalBonus = group.originalTitle ? 5 : 0
+  return bestEntry + sourceBonus + metadataBonus + originalBonus
+}
+
+/**
+ * Fill missing start years from trusted metadata sources (AniList, MangaDex)
+ * when the author name matches.
+ */
+export function propagateMetadata(entries: EnrichedSearchResult[]): EnrichedSearchResult[] {
+  const yearByAuthor = new Map<string, number>()
+
+  for (const entry of entries) {
+    if (!TRUSTED_METADATA_SOURCES.has(entry.sourceId)) continue
+    const authorKey = normalizeAuthorKey(entry.author)
+    if (authorKey && entry.startYear != null && entry.startYear > 0) {
+      yearByAuthor.set(authorKey, entry.startYear)
+    }
+  }
+
+  return entries.map((entry) => {
+    if (entry.metadataMatchKey) return entry
+
+    const authorKey = normalizeAuthorKey(entry.author)
+    const propagatedYear = authorKey ? yearByAuthor.get(authorKey) : undefined
+    if (propagatedYear == null && entry.startYear == null) return entry
+
+    return applyMetadata({
+      ...entry,
+      startYear: entry.startYear ?? propagatedYear ?? null
+    })
+  })
 }
 
 async function enrichWithDetail(
@@ -174,13 +252,18 @@ async function mapWithConcurrency<T, R>(
 
 export async function enrichSearchBatch(
   source: MangaSource,
-  results: SourceSearchResult[]
+  results: SourceSearchResult[],
+  query?: string
 ): Promise<EnrichedSearchResult[]> {
   const preliminary = results.map(r =>
     enrichFromLocaleTitles(r, source.id, source.name)
   )
 
-  const needsDetail = preliminary.filter(r => !isEnrichmentComplete(r))
+  const needsDetail = preliminary.filter((r) => {
+    if (isEnrichmentComplete(r)) return false
+    if (!query?.trim()) return true
+    return scoreEntryRelevance(r, query) >= 15
+  })
   if (needsDetail.length === 0) {
     return preliminary
   }
@@ -201,10 +284,14 @@ export async function enrichSearchBatch(
   })
 }
 
-export function groupSearchResults(entries: EnrichedSearchResult[]): MangaSearchGroup[] {
+export function groupSearchResults(
+  entries: EnrichedSearchResult[],
+  query?: string
+): MangaSearchGroup[] {
   if (entries.length === 0) return []
 
   const parent = entries.map((_, index) => index)
+  const rank = new Array<number>(entries.length).fill(0)
 
   function find(index: number): number {
     let root = index
@@ -218,8 +305,14 @@ export function groupSearchResults(entries: EnrichedSearchResult[]): MangaSearch
   function union(a: number, b: number): void {
     const rootA = find(a)
     const rootB = find(b)
-    if (rootA !== rootB) {
+    if (rootA === rootB) return
+    if (rank[rootA]! < rank[rootB]!) {
+      parent[rootA] = rootB
+    } else if (rank[rootA]! > rank[rootB]!) {
       parent[rootB] = rootA
+    } else {
+      parent[rootB] = rootA
+      rank[rootA]!++
     }
   }
 
@@ -258,16 +351,37 @@ export function groupSearchResults(entries: EnrichedSearchResult[]): MangaSearch
       ?? groupEntries.find(e => e.metadataMatchKey)
       ?? groupEntries[0]!
 
+    const sortedEntries = [...groupEntries].sort((a, b) => {
+      if (query?.trim()) {
+        const scoreDiff = scoreEntryRelevance(b, query) - scoreEntryRelevance(a, query)
+        if (scoreDiff !== 0) return scoreDiff
+      }
+      const trustedA = TRUSTED_METADATA_SOURCES.has(a.sourceId) ? 0 : 1
+      const trustedB = TRUSTED_METADATA_SOURCES.has(b.sourceId) ? 0 : 1
+      if (trustedA !== trustedB) return trustedA - trustedB
+      return a.sourceName.localeCompare(b.sourceName)
+    })
+
+    const author = lead.author
+      ?? sortedEntries.find(e => e.author)?.author
+      ?? null
+    const startYear = lead.startYear
+      ?? sortedEntries.find(e => e.startYear != null)?.startYear
+      ?? null
+
     return {
       matchKey: lead.matchKey,
-      metadataMatchKey: lead.metadataMatchKey,
+      metadataMatchKey: lead.metadataMatchKey ?? buildMetadataMatchKey(author, startYear),
       originalTitle: lead.originalTitle,
       originalLang: lead.originalLang,
-      author: lead.author,
-      startYear: lead.startYear,
-      entries: groupEntries
+      author,
+      startYear,
+      entries: sortedEntries
     }
   }).sort((a, b) => {
+    if (query?.trim()) {
+      return scoreGroupRelevance(b, query) - scoreGroupRelevance(a, query)
+    }
     const titleA = a.originalTitle ?? a.entries[0]?.title ?? ''
     const titleB = b.originalTitle ?? b.entries[0]?.title ?? ''
     return titleA.localeCompare(titleB)

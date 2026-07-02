@@ -5,7 +5,7 @@ import { createError, defineEventHandler } from 'h3'
 import {
   enrichSearchBatch,
   groupSearchResults,
-  type EnrichedSearchResult,
+  propagateMetadata,
   type MangaSearchGroup
 } from '../../utils/enrich-search-results'
 import { readEventQuery, requireAdminRole } from '../../utils/storage'
@@ -24,7 +24,6 @@ export interface SourceSearchBatch {
 export interface SourceSearchResponse {
   batches: SourceSearchBatch[]
   groups: MangaSearchGroup[]
-  enriched: EnrichedSearchResult[]
 }
 
 export default defineEventHandler(async (event): Promise<SourceSearchResponse> => {
@@ -75,18 +74,20 @@ export default defineEventHandler(async (event): Promise<SourceSearchResponse> =
     }
   })
 
+  const trimmedQuery = q.trim()
+
   const enrichedBatches = await Promise.all(
     batches.map(async (batch, i) => {
       if ('error' in batch || batch.results.length === 0) {
         return []
       }
       const source = sources[i]!
-      return enrichSearchBatch(source, batch.results)
+      return enrichSearchBatch(source, batch.results, trimmedQuery)
     })
   )
 
-  const enriched = enrichedBatches.flat()
-  const groups = groupSearchResults(enriched)
+  const enriched = propagateMetadata(enrichedBatches.flat())
+  const groups = groupSearchResults(enriched, trimmedQuery)
 
-  return { batches, groups, enriched }
+  return { batches, groups }
 })
