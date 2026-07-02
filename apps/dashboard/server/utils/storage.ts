@@ -1,4 +1,9 @@
 import { mangaSources, pages, processedJobs } from '@skald-scan/shared'
+import {
+  buildCoverR2Key,
+  buildPageR2Key,
+  buildTempZipR2Key,
+} from '@skald-scan/shared'
 import { and, asc, desc, eq, inArray, isNotNull } from 'drizzle-orm'
 import { createError, getQuery, getRouterParam, readBody, type H3Event } from 'h3'
 
@@ -85,10 +90,24 @@ export type StorageBucketBinding = {
   createPresignedUrl?: (key: string, options?: PresignedUrlOptions) => Promise<string | URL>
 }
 
+export type CacheKvBinding = {
+  get: (
+    key: string,
+    typeOrOptions?: 'text' | { type?: 'text' | 'json' | 'arrayBuffer' | 'stream' }
+  ) => Promise<string | ArrayBuffer | ReadableStream | unknown | null>
+  put: (
+    key: string,
+    value: string,
+    options?: { expirationTtl?: number }
+  ) => Promise<void>
+  delete: (key: string) => Promise<void>
+}
+
 export type DashboardStorageEnv = {
   DB: D1Binding
   STORAGE: StorageBucketBinding
   SYNC_QUEUE: QueueBinding
+  CACHE?: CacheKvBinding
 }
 
 export type DashboardStorageCloudflareEnv = Partial<DashboardStorageEnv>
@@ -108,14 +127,7 @@ type R2BucketWithPresigned = StorageBucketBinding & {
   createPresignedUrl?: (key: string, options?: PresignedUrlOptions) => Promise<string | URL>
 }
 
-export const buildPageR2Key = (mangaId: string, chapterId: string, pageNumber: number): string =>
-  `manga/${sanitizePathSegment(mangaId)}/chapters/${sanitizePathSegment(chapterId)}/pages/${pageNumber}.webp`
-
-export const buildCoverR2Key = (mangaId: string): string =>
-  `manga/${sanitizePathSegment(mangaId)}/cover.webp`
-
-export const buildTempZipR2Key = (jobId: string): string =>
-  `temp/${sanitizePathSegment(jobId)}.zip`
+export { buildCoverR2Key, buildPageR2Key, buildTempZipR2Key } from '@skald-scan/shared'
 
 export const resolvePageR2KeyFromFileName = (
   mangaId: string,
@@ -195,6 +207,16 @@ export const getSyncQueueFromEvent = (event: H3Event): QueueBinding => {
   return env.SYNC_QUEUE
 }
 
+export const getCacheFromEvent = (event: H3Event): CacheKvBinding => {
+  const env = getCloudflareStorageEnv(event)
+
+  if (!env.CACHE) {
+    throw new Error('Cloudflare CACHE binding is required')
+  }
+
+  return env.CACHE
+}
+
 export const requireAuthenticatedSession = (event: H3Event): void => {
   if (!event.context.authSession?.session) {
     throw createError({ statusCode: 401, statusMessage: 'Authentication required' })
@@ -230,8 +252,6 @@ export const readEventParam = (event: H3Event, name: string): string | undefined
 
   return maybeParams?.[name] ?? getRouterParam(event, name) ?? undefined
 }
-
-const sanitizePathSegment = (value: string): string => value.trim().replaceAll('/', '-')
 
 // Reclaim stuck processing rows after this threshold (15 min).
 // Workers evicted mid-handler (CPU limit, OOM, deploy) leave rows stuck at 'processing'.

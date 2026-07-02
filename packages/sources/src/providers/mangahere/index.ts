@@ -315,12 +315,20 @@ export class MangaHereSource implements MangaSource {
       )
     }
 
-    const arrayMatch = unpacked.match(/\[['"]([^\]]+)['"]\]/)
+    const arrayMatch = unpacked.match(/newImgs\s*=\s*\[([^\]]*)\]/)
+      ?? unpacked.match(/\[['"]([^\]]+)['"]\]/)
     if (!arrayMatch) {
       throw new SourceError('MangaHere: no image array in unpacked chapter_bar script', 'PARSE_ERROR')
     }
 
-    const urls = (arrayMatch[1] ?? '').split(/['"],['"]/)
+    const urls = arrayMatch[0].includes('newImgs')
+      ? [...(arrayMatch[1] ?? '').matchAll(/'([^']+)'/g)].map(m => m[1] ?? '')
+      : (arrayMatch[1] ?? '').split(/['"],['"]/)
+
+    if (urls.length === 0) {
+      throw new SourceError('MangaHere: no image array in unpacked chapter_bar script', 'PARSE_ERROR')
+    }
+
     return urls.map((url): SourceChapterPage => ({
       url: url.startsWith('http') ? url : `https:${url}`,
     }))
@@ -537,14 +545,15 @@ function extractVolume(title: string | null): string | null {
  * @throws {Error} If the packed format cannot be recognised.
  */
 function unpackPacker(packedSource: string): string {
-  // Matches: }('payload', radix, count, 'keyword1|keyword2|...'
-  const argsRegex = /}\s*\(\s*'((?:[^'\\]|\\.)*)'\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*'((?:[^'\\]|\\.)*)'\s*[,)]/
+  // Legacy: }('payload', radix, count, 'kw1|kw2|...')
+  // Current: }('payload', radix, count, 'kw1|kw2|...'.split('|'),0,{})
+  const argsRegex = /}\s*\(\s*'((?:[^'\\]|\\.)*)'\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*'((?:[^'\\]|\\.)*)'(?:\.split\('\|'\))?\s*(?:,\s*0\s*,\s*\{\})?\s*\)/
   const match = argsRegex.exec(packedSource)
   if (!match) {
     throw new Error('Invalid Packer format or unable to parse safely.')
   }
 
-  const payload = match[1] ?? ''
+  const payload = (match[1] ?? '').replace(/\\'/g, '\'')
   const radix = Number.parseInt(match[2] ?? '', 10)
   const count = Number.parseInt(match[3] ?? '', 10)
   const keywords = (match[4] ?? '').split('|')

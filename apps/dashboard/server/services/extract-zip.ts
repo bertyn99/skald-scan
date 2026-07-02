@@ -3,11 +3,13 @@ import { chapters, ChapterStatus, pages, SourceId } from '@skald-scan/shared'
 import { eq } from 'drizzle-orm'
 
 import { type D1Binding, useDrizzle } from '../utils/drizzle'
+import { storePageVariants, type ImagesBinding } from '../utils/image-transform'
 import { buildPageR2Key, claimQueueJob, completeQueueJob, failQueueJob, type StorageBucketBinding } from '../utils/storage'
 
 export type ExtractZipEnv = {
   DB: D1Binding
   STORAGE: StorageBucketBinding
+  IMAGES?: ImagesBinding
 }
 
 export type ExtractZipMessage = {
@@ -123,9 +125,9 @@ export async function handleExtractZip(
       const r2Key = buildPageR2Key(message.mangaId, message.chapterId, pageNumber)
       const contentType = detectContentType(fileName)
 
-      await env.STORAGE.put(r2Key, fileData, {
-        httpMetadata: { contentType }
-      })
+      const bytes = new Uint8Array(fileData).buffer
+
+      await storePageVariants(env, r2Key, bytes, contentType)
 
       pageRows.push({
         id: crypto.randomUUID(),

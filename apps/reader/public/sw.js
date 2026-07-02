@@ -3,7 +3,7 @@
  *
  * Caching strategies:
  *  - Static assets (JS/CSS/fonts/images from same origin): cache-first.
- *  - Page images (/api/proxy/.../pages/N): stale-while-revalidate.
+ *  - Page images (/api/pages/...): stale-while-revalidate.
  *  - Everything else: network-only (no caching).
  *
  * Only same-origin GET requests are intercepted.
@@ -72,7 +72,7 @@ self.addEventListener('fetch', (event) => {
 // --- Helpers ---
 
 function isPageImageRequest(pathname) {
-  return /\/api\/proxy\/manga\/[^/]+\/chapters\/[^/]+\/pages\/\d+$/.test(pathname)
+  return /\/api\/pages\/[^/]+\/[^/]+\/\d+$/.test(pathname)
 }
 
 function isStaticAsset(pathname) {

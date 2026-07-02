@@ -14,7 +14,7 @@ apps/reader        End-user reader (port 3001). Client auth via Bearer; proxies 
 packages/shared    @skald-scan/shared: Drizzle schema, enums, MangaDex client, types. Source-of-truth for the DB.
 packages/sources   @skald-scan/sources: Multi-source manga provider library (13 providers + fallback orchestrator). Standalone.
 packages/tmp       Gitignored reference clones (consumet.ts). Not tracked, not imported by app code.
-alchemy.run.ts     Root IaC: provisions DB (D1), STORAGE (R2), SESSIONS (KV), SYNC_QUEUE (Queue).
+alchemy.run.ts     Root IaC: provisions DB (D1), STORAGE (R2), CACHE (KV), SESSIONS (KV, legacy), SYNC_QUEUE (Queue).
                    Dashboard/reader each import these bindings in their own alchemy.run.ts.
 ```
 
@@ -63,9 +63,11 @@ Bindings are defined in root `alchemy.run.ts` and attached to each app in `apps/
 |---|---|---|
 | `DB` | D1 (`skald-scan-<stage>-db`) | dashboard, reader (reader unused today) |
 | `STORAGE` | R2 (`skald-scan-<stage>-manga`) | dashboard, reader (reader unused today) |
-| `SESSIONS` | KV (`skald-scan-<stage>-sessions`) | dashboard (bound but unused — sessions live in D1 via Better Auth) |
+| `CACHE` | KV (`skald-scan-<stage>-cache`) | dashboard (rate limits + catalog list cache via Nitro unstorage) |
+| `SESSIONS` | KV (`skald-scan-<stage>-sessions`) | dashboard (legacy binding — sessions live in D1 via Better Auth) |
+| `IMAGES` | Cloudflare Images | dashboard (pre-generate page variants at ingest) |
 | `SYNC_QUEUE` | Queue (`skald-scan-<stage>-sync-queue`) | dashboard |
-| `syncDlq` | Queue DLQ (`skald-scan-<stage>-sync-dlq`) | dashboard |
+| `syncDlq` | Queue DLQ (`skald-scan-<stage>-sync-dlq`) | dashboard (consumer + `deadLetterQueue` on primary) |
 
 Deploy secrets for dashboard: `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `READER_URL`, `SEED_ADMIN_*` (see `.env.example`).
 

@@ -28,6 +28,16 @@ import { finalizeSearchResults } from '../../utils/search'
 /** MangaPill base URL. */
 const MANGAPILL_BASE_URL = 'https://mangapill.com'
 
+/**
+ * Build a MangaPill path where each segment is encoded but `/` separators are kept.
+ * Encoding the slash (`%2F`) breaks chapter and manga routes on the live site.
+ */
+function buildMangaPillPath(...segments: string[]): string {
+  return segments
+    .map(segment => segment.split('/').map(part => encodeURIComponent(part)).join('/'))
+    .join('/')
+}
+
 /** Options accepted by the MangaPill source constructor. */
 export interface MangaPillSourceOptions {
   /** Override the base URL (default `https://mangapill.com`). */
@@ -196,7 +206,7 @@ export class MangaPillSource implements MangaSource {
    * ```
    */
   async getManga(mangaId: string): Promise<SourceManga> {
-    const url = `${this.baseUrl}/manga/${encodeURIComponent(mangaId)}`
+    const url = `${this.baseUrl}/manga/${buildMangaPillPath(mangaId)}`
     const html = await this.fetchHtml(url)
     const $ = load(html)
 
@@ -348,7 +358,7 @@ export class MangaPillSource implements MangaSource {
    * ```
    */
   async getChapterPages(chapterId: string): Promise<SourceChapterPage[]> {
-    const url = `${this.baseUrl}/chapters/${encodeURIComponent(chapterId)}`
+    const url = `${this.baseUrl}/chapters/${buildMangaPillPath(chapterId)}`
     const html = await this.fetchHtml(url)
     const $ = load(html)
 

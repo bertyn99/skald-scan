@@ -17,6 +17,18 @@ export const db = await D1Database("skald-db", {
 // configure it in the Cloudflare Dashboard under R2 → skald-scan-${app.stage}-manga → Settings.
 export const storage = await R2Bucket("skald-manga", {
   name: `skald-scan-${app.stage}-manga`,
+  lifecycle: [{
+    id: "expire-temp-uploads",
+    enabled: true,
+    conditions: { prefix: "temp/" },
+    deleteObjectsTransition: {
+      condition: { type: "Age", maxAge: 7 * 24 * 60 * 60 },
+    },
+  }],
+});
+
+export const cache = await KVNamespace("skald-cache", {
+  title: `skald-scan-${app.stage}-cache`,
 });
 
 export const sessions = await KVNamespace("skald-sessions", {

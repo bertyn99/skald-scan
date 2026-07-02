@@ -10,6 +10,11 @@ import { and, eq, inArray } from 'drizzle-orm'
 
 import { getSource } from '../utils/sources'
 import { dispatchSyncQueueMessage, type SyncQueueRuntimeEnv } from '../utils/sync-queue'
+import { QueueRetryAfterError } from '../utils/queue-errors'
+import {
+  assertSourceRequestAllowed,
+  createSourceRateLimitStore,
+} from '../utils/source-rate-limit'
 import {
   claimQueueJob,
   completeQueueJob,
@@ -28,8 +33,11 @@ export async function handleSyncChapters(
   }
 
   const db = useDrizzle(env.DB)
+  const rateLimitStore = createSourceRateLimitStore(env.CACHE)
 
   try {
+    await assertSourceRequestAllowed(message.sourceId, rateLimitStore)
+
     const source = getSource(message.sourceId)
 
     const sourceRow = await db.select({
@@ -101,28 +109,42 @@ export async function handleSyncChapters(
       })
     }
 
-    // Enqueue download-pages only for available chapters with pages.
-    const downloadable = chapterRecords.filter(
-      r => r.status === ChapterStatus.Processing && (r.pagesCount ?? 0) > 0
-    )
-    await Promise.all(downloadable.map(record =>
-      dispatchSyncQueueMessage(env, {
-        type: 'download-pages',
-        jobId: crypto.randomUUID(),
-        mangaId: message.mangaId,
-        chapterId: record.id,
-        sourceId: message.sourceId,
-        sourceChapterId: record.sourceChapterId!
-      }).catch((error) => {
-        console.error(JSON.stringify({
-          level: 'warn',
-          message: 'Page download failed for chapter',
-          chapterId: record.id,
-          sourceChapterId: record.sourceChapterId,
-          error: String(error)
-        }))
-      })
-    ))
+    // Enqueue page downloads for every chapter still awaiting pages.
+    // Scrapers (MangaHere, MangaKakalot, etc.) report pagesCount=0 on list pages;
+    // only MangaDex-like APIs provide counts up front.
+    const pendingDownloads = await db.select({
+      id: chapters.id,
+      sourceChapterId: chapters.sourceChapterId
+    })
+      .from(chapters)
+      .where(and(
+        eq(chapters.mangaId, message.mangaId),
+        eq(chapters.sourceId, message.sourceId),
+        inArray(chapters.status, [ChapterStatus.Processing, ChapterStatus.Unavailable]),
+        eq(chapters.pagesCount, 0)
+      ))
+      .all()
+
+    await Promise.all(pendingDownloads
+      .filter(ch => ch.sourceChapterId)
+      .map(ch =>
+        dispatchSyncQueueMessage(env, {
+          type: 'download-pages',
+          jobId: crypto.randomUUID(),
+          mangaId: message.mangaId,
+          chapterId: ch.id,
+          sourceId: message.sourceId,
+          sourceChapterId: ch.sourceChapterId!
+        }).catch((error) => {
+          console.error(JSON.stringify({
+            level: 'warn',
+            message: 'Page download failed for chapter',
+            chapterId: ch.id,
+            sourceChapterId: ch.sourceChapterId,
+            error: String(error)
+          }))
+        })
+      ))
 
     // Soft-delete chapters that no longer exist remotely across ANY language.
     const sourceChapterIds = new Set(allChapters.map(ch => ch.id))
@@ -155,6 +177,10 @@ export async function handleSyncChapters(
 
     await completeQueueJob(env.DB, message.jobId, { newChapters: chapterRecords.length })
   } catch (error) {
+    if (error instanceof QueueRetryAfterError) {
+      throw error
+    }
+
     await db.update(mangaSources)
       .set({ syncStatus: SyncStatus.Error, lastError: String(error) })
       .where(and(

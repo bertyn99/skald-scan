@@ -20,8 +20,20 @@ export default defineNuxtConfig({
       tasks: true
     },
     cloudflare: alchemy(),
+    storage: {
+      cache: {
+        driver: "cloudflare-kv-binding",
+        binding: "CACHE",
+      },
+    },
+    devStorage: {
+      cache: {
+        driver: "memory",
+      },
+    },
     scheduledTasks: {
       "*/30 * * * *": ["sync-chapters"],
+      "0 3 * * *": ["prune-processed-jobs"],
     },
   },
 

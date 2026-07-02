@@ -1,0 +1,409 @@
+# Queue Architecture Deep Dive
+
+How skald-scan uses Cloudflare Queues for the manga sync pipeline. Complements [DATA-ARCHITECTURE.md](./DATA-ARCHITECTURE.md) with consumer behavior, fan-out math, failure modes, and tuning.
+
+**Audience:** Backend contributors, operators.
+
+---
+
+## Queue infrastructure
+
+### Provisioning (root IaC)
+
+`alchemy.run.ts` provisions two queues per stage:
+
+| Alchemy export | Cloudflare name | Role |
+|---|---|---|
+| `syncQueue` | `skald-scan-<stage>-sync-queue` | Primary work queue |
+| `syncDlq` | `skald-scan-<stage>-sync-dlq` | Dead-letter queue |
+
+```ts
+export const syncDlq = await Queue("skald-sync-dlq", {
+  name: `skald-scan-${app.stage}-sync-dlq`,
+});
+
+export const syncQueue = await Queue("skald-sync-queue", {
+  name: `skald-scan-${app.stage}-sync-queue`,
+  dlq: syncDlq,
+});
+```
+
+### Dashboard consumer config
+
+`apps/dashboard/alchemy.run.ts`:
+
+```ts
+eventSources: [{
+  queue: syncQueue,
+  settings: {
+    batchSize: 5,
+    maxConcurrency: 5,
+    maxRetries: 3,
+  },
+}],
+```
+
+- **Producer binding:** `SYNC_QUEUE` via `getSyncQueueFromEvent()` / `dispatchSyncQueueMessage()`
+- **Consumer:** dashboard Nuxt Worker via Nitro `cloudflare:queue` hook (`server/plugins/queue-handler.ts`)
+- **DLQ is not bound** to any Worker — no DLQ consumer exists today
+- **Reader app** has no queue binding
+
+---
+
+## Message type catalog
+
+All shapes defined in `apps/dashboard/server/utils/storage.ts` (`SyncQueueMessage`). Every message carries a unique `jobId` (UUID) used as `processed_jobs` primary key.
+
+### 1. `import-manga`
+
+```ts
+{ type: 'import-manga', jobId, sourceId, sourceMangaId, languages? }
+```
+
+| | |
+|---|---|
+| **Handler** | `server/services/import-manga.ts` |
+| **Producers** | `POST /api/mangadex/import`, `POST /api/sources/import`, `POST /api/admin/manga/bulk` |
+| **D1** | Upsert `manga`, `manga_sources`, `manga_translations` |
+| **R2** | Optional cover mirror → `manga/<id>/cover.webp` |
+| **Chains to** | `sync-chapters` (new jobId) |
+
+### 2. `sync-chapters`
+
+```ts
+{ type: 'sync-chapters', jobId, mangaId, sourceId, sourceMangaId }
+```
+
+| | |
+|---|---|
+| **Handler** | `server/services/sync-chapters.ts` |
+| **Producers** | Chained from import/fallback; manual sync endpoints; scheduled cron |
+| **D1** | Insert new `chapters`; soft-delete removed; update `manga_sources` |
+| **R2** | `purgeChapterStorage` for removed chapters |
+| **Chains to** | N × `download-pages` (one per chapter needing pages) |
+
+### 3. `download-pages`
+
+```ts
+{ type: 'download-pages', jobId, mangaId, chapterId, sourceId, sourceChapterId }
+```
+
+| | |
+|---|---|
+| **Handler** | `server/services/download-pages.ts` |
+| **Producers** | Chained from `sync-chapters`; `POST .../redownload` |
+| **D1** | Insert `pages`; update chapter `status`, `pagesCount` |
+| **R2** | One `put` per page: `manga/<id>/chapters/<chId>/pages/<n>.webp` |
+| **Chains to** | Terminal |
+
+### 4. `extract-zip`
+
+```ts
+{ type: 'extract-zip', jobId, mangaId, chapterId, tempR2Key }
+```
+
+| | |
+|---|---|
+| **Handler** | `server/services/extract-zip.ts` |
+| **Producer** | `POST /api/storage/upload-zip` |
+| **D1** | Insert `pages`; chapter → `available` |
+| **R2** | Read temp zip, write pages, delete temp |
+| **Chains to** | Terminal |
+
+### 5. `resolve-fallback`
+
+```ts
+{ type: 'resolve-fallback', jobId, mangaId, chapterIds? }
+```
+
+| | |
+|---|---|
+| **Handler** | `server/services/resolve-fallback.ts` |
+| **Producer** | `POST /api/manga/:id/fallback` |
+| **D1** | Insert up to 3 new `manga_sources` (`sync_priority = null`) |
+| **Chains to** | Up to 3 × `sync-chapters` |
+
+### Pipeline diagram
+
+```mermaid
+flowchart TD
+  A[HTTP: import] --> B[import-manga]
+  B --> C[sync-chapters]
+  C --> D1[download-pages]
+  C --> D2[download-pages]
+  C --> DN[download-pages × N]
+
+  E[HTTP: fallback] --> F[resolve-fallback]
+  F --> C
+
+  G[HTTP: upload-zip] --> H[extract-zip]
+
+  I[Cron: */30 sync-chapters] --> C
+  J[HTTP: manual sync] --> C
+```
+
+---
+
+## Consumer behavior
+
+`server/plugins/queue-handler.ts` — Nitro `cloudflare:queue` hook.
+
+| Setting | Value | Effect |
+|---|---|---|
+| Batch size | 5 | Up to 5 messages per invocation |
+| Concurrency | 5 | Max 5 simultaneous invocations |
+| Max retries | 3 | Matches handler constant |
+
+Messages in a batch are processed **sequentially** (not `Promise.all`).
+
+### Retry and ack logic
+
+| Event | Behavior |
+|---|---|
+| Handler succeeds | `message.ack()` |
+| Handler throws, `attempts ≤ 3` | `message.retry({ delaySeconds })` — 30s → 60s → 120s |
+| Handler throws, `attempts > 3` | `message.ack()` — **terminal; DLQ bypassed** |
+| `claimQueueJob` returns false | Handler returns (no throw) → **acked** |
+
+### Handler error pattern
+
+1. `claimQueueJob` — return early if denied
+2. Work in `try/catch`
+3. On failure: `failQueueJob` then `throw` for queue retry
+
+---
+
+## Dev vs prod
+
+`server/utils/sync-queue.ts`:
+
+```ts
+export async function dispatchSyncQueueMessage(env, message) {
+  await env.SYNC_QUEUE.send(message)
+  if (import.meta.dev && process.env.NODE_ENV !== 'test') {
+    await processSyncQueueMessage(env, message)  // inline
+  }
+}
+```
+
+| Environment | API-triggered work | Scheduled sync |
+|---|---|---|
+| **Production** | Send only | Send only |
+| **Dev** | Send + inline process | Send only (no inline) |
+| **Tests** | Send only (mocked) | N/A |
+
+**Implications:**
+
+- Dev import/sync processes synchronously after enqueue — no separate consumer needed
+- Cron-triggered sync does **not** inline-process in dev
+- Inline dev bypasses retry/backoff — failures propagate to HTTP caller
+
+---
+
+## Idempotency integration
+
+### `claimQueueJob` (`storage.ts`)
+
+| Case | Result |
+|---|---|
+| Job never seen | INSERT `processing` → claim granted |
+| Job `failed` | Reclaim granted (retry re-run) |
+| Job `processing` + `claimed_at` > 15 min ago | Reclaim granted |
+| Job `processing` (recent) or `completed` | Claim denied → message acked |
+
+`STUCK_CUTOFF_MS = 15 * 60 * 1000`.
+
+### Critical interaction
+
+When claim is denied, handler returns without throwing → queue-handler **acks**. Duplicate redeliveries of completed jobs are harmless. Stuck recent `processing` jobs rely on 15-min reclaim, not queue redelivery.
+
+---
+
+## Fan-out analysis
+
+### Formula
+
+```
+N = COUNT(chapters WHERE manga_id = ? AND source_id = ?
+           AND status IN ('processing', 'unavailable')
+           AND pages_count = 0 AND source_chapter_id IS NOT NULL)
+```
+
+First import of C chapters: `N ≈ C`. Routine re-sync: only chapters still missing pages.
+
+`sync-chapters` dispatches all N via `Promise.all` — burst enqueue.
+
+### Throughput example (200-chapter import)
+
+1. `import-manga` → 1 `sync-chapters`
+2. `sync-chapters` → 200 `download-pages` enqueued at once
+3. At concurrency 5 × batch 5 → ~25 concurrent downloads
+4. ~20 pages/chapter × ~0.5s = ~10s/chapter → **~80s minimum** per wave
+
+### Bottlenecks
+
+1. `maxConcurrency: 5` — far below CF limit of 250
+2. Sequential page fetch inside `download-pages`
+3. Source rate limits (429, CF blocks)
+4. Worker CPU time (default 30s)
+5. D1 write pressure per page insert
+6. `extract-zip` — full ZIP in memory (`fflate`)
+
+---
+
+## DLQ gap and failure modes
+
+### What exists
+
+- `sync-dlq` provisioned and attached to primary queue
+- `maxRetries: 3` on consumer
+
+### What does not exist
+
+| Gap | Detail |
+|---|---|
+| No DLQ consumer | `syncDlq` not bound to any Worker |
+| Terminal failures acked | After 3 retries, `message.ack()` instead of dead-letter |
+| No DLQ monitoring | No admin endpoint or alert |
+| Dual source of truth | Ops use `processed_jobs`, not actual DLQ |
+
+**Messages likely never reach `sync-dlq`** because terminal failures are explicitly acked.
+
+### Failure mode catalog
+
+| Failure | Recovery |
+|---|---|
+| Transient source error | Auto-retry up to 3; `processed_jobs: failed` |
+| Exhausted retries | `processed_jobs: failed`; message acked; manual re-sync |
+| Worker evicted mid-handler | Reclaim after 15 min via `claimed_at` |
+| Duplicate completed job | `claimQueueJob` denies; acked — harmless |
+| Import dispatch fails | Import completed; `manga_sources: Error`; manual sync |
+| Partial download | Chapter `unavailable`; possible orphan R2 keys |
+| Scheduled sync permanent fail | `syncStatus: Error`; excluded from cron until manual fix |
+
+---
+
+## Scheduled sync interaction
+
+`nuxt.config.ts`: `"*/30 * * * *": ["sync-chapters"]` → `server/tasks/sync-chapters.ts` → `handleScheduledSync`.
+
+| Setting | Value |
+|---|---|
+| `MAX_MANGA_PER_RUN` | 5 |
+| `SYNC_INTERVAL_MS` | 30 minutes |
+| Selection | `auto_sync_enabled`, `sync_priority IS NOT NULL`, `sync_status = idle`, `last_synced_at` stale |
+| Order | `sync_priority ASC`, `last_synced_at ASC` |
+| Enqueue | Direct `SYNC_QUEUE.send` (not `dispatchSyncQueueMessage`) |
+
+**Max auto-sync rate:** 5 manga × 48 runs/day = **240 sync-chapters/day** from cron alone.
+
+Fallback sources (`sync_priority = null`) are **excluded** from cron.
+
+---
+
+## Cloudflare Queues limits
+
+| Limit | Value | skald-scan impact |
+|---|---|---|
+| Message size | 128 KB | Payloads are small JSON — no risk |
+| Batch size | 1–100 (configured: 5) | Small batches → more invocations |
+| `max_concurrency` | 1–250 (configured: 5) | Major throughput cap |
+| Throughput | 5,000 msg/s per queue | Not a practical limit |
+| Message retention | 4–14 days | Backlog must drain in time |
+| Consumer wall clock | 15 minutes | Large ZIP/chapter risk |
+| Consumer CPU | 30s default (up to 5 min) | `download-pages`, `extract-zip` heavy |
+| Ordering | Not guaranteed | `sync-chapters` before children is best-effort |
+
+---
+
+## Tuning recommendations
+
+1. **Raise `maxConcurrency`** to 15–25 unless source 429s prove problematic
+2. **Throttle fan-out** — batched `send` instead of unbounded `Promise.all` in `sync-chapters`
+3. **Parallel page fetch** within `download-pages` (cap 3–5 per source)
+4. **Increase Worker `cpu_ms`** to 300,000 for dashboard consumer
+5. **Split `download-pages`** — per-page or 5-page batch messages for better retry granularity
+6. **Per-source rate limits** — KV or DO backoff per `sourceId`
+7. **Fix DLQ behavior** before raising retries — stop acking terminal failures
+8. **Increase scheduled sync cap** if library grows beyond ~100 priority manga
+
+---
+
+## Alternative patterns
+
+| Pattern | Fit | Trade-off |
+|---|---|---|
+| **Cloudflare Workflows** | Per-manga import orchestration with admin-visible status | New abstraction; migration from `processed_jobs` |
+| **Durable Objects per chapter** | Resumable page download + per-source rate limit | DO cost; complexity |
+| **Separate queues** | `sync-control` vs `sync-download` vs `sync-upload` | Independent scaling; more IaC |
+| **R2 event notifications** | Trigger extract on `temp/` upload | Remove `extract-zip` from shared queue |
+
+### Split queue proposal
+
+| Queue | Settings | Message types |
+|---|---|---|
+| `sync-control` | batch 10, concurrency 5 | import, sync-chapters, resolve-fallback |
+| `sync-download` | batch 3, concurrency 20 | download-pages |
+| `sync-upload` | batch 1, concurrency 2 | extract-zip |
+
+---
+
+## Improvement roadmap
+
+### P0 — correctness and operability
+
+| # | Item |
+|---|---|
+| P0-1 | Stop acking terminal failures — let CF move to `sync-dlq` |
+| P0-2 | Add DLQ consumer — log to admin or alert |
+| P0-3 | Admin view of `processed_jobs` failed rows |
+| P0-4 | Document scheduled-sync dev gap (no inline processing) |
+| P0-5 | Reconcile stuck `manga_sources.syncStatus = syncing` |
+
+### P1 — throughput and resilience
+
+| # | Item |
+|---|---|
+| P1-1 | Raise `maxConcurrency` to 15–25 |
+| P1-2 | Throttle `sync-chapters` fan-out |
+| P1-3 | Parallel page fetch in `download-pages` |
+| P1-4 | Increase Worker `cpu_ms` |
+| P1-5 | Use `sendBatch` in fan-out |
+| P1-6 | Partial download recovery in `processed_jobs.metadata` |
+| P1-7 | Unify `scheduled-sync` through `dispatchSyncQueueMessage` |
+
+### P2 — architecture evolution
+
+| # | Item |
+|---|---|
+| P2-1 | Split queues by message class |
+| P2-2 | Per-source rate limiter (KV or DO) |
+| P2-3 | Workflow for import pipeline |
+| P2-4 | Durable Object per chapter |
+| P2-5 | Queue depth / retry metrics in `admin/health` |
+| P2-6 | R2 event subscription for ZIP upload |
+
+---
+
+## File reference
+
+| Concern | Path |
+|---|---|
+| Queue provisioning | `alchemy.run.ts` |
+| Consumer binding | `apps/dashboard/alchemy.run.ts` |
+| Consumer hook | `server/plugins/queue-handler.ts` |
+| Message types + idempotency | `server/utils/storage.ts` |
+| Dev inline dispatch | `server/utils/sync-queue.ts` |
+| Handlers | `server/services/{import-manga,sync-chapters,download-pages,extract-zip,resolve-fallback,scheduled-sync}.ts` |
+| Cron task | `server/tasks/sync-chapters.ts` |
+| Idempotency schema | `packages/shared/src/schema/jobs.ts` |
+
+---
+
+## Cross-references
+
+| Document | Contents |
+|----------|----------|
+| [DATA-ARCHITECTURE.md](./DATA-ARCHITECTURE.md) | Schema, flows, `processed_jobs` |
+| [D1-DEEP-DIVE.md](./D1-DEEP-DIVE.md) | D1 write patterns, chunk sizes |
+| [Cloudflare Queues docs](https://developers.cloudflare.com/queues/) | Official limits and DLQ |

@@ -1,9 +1,12 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
+import alchemy from 'alchemy/cloudflare/nuxt'
+
 export default defineNuxtConfig({
   modules: ["@nuxt/eslint", "@nuxt/ui"],
 
   nitro: {
     preset: "cloudflare_module",
+    cloudflare: alchemy(),
   },
 
   devtools: {

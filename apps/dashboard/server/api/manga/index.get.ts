@@ -4,6 +4,12 @@ import { createError, defineEventHandler, setResponseHeader, type H3Event } from
 
 import { useDrizzle, readEventQuery } from '../../utils/storage'
 import { resolveResponseLanguage } from '../../utils/language'
+import {
+  buildCatalogListCacheKey,
+  CATALOG_LIST_CACHE_TTL_SECONDS,
+  getCachedCatalogList,
+  setCachedCatalogList,
+} from '../../utils/nitro-cache'
 
 const DEFAULT_LIMIT = 100
 const CACHE_CONTROL = 'public, max-age=60, s-maxage=300, stale-while-revalidate=600'
@@ -100,6 +106,13 @@ export default defineEventHandler(async (event) => {
   }
 
   // Non-search path: LEFT JOIN translations for the resolved language only.
+  const cacheKey = buildCatalogListCacheKey(resolvedLang, status, limit, offset)
+  const cached = await getCachedCatalogList<ReturnType<typeof buildListResponse>>(cacheKey)
+  if (cached) {
+    applyCacheHeaders(event, resolvedLang)
+    return cached
+  }
+
   const rows = await db.select({
     id: manga.id,
     title: resolvedTitle,
@@ -119,7 +132,9 @@ export default defineEventHandler(async (event) => {
     .offset(offset)
     .all()
 
-  return buildListResponse(event, resolvedLang, rows, limit, offset)
+  const response = buildListResponse(event, resolvedLang, rows, limit, offset)
+  await setCachedCatalogList(cacheKey, response, CATALOG_LIST_CACHE_TTL_SECONDS)
+  return response
 })
 
 function buildListResponse(

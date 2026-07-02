@@ -150,7 +150,8 @@ watchEffect(() => {
 })
 
 function pageUrl(page: number): string {
-  return dashboardApi(`/manga/${mangaId}/chapters/${chapterId}/pages/${page}`)
+  const width = import.meta.client && window.innerWidth <= 768 ? 400 : 800
+  return `/api/pages/${mangaId}/${chapterId}/${page}?w=${width}`
 }
 
 function onPageVisible(page: number) {

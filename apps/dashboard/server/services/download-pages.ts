@@ -1,20 +1,31 @@
 import { chapters, ChapterStatus, pages } from '@skald-scan/shared'
 import { eq } from 'drizzle-orm'
 
+import { coverFetchHeaders } from '../utils/cover'
 import { type D1Binding, useDrizzle } from '../utils/drizzle'
+import { QueueRetryAfterError } from '../utils/queue-errors'
 import { getSource } from '../utils/sources'
+import {
+  assertSourceRequestAllowed,
+  createSourceRateLimitStore,
+  handleSourceRateLimitResponse,
+} from '../utils/source-rate-limit'
+import { storePageVariants, type ImagesBinding } from '../utils/image-transform'
 import {
   buildPageR2Key,
   claimQueueJob,
   completeQueueJob,
   failQueueJob,
+  type CacheKvBinding,
   type DownloadPagesQueueMessage,
-  type StorageBucketBinding
+  type StorageBucketBinding,
 } from '../utils/storage'
 
 export type DownloadPagesEnv = {
   DB: D1Binding
   STORAGE: StorageBucketBinding
+  CACHE?: CacheKvBinding
+  IMAGES?: ImagesBinding
 }
 
 export async function handleDownloadPages(
@@ -26,8 +37,11 @@ export async function handleDownloadPages(
   }
 
   const db = useDrizzle(env.DB)
+  const rateLimitStore = createSourceRateLimitStore(env.CACHE)
 
   try {
+    await assertSourceRequestAllowed(message.sourceId, rateLimitStore)
+
     await db.update(chapters)
       .set({ status: ChapterStatus.Processing })
       .where(eq(chapters.id, message.chapterId))
@@ -49,7 +63,15 @@ export async function handleDownloadPages(
       const pageNumber = index + 1
       const r2Key = buildPageR2Key(message.mangaId, message.chapterId, pageNumber)
 
-      const imageResponse = await fetch(page.url)
+      await assertSourceRequestAllowed(message.sourceId, rateLimitStore)
+
+      const imageResponse = await fetch(page.url, { headers: coverFetchHeaders(page.url) })
+      await handleSourceRateLimitResponse(
+        message.sourceId,
+        rateLimitStore,
+        imageResponse.status,
+        imageResponse.headers.get('retry-after')
+      )
       if (!imageResponse.ok) {
         throw new Error(`Failed to fetch page ${pageNumber}: ${imageResponse.status}`)
       }
@@ -57,12 +79,7 @@ export async function handleDownloadPages(
       const imageBuffer = await imageResponse.arrayBuffer()
       const contentType = imageResponse.headers.get('content-type') ?? 'image/webp'
 
-      await env.STORAGE.put(r2Key, imageBuffer, {
-        httpMetadata: {
-          contentType,
-          cacheControl: 'public, max-age=31536000, immutable'
-        }
-      })
+      await storePageVariants(env, r2Key, imageBuffer, contentType)
 
       pageValues.push({
         id: crypto.randomUUID(),
@@ -90,6 +107,10 @@ export async function handleDownloadPages(
 
     await completeQueueJob(env.DB, message.jobId, { pagesCount: pageValues.length })
   } catch (error) {
+    if (error instanceof QueueRetryAfterError) {
+      throw error
+    }
+
     await db.update(chapters)
       .set({ status: ChapterStatus.Unavailable })
       .where(eq(chapters.id, message.chapterId))

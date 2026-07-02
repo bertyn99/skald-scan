@@ -371,3 +371,13 @@ CI (`.github/workflows/ci.yml`) runs `lint`, `typecheck`, and `test`. Node 22, p
 - 2-space indent, LF, UTF-8, trim trailing whitespace (`.editorconfig`).
 - Imports from shared package use `@skald-scan/shared` (bare specifier).
 - Tailwind v4 + Nuxt UI v4. CSS entry: `~/assets/css/main.css`.
+
+---
+
+## Related documentation
+
+| Document | Contents |
+|----------|----------|
+| [DATA-ARCHITECTURE.md](./DATA-ARCHITECTURE.md) | Schema, ER model, data flows, FTS5, R2 keys, scaling limits |
+| [D1-DEEP-DIVE.md](./D1-DEEP-DIVE.md) | D1 limits, write/read audits, growth projections, hardening |
+| [QUEUE-DEEP-DIVE.md](./QUEUE-DEEP-DIVE.md) | Queue pipeline, fan-out, DLQ gap, tuning roadmap |

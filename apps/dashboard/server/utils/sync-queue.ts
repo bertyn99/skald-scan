@@ -4,7 +4,7 @@ import { handleImportManga } from '../services/import-manga'
 import { handleResolveFallback } from '../services/resolve-fallback'
 import { handleSyncChapters } from '../services/sync-chapters'
 import type { D1Binding } from './drizzle'
-import type { StorageBucketBinding, SyncQueueMessage } from './storage'
+import type { CacheKvBinding, StorageBucketBinding, SyncQueueMessage } from './storage'
 
 type QueueBinding = {
   send: (message: SyncQueueMessage) => Promise<void>
@@ -14,6 +14,7 @@ export type SyncQueueRuntimeEnv = {
   DB: D1Binding
   STORAGE: StorageBucketBinding
   SYNC_QUEUE: QueueBinding
+  CACHE?: CacheKvBinding
 }
 
 function shouldProcessQueueInline(): boolean {

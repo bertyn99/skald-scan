@@ -55,14 +55,6 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, statusMessage: 'Page image not found' })
   }
 
-  if (resizeOpts) {
-    const arrayBuf = await new Response(object.body).arrayBuffer()
-    await storage.put(buildVariantR2Key(pageKey, resizeOpts.width!), arrayBuf, {
-      httpMetadata: { contentType: 'image/webp' },
-    })
-    return new Response(arrayBuf, { status: 200, headers: imageResponseHeaders() })
-  }
-
   return new Response(object.body, {
     status: 200,
     headers: {

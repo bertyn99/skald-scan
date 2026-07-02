@@ -103,18 +103,33 @@ describe('handleExtractZip', () => {
     expect(storage.put).toHaveBeenCalledTimes(3)
     expect(storage.put).toHaveBeenCalledWith(
       'manga/m-1/chapters/c-1/pages/1.webp',
-      expect.any(Uint8Array),
-      expect.objectContaining({ httpMetadata: { contentType: 'image/webp' } })
+      expect.any(ArrayBuffer),
+      expect.objectContaining({
+        httpMetadata: {
+          contentType: 'image/webp',
+          cacheControl: 'public, max-age=31536000, immutable',
+        },
+      })
     )
     expect(storage.put).toHaveBeenCalledWith(
       'manga/m-1/chapters/c-1/pages/2.webp',
-      expect.any(Uint8Array),
-      expect.objectContaining({ httpMetadata: { contentType: 'image/webp' } })
+      expect.any(ArrayBuffer),
+      expect.objectContaining({
+        httpMetadata: {
+          contentType: 'image/webp',
+          cacheControl: 'public, max-age=31536000, immutable',
+        },
+      })
     )
     expect(storage.put).toHaveBeenCalledWith(
       'manga/m-1/chapters/c-1/pages/3.webp',
-      expect.any(Uint8Array),
-      expect.objectContaining({ httpMetadata: { contentType: 'image/webp' } })
+      expect.any(ArrayBuffer),
+      expect.objectContaining({
+        httpMetadata: {
+          contentType: 'image/webp',
+          cacheControl: 'public, max-age=31536000, immutable',
+        },
+      })
     )
     expect(storage.delete).toHaveBeenCalledWith('temp/job-1.zip')
   })
@@ -395,10 +410,53 @@ describe('handleSyncChapters', () => {
       })
     )
 
-    const removedUpdate = allBinds.find(args => args.includes(ChapterStatus.Unavailable))
+    const removedUpdate = allBinds.find(args =>
+      args.includes(ChapterStatus.Unavailable) && args.includes('chap-2')
+    )
     expect(removedUpdate).toBeDefined()
     expect(removedUpdate).toContain('chap-2')
     expect(removedUpdate).not.toContain('chap-1')
     expect(removedUpdate).not.toContain('chap-3')
+  })
+
+  it('queues page downloads when source reports pagesCount=0', async () => {
+    const db = createMockD1([
+      { firstResult: { job_id: 'job-sync' } },
+      { firstResult: { languages: null, last_metadata_refresh_at: null } },
+      { rawResult: [] },
+      { allResult: { results: [] } },
+      { allResult: { results: [{ id: 'chap-new', source_chapter_id: 'ch-new' }] } },
+      { runResult: { success: true } },
+      { runResult: { success: true } }
+    ])
+    const queue = createMockQueue()
+
+    mockGetMangaChapters.mockResolvedValue({
+      data: [{
+        id: 'ch-new',
+        title: 'Ch 1',
+        chapterNumber: 1,
+        language: 'en',
+        pagesCount: 0,
+        isUnavailable: false,
+        scanlatorId: null,
+        volume: null,
+        externalUrl: null
+      }],
+      total: 1
+    })
+
+    await handleSyncChapters(
+      { type: 'sync-chapters', jobId: 'job-sync', mangaId: 'm-1', sourceId: 'mangahere', sourceMangaId: 'pandora_hearts' },
+      { DB: db, STORAGE: createMockR2(), SYNC_QUEUE: { send: queue.send } }
+    )
+
+    expect(queue.send).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'download-pages',
+      mangaId: 'm-1',
+      chapterId: 'chap-new',
+      sourceId: 'mangahere',
+      sourceChapterId: 'ch-new'
+    }))
   })
 })

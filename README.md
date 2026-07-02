@@ -44,6 +44,9 @@ alchemy.run.ts     Root IaC: D1, R2, KV, Queue.
 ## Documentation
 
 - **[Architecture](docs/ARCHITECTURE.md)** — full monorepo architecture, data flow, API tiers, auth, sync pipeline
+- **[Data architecture](docs/DATA-ARCHITECTURE.md)** — schema, ER model, data flows, FTS5, idempotency, scaling limits
+- **[D1 deep dive](docs/D1-DEEP-DIVE.md)** — D1 write/read patterns, growth projections, migration safety, hardening
+- **[Queue deep dive](docs/QUEUE-DEEP-DIVE.md)** — sync pipeline, fan-out, DLQ, consumer tuning
 - **[Sources package](packages/sources/README.md)** — provider library, orchestrator, HttpClient, adding new providers
 - **[AGENTS.md](AGENTS.md)** — high-signal context for AI agents working in this repo
 

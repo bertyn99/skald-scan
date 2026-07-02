@@ -140,7 +140,7 @@ describe('ComickSource', () => {
   describe('getMangaChapters()', () => {
     it('returns chapters from API', async () => {
       const mockFetch = createMockFetch({
-        '/api/comics/': () => jsonResponse(COMICK_CHAPTERS_JSON),
+        '/chapter-list': () => jsonResponse(COMICK_CHAPTERS_JSON),
       })
       const source = new ComickSource({ fetch: mockFetch })
 
@@ -155,7 +155,7 @@ describe('ComickSource', () => {
 
     it('filters by language', async () => {
       const mockFetch = createMockFetch({
-        '/api/comics/': () => jsonResponse({
+        '/chapter-list': () => jsonResponse({
           data: [
             { hid: 'ch1', chap: '1', title: 'Ch1', vol: null, lang: 'en', created_at: null, up_count: 0, down_count: 0 },
             { hid: 'ch2', chap: '2', title: 'Ch2', vol: null, lang: 'ja', created_at: null, up_count: 0, down_count: 0 },

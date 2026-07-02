@@ -358,7 +358,7 @@ export class ComickSource implements MangaSource {
   /**
    * List chapters for a ComicK comic.
    *
-   * Calls `${apiUrl}/comics/<slug>/chapters?page=<n>&limit=<n>` and paginates
+   * Calls `${apiUrl}/comics/<slug>/chapter-list?page=<n>&limit=<n>` and paginates
    * until either the requested offset window is covered or the upstream list
    * is exhausted. ComicK returns chapters newest-first by default; the adapter
    * keeps that order so callers see the same shape the site shows.
@@ -397,7 +397,7 @@ export class ComickSource implements MangaSource {
     const maxPages = 50
 
     while (page <= maxPages) {
-      const url = `${this.apiUrl}/comics/${encodeURIComponent(mangaId)}/chapters?page=${page}&limit=${limit}`
+      const url = `${this.apiUrl}/comics/${encodeURIComponent(mangaId)}/chapter-list?page=${page}&limit=${limit}`
       const payload = await fetchJson<ComickChapterListResponse>(this.client, url, { label: 'ComicK' })
       reportedTotal = payload.total ?? reportedTotal
 
