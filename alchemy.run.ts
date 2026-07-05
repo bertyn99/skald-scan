@@ -35,13 +35,22 @@ export const sessions = await KVNamespace("skald-sessions", {
   title: `skald-scan-${app.stage}-sessions`,
 });
 
-export const syncDlq = await Queue("skald-sync-dlq", {
-  name: `skald-scan-${app.stage}-sync-dlq`,
+export const syncDlq = await Queue("skald-sync-control-dlq", {
+  name: `skald-scan-${app.stage}-sync-control-dlq`,
 });
 
-export const syncQueue = await Queue("skald-sync-queue", {
-  name: `skald-scan-${app.stage}-sync-queue`,
+export const syncQueue = await Queue("skald-sync-control-queue", {
+  name: `skald-scan-${app.stage}-sync-control-queue`,
   dlq: syncDlq,
+});
+
+export const syncDownloadDlq = await Queue("skald-sync-download-dlq", {
+  name: `skald-scan-${app.stage}-sync-download-dlq`,
+});
+
+export const syncDownloadQueue = await Queue("skald-sync-download-queue", {
+  name: `skald-scan-${app.stage}-sync-download-queue`,
+  dlq: syncDownloadDlq,
 });
 
 await app.finalize();

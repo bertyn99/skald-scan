@@ -4,6 +4,7 @@ import {
   buildTempZipR2Key,
   getDatabaseFromEvent,
   getStorageFromEvent,
+  getSyncDownloadQueueFromEvent,
   getSyncQueueFromEvent,
   isZipLikeFileName,
   readEventBody,
@@ -86,7 +87,8 @@ export default defineEventHandler(async (event) => {
     {
       DB: getDatabaseFromEvent(event),
       STORAGE: storage,
-      SYNC_QUEUE: getSyncQueueFromEvent(event)
+      SYNC_QUEUE: getSyncQueueFromEvent(event),
+      SYNC_DOWNLOAD_QUEUE: getSyncDownloadQueueFromEvent(event)
     },
     queueMessage
   )

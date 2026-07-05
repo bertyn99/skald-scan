@@ -3,15 +3,15 @@ import { handleSyncChapters } from '../services/sync-chapters'
 import { handleDownloadPages } from '../services/download-pages'
 import { handleExtractZip } from '../services/extract-zip'
 import { handleResolveFallback } from '../services/resolve-fallback'
-import { failQueueJob, type CacheKvBinding, type D1Binding, type StorageBucketBinding, type SyncQueueMessage } from './storage'
+import { isDownloadQueueMessage } from './queue-routing'
+import { failQueueJob, type CacheKvBinding, type D1Binding, type QueueBinding, type StorageBucketBinding, type SyncQueueMessage } from './storage'
 import { QueueRetryAfterError } from './queue-errors'
 
 export type QueueHandlerEnv = {
   DB: D1Binding
   STORAGE: StorageBucketBinding
-  SYNC_QUEUE: {
-    send: (message: SyncQueueMessage) => Promise<void>
-  }
+  SYNC_QUEUE: QueueBinding
+  SYNC_DOWNLOAD_QUEUE: QueueBinding
   CACHE?: CacheKvBinding
 }
 
@@ -30,7 +30,7 @@ export interface QueueBatch {
 
 export const MAX_RETRIES_BEFORE_DEAD_LETTER = 3
 export const RETRY_BASE_DELAY_SECONDS = 30
-export const DLQ_QUEUE_SUFFIX = '-sync-dlq'
+export const DLQ_QUEUE_SUFFIX = '-dlq'
 
 export function isDlqQueue(queueName: string): boolean {
   return queueName.endsWith(DLQ_QUEUE_SUFFIX)
@@ -76,7 +76,11 @@ async function handleDlqMessage(
     attempts: message.attempts,
   }))
 
-  await failQueueJob(env.DB, message.body.jobId, 'Message moved to dead-letter queue')
+  const severity = isDownloadQueueMessage(message.body) ? 'low' : 'high'
+  await failQueueJob(env.DB, message.body.jobId, 'Message moved to dead-letter queue', {
+    sourceQueue: severity === 'low' ? 'download' : 'control',
+    severity
+  })
   message.ack()
 }
 

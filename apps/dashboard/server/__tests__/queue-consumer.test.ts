@@ -60,13 +60,16 @@ function createEnv(): QueueHandlerEnv {
     DB: {} as D1Database,
     STORAGE: {} as R2Bucket,
     SYNC_QUEUE: { send: vi.fn() },
+    SYNC_DOWNLOAD_QUEUE: { send: vi.fn() },
   }
 }
 
 describe('isDlqQueue', () => {
   it('detects DLQ queue names by suffix', () => {
-    expect(isDlqQueue('skald-scan-bertyn-sync-dlq')).toBe(true)
-    expect(isDlqQueue('skald-scan-bertyn-sync-queue')).toBe(false)
+    expect(isDlqQueue('skald-scan-bertyn-sync-control-dlq')).toBe(true)
+    expect(isDlqQueue('skald-scan-bertyn-sync-download-dlq')).toBe(true)
+    expect(isDlqQueue('skald-scan-bertyn-sync-control-queue')).toBe(false)
+    expect(isDlqQueue('skald-scan-bertyn-sync-download-queue')).toBe(false)
   })
 })
 
@@ -80,7 +83,7 @@ describe('processQueueBatch', () => {
   it('acks primary queue messages on success', async () => {
     const message = createMessage()
     await processQueueBatch(
-      { queue: 'skald-scan-bertyn-sync-queue', messages: [message] },
+      { queue: 'skald-scan-bertyn-sync-control-queue', messages: [message] },
       createEnv()
     )
 
@@ -93,7 +96,7 @@ describe('processQueueBatch', () => {
     const message = createMessage({ attempts: 2 })
 
     await processQueueBatch(
-      { queue: 'skald-scan-bertyn-sync-queue', messages: [message] },
+      { queue: 'skald-scan-bertyn-sync-control-queue', messages: [message] },
       createEnv()
     )
 
@@ -107,7 +110,7 @@ describe('processQueueBatch', () => {
     const message = createMessage({ attempts: 4 })
 
     await expect(processQueueBatch(
-      { queue: 'skald-scan-bertyn-sync-queue', messages: [message] },
+      { queue: 'skald-scan-bertyn-sync-control-queue', messages: [message] },
       createEnv()
     )).rejects.toThrow('terminal')
 
@@ -120,7 +123,7 @@ describe('processQueueBatch', () => {
     const message = createMessage()
 
     await processQueueBatch(
-      { queue: 'skald-scan-bertyn-sync-queue', messages: [message] },
+      { queue: 'skald-scan-bertyn-sync-control-queue', messages: [message] },
       createEnv()
     )
 
@@ -128,19 +131,46 @@ describe('processQueueBatch', () => {
     expect(message.ack).not.toHaveBeenCalled()
   })
 
-  it('acks DLQ messages after recording failure', async () => {
+  it('acks DLQ messages after recording failure with control severity', async () => {
     const message = createMessage()
     await processQueueBatch(
-      { queue: 'skald-scan-bertyn-sync-dlq', messages: [message] },
+      { queue: 'skald-scan-bertyn-sync-control-dlq', messages: [message] },
       createEnv()
     )
 
     expect(mockFailQueueJob).toHaveBeenCalledWith(
       expect.anything(),
       'job-1',
-      'Message moved to dead-letter queue'
+      'Message moved to dead-letter queue',
+      expect.objectContaining({ sourceQueue: 'control', severity: 'high' })
     )
     expect(message.ack).toHaveBeenCalledOnce()
     expect(mockHandleImportManga).not.toHaveBeenCalled()
+  })
+
+  it('tags download DLQ messages with low severity', async () => {
+    const message = createMessage({
+      body: {
+        type: 'download-pages',
+        jobId: 'job-dl',
+        mangaId: 'm-1',
+        chapterId: 'c-1',
+        sourceId: 'mangadex',
+        sourceChapterId: 'ch-1'
+      }
+    })
+
+    await processQueueBatch(
+      { queue: 'skald-scan-bertyn-sync-download-dlq', messages: [message] },
+      createEnv()
+    )
+
+    expect(mockFailQueueJob).toHaveBeenCalledWith(
+      expect.anything(),
+      'job-dl',
+      'Message moved to dead-letter queue',
+      expect.objectContaining({ sourceQueue: 'download', severity: 'low' })
+    )
+    expect(message.ack).toHaveBeenCalledOnce()
   })
 })

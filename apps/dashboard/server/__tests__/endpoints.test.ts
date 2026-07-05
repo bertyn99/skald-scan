@@ -95,7 +95,7 @@ describe('DELETE /api/manga/:mangaId', () => {
 
     const result = await deleteMangaHandler(event)
 
-    expect(result).toEqual({ deleted: true, mangaId: 'manga-1' })
+    expect(result).toEqual({ deleted: true, mangaId: 'manga-1', chaptersRemoved: 0 })
   })
 
   it('requires admin role', async () => {

@@ -93,12 +93,14 @@ describe('storage + manga APIs', () => {
 
     const storage = createStorageBinding()
     const queueSend = vi.fn().mockResolvedValue(undefined)
+    const downloadQueueSend = vi.fn().mockResolvedValue(undefined)
 
     const event = createEvent<Parameters<typeof uploadZipHandler>[0]>({
       auth: true,
       env: {
         STORAGE: storage,
-        SYNC_QUEUE: { send: queueSend }
+        SYNC_QUEUE: { send: queueSend },
+        SYNC_DOWNLOAD_QUEUE: { send: downloadQueueSend }
       },
       body: {
         mangaId: 'manga-1',
@@ -115,13 +117,14 @@ describe('storage + manga APIs', () => {
     })
 
     expect(storage.put).toHaveBeenCalledTimes(1)
-    expect(queueSend).toHaveBeenCalledWith({
+    expect(downloadQueueSend).toHaveBeenCalledWith({
       type: 'extract-zip',
       jobId: uuid,
       mangaId: 'manga-1',
       chapterId: 'chapter-1',
       tempR2Key: `temp/${uuid}.zip`
     })
+    expect(queueSend).not.toHaveBeenCalled()
   })
 
   it('lists manga with pagination', async () => {

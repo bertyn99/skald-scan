@@ -1,6 +1,6 @@
 import alchemy from "alchemy";
 import { Nuxt, Images } from "alchemy/cloudflare";
-import { db, storage, sessions, cache, syncQueue, syncDlq } from "../../alchemy.run.ts";
+import { db, storage, sessions, cache, syncQueue, syncDlq, syncDownloadQueue, syncDownloadDlq } from "../../alchemy.run.ts";
 
 const app = await alchemy("dashboard", {
   password: process.env.ALCHEMY_PASSWORD ?? "dev-only-alchemy-password",
@@ -18,6 +18,7 @@ export const dashboard = await Nuxt("dashboard", {
     CACHE: cache,
     IMAGES: images,
     SYNC_QUEUE: syncQueue,
+    SYNC_DOWNLOAD_QUEUE: syncDownloadQueue,
     BETTER_AUTH_SECRET: alchemy.secret(
       process.env.BETTER_AUTH_SECRET ?? "dev-only-secret-change-me"
     ),
@@ -31,14 +32,31 @@ export const dashboard = await Nuxt("dashboard", {
     {
       queue: syncQueue,
       settings: {
-        batchSize: 5,
-        maxConcurrency: 5,
+        batchSize: 1,
+        maxConcurrency: 3,
         maxRetries: 3,
         deadLetterQueue: syncDlq,
       },
     },
     {
+      queue: syncDownloadQueue,
+      settings: {
+        batchSize: 5,
+        maxConcurrency: 20,
+        maxRetries: 3,
+        deadLetterQueue: syncDownloadDlq,
+      },
+    },
+    {
       queue: syncDlq,
+      settings: {
+        batchSize: 10,
+        maxConcurrency: 2,
+        maxRetries: 0,
+      },
+    },
+    {
+      queue: syncDownloadDlq,
       settings: {
         batchSize: 10,
         maxConcurrency: 2,

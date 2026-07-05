@@ -66,6 +66,8 @@ type QueueBinding = {
   send: (message: SyncQueueMessage) => Promise<void>
 }
 
+export type { QueueBinding }
+
 export type StorageObject = {
   body?: ReadableStream<Uint8Array>
   httpEtag?: string
@@ -109,6 +111,7 @@ export type DashboardStorageEnv = {
   DB: D1Binding
   STORAGE: StorageBucketBinding
   SYNC_QUEUE: QueueBinding
+  SYNC_DOWNLOAD_QUEUE?: QueueBinding
   CACHE?: CacheKvBinding
 }
 
@@ -207,6 +210,16 @@ export const getSyncQueueFromEvent = (event: H3Event): QueueBinding => {
   }
 
   return env.SYNC_QUEUE
+}
+
+export const getSyncDownloadQueueFromEvent = (event: H3Event): QueueBinding => {
+  const env = getCloudflareStorageEnv(event)
+
+  if (!env.SYNC_DOWNLOAD_QUEUE) {
+    throw new Error('Cloudflare SYNC_DOWNLOAD_QUEUE binding is required')
+  }
+
+  return env.SYNC_DOWNLOAD_QUEUE
 }
 
 export const getCacheFromEvent = (event: H3Event): CacheKvBinding => {

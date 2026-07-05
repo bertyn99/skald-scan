@@ -396,10 +396,11 @@ describe('handleSyncChapters', () => {
       total: 2
     })
     const queue = createMockQueue()
+    const downloadQueue = createMockQueue()
 
     await handleSyncChapters(
       { type: 'sync-chapters', jobId: 'job-sync', mangaId: 'm-1', sourceId: 'mangadex', sourceMangaId: 'md-1' },
-      { DB: db, STORAGE: createMockR2(), SYNC_QUEUE: { send: queue.send } }
+      { DB: db, STORAGE: createMockR2(), SYNC_QUEUE: { send: queue.send }, SYNC_DOWNLOAD_QUEUE: { send: downloadQueue.send } }
     )
 
     expect(mockGetMangaChapters).toHaveBeenCalledWith(
@@ -430,6 +431,7 @@ describe('handleSyncChapters', () => {
       { runResult: { success: true } }
     ])
     const queue = createMockQueue()
+    const downloadQueue = createMockQueue()
 
     mockGetMangaChapters.mockResolvedValue({
       data: [{
@@ -448,10 +450,10 @@ describe('handleSyncChapters', () => {
 
     await handleSyncChapters(
       { type: 'sync-chapters', jobId: 'job-sync', mangaId: 'm-1', sourceId: 'mangahere', sourceMangaId: 'pandora_hearts' },
-      { DB: db, STORAGE: createMockR2(), SYNC_QUEUE: { send: queue.send } }
+      { DB: db, STORAGE: createMockR2(), SYNC_QUEUE: { send: queue.send }, SYNC_DOWNLOAD_QUEUE: { send: downloadQueue.send } }
     )
 
-    expect(queue.send).toHaveBeenCalledWith(expect.objectContaining({
+    expect(downloadQueue.send).toHaveBeenCalledWith(expect.objectContaining({
       type: 'download-pages',
       mangaId: 'm-1',
       chapterId: 'chap-new',

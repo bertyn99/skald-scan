@@ -50,6 +50,7 @@ vi.mock('@skald-scan/sources', () => ({
 describe('POST /api/manga/:mangaId/chapters/:chapterId/redownload', () => {
   it('purges existing pages, updates chapter, and enqueues download', async () => {
     const queue = createMockQueue()
+    const downloadQueue = createMockQueue()
     const db = createMockD1([
       { firstResult: { id: 'manga-1' } }, // manga exists
       { firstResult: { chapter_number: 1, status: 'available' } }, // chapter exists (FIX 1: now includes status)
@@ -59,7 +60,7 @@ describe('POST /api/manga/:mangaId/chapters/:chapterId/redownload', () => {
       { runResult: { success: true } } // UPDATE chapter
     ])
     const event = createAdminEvent({
-      env: { DB: db, STORAGE: createMockR2(), SYNC_QUEUE: queue },
+      env: { DB: db, STORAGE: createMockR2(), SYNC_QUEUE: queue, SYNC_DOWNLOAD_QUEUE: downloadQueue },
       params: { mangaId: 'manga-1', chapterId: 'ch-1' },
       body: { sourceId: 'mangadex' }
     })
@@ -72,15 +73,16 @@ describe('POST /api/manga/:mangaId/chapters/:chapterId/redownload', () => {
     expect(result.sourceId).toBe('mangadex')
     expect(result.sourceChapterId).toBe('src-ch-1')
     expect(mockGetMangaChapters).toHaveBeenCalledWith('md-123')
-    expect(queue._sent).toHaveLength(1)
-    expect(queue._sent[0]).toMatchObject({
+    expect(downloadQueue._sent).toHaveLength(1)
+    expect(downloadQueue._sent[0]).toMatchObject({
       type: 'download-pages',
       mangaId: 'manga-1',
       chapterId: 'ch-1',
       sourceId: 'mangadex',
       sourceChapterId: 'src-ch-1'
     })
-    expect((queue._sent[0] as { jobId: string }).jobId).toBe(result.jobId)
+    expect((downloadQueue._sent[0] as { jobId: string }).jobId).toBe(result.jobId)
+    expect(queue._sent).toHaveLength(0)
   })
 
   it('returns 404 when manga not found', async () => {
@@ -186,6 +188,7 @@ describe('POST /api/manga/:mangaId/chapters/:chapterId/redownload', () => {
 describe('POST /api/manga/:mangaId/sync-range', () => {
   it('creates new chapters and updates existing ones within the range', async () => {
     const queue = createMockQueue()
+    const downloadQueue = createMockQueue()
     const db = createMockD1([
       { firstResult: { id: 'manga-1' } }, // manga exists
       { firstResult: { id: 'src-1', source_manga_id: 'md-123' } }, // mangaSources
@@ -199,7 +202,7 @@ describe('POST /api/manga/:mangaId/sync-range', () => {
       { runResult: { success: true, meta: { rows_written: 1 } } } // INSERT ch 2 (not skipped)
     ])
     const event = createAdminEvent({
-      env: { DB: db, STORAGE: createMockR2(), SYNC_QUEUE: queue },
+      env: { DB: db, STORAGE: createMockR2(), SYNC_QUEUE: queue, SYNC_DOWNLOAD_QUEUE: downloadQueue },
       params: { mangaId: 'manga-1' },
       body: { sourceId: 'mangadex', fromChapter: 1, toChapter: 2 }
     })
@@ -218,19 +221,20 @@ describe('POST /api/manga/:mangaId/sync-range', () => {
       sourceId: 'mangadex',
       action: 'created'
     })
-    expect(queue._sent).toHaveLength(2)
-    expect(queue._sent[0]).toMatchObject({
+    expect(downloadQueue._sent).toHaveLength(2)
+    expect(downloadQueue._sent[0]).toMatchObject({
       type: 'download-pages',
       mangaId: 'manga-1',
       sourceId: 'mangadex',
       sourceChapterId: 'src-ch-1'
     })
-    expect(queue._sent[1]).toMatchObject({
+    expect(downloadQueue._sent[1]).toMatchObject({
       type: 'download-pages',
       mangaId: 'manga-1',
       sourceId: 'mangadex',
       sourceChapterId: 'src-ch-2'
     })
+    expect(queue._sent).toHaveLength(0)
   })
 
   it('skips chapters with isUnavailable true', async () => {
@@ -377,7 +381,7 @@ describe('POST /api/manga/:mangaId/sync-range', () => {
   // ─── Regression: Fix 5 ───
   it('continues processing other chapters when one chapter fails (Fix 5)', async () => {
     let sendCount = 0
-    const queue = {
+    const downloadQueue = {
       send: async (_message: unknown): Promise<void> => {
         sendCount++
         if (sendCount === 1) throw new Error('Queue send failure')
@@ -401,7 +405,7 @@ describe('POST /api/manga/:mangaId/sync-range', () => {
       // (no more D1 calls for dispatch, but queue send called)
     ])
     const event = createAdminEvent({
-      env: { DB: db, STORAGE: createMockR2(), SYNC_QUEUE: queue },
+      env: { DB: db, STORAGE: createMockR2(), SYNC_QUEUE: createMockQueue(), SYNC_DOWNLOAD_QUEUE: downloadQueue },
       params: { mangaId: 'manga-1' },
       body: { sourceId: 'mangadex', fromChapter: 1, toChapter: 2 }
     })

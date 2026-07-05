@@ -6,6 +6,7 @@ import { getSource } from '../../../utils/sources'
 import {
   getDatabaseFromEvent,
   getStorageFromEvent,
+  getSyncDownloadQueueFromEvent,
   getSyncQueueFromEvent,
   purgeChapterStorage,
   readEventBody,
@@ -162,7 +163,8 @@ export default defineEventHandler(async (event) => {
         {
           DB: getDatabaseFromEvent(event),
           STORAGE: getStorageFromEvent(event),
-          SYNC_QUEUE: getSyncQueueFromEvent(event)
+          SYNC_QUEUE: getSyncQueueFromEvent(event),
+          SYNC_DOWNLOAD_QUEUE: getSyncDownloadQueueFromEvent(event)
         },
         {
           type: 'download-pages',

@@ -5,22 +5,16 @@ import { handleResolveFallback } from '../services/resolve-fallback'
 import { handleSyncChapters } from '../services/sync-chapters'
 import type { D1Binding } from './drizzle'
 import { createInlineQueuePool } from './inline-queue-pool'
-import type { CacheKvBinding, StorageBucketBinding, SyncQueueMessage } from './storage'
-
-type QueueBinding = {
-  send: (message: SyncQueueMessage) => Promise<void>
-}
+import { isDownloadQueueMessage, queueBindingForMessage } from './queue-routing'
+import type { CacheKvBinding, QueueBinding, StorageBucketBinding, SyncQueueMessage } from './storage'
 
 export type SyncQueueRuntimeEnv = {
   DB: D1Binding
   STORAGE: StorageBucketBinding
   SYNC_QUEUE: QueueBinding
+  SYNC_DOWNLOAD_QUEUE?: QueueBinding
   CACHE?: CacheKvBinding
 }
-
-const INLINE_POOL_MESSAGE_TYPES = new Set<SyncQueueMessage['type']>([
-  'download-pages'
-])
 
 const DEFAULT_INLINE_QUEUE_CONCURRENCY = 3
 
@@ -36,7 +30,7 @@ function getInlineQueueConcurrency(): number {
   return DEFAULT_INLINE_QUEUE_CONCURRENCY
 }
 
-const inlineQueuePool = createInlineQueuePool(getInlineQueueConcurrency())
+const downloadInlinePool = createInlineQueuePool(getInlineQueueConcurrency())
 
 async function processSyncQueueMessage(
   env: SyncQueueRuntimeEnv,
@@ -69,7 +63,15 @@ export async function dispatchSyncQueueMessage(
   env: SyncQueueRuntimeEnv,
   message: SyncQueueMessage
 ): Promise<void> {
-  await env.SYNC_QUEUE.send(message)
+  const bindingName = queueBindingForMessage(message)
+  const binding = env[bindingName]
+  if (!binding) {
+    throw new Error(
+      `Queue binding ${bindingName} is required for message type ${message.type}`
+    )
+  }
+
+  await binding.send(message)
 
   if (!shouldProcessQueueInline()) {
     return
@@ -77,8 +79,8 @@ export async function dispatchSyncQueueMessage(
 
   const run = () => processSyncQueueMessage(env, message)
 
-  if (INLINE_POOL_MESSAGE_TYPES.has(message.type)) {
-    inlineQueuePool.schedule(run)
+  if (isDownloadQueueMessage(message)) {
+    downloadInlinePool.schedule(run)
     return
   }
 

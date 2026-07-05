@@ -32,6 +32,7 @@ interface TestEnv {
   DB?: D1Database
   STORAGE?: R2Bucket
   SYNC_QUEUE?: { send: (message: unknown) => Promise<void> }
+  SYNC_DOWNLOAD_QUEUE?: { send: (message: unknown) => Promise<void> }
   SESSIONS?: { get: (key: string) => Promise<string | null>; put: (key: string, value: string) => Promise<void> }
 }
 
@@ -171,6 +172,7 @@ export function createTestEvent(config: TestEventConfig = {}): H3Event {
           DB: createMockD1(),
           STORAGE: createMockR2(),
           SYNC_QUEUE: createMockQueue(),
+          SYNC_DOWNLOAD_QUEUE: createMockQueue(),
           ...config.env
         }
       },
