@@ -13,6 +13,13 @@
     "html_handling": "auto-trailing-slash",
     "run_worker_first": false
   },
+  "limits": {
+    "cpu_ms": 300000
+  },
+  "images": {
+    "binding": "IMAGES",
+    "remote": true
+  },
   "vars": {
     "BETTER_AUTH_SECRET": "generate-a-long-random-string-for-production",
     "BETTER_AUTH_URL": "http://localhost:3000",
@@ -26,6 +33,11 @@
       "binding": "SESSIONS",
       "id": "skald-sessions",
       "preview_id": "skald-sessions"
+    },
+    {
+      "binding": "CACHE",
+      "id": "skald-cache",
+      "preview_id": "skald-cache"
     }
   ],
   "r2_buckets": [
@@ -51,6 +63,12 @@
         "max_batch_size": 5,
         "max_concurrency": 5,
         "max_retries": 3
+      },
+      {
+        "queue": "skald-scan-bertyn-sync-dlq",
+        "max_batch_size": 10,
+        "max_concurrency": 2,
+        "max_retries": 0
       }
     ],
     "producers": [

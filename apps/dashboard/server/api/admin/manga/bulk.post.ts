@@ -3,13 +3,15 @@ import { eq, inArray } from 'drizzle-orm'
 import { createError, defineEventHandler } from 'h3'
 
 import {
+  getCloudflareStorageEnv,
   getDatabaseFromEvent,
   getPrimarySourceRow,
-  useDrizzle,
   getStorageFromEvent,
   getSyncQueueFromEvent,
   readEventBody,
-  requireAdminRole
+  requireAdminRole,
+  softDeleteMangaChapters,
+  useDrizzle
 } from '../../../utils/storage'
 import { dispatchSyncQueueMessage } from '../../../utils/sync-queue'
 
@@ -38,7 +40,11 @@ export default defineEventHandler(async (event) => {
         .set({ deletedAt: new Date() })
         .where(inArray(manga.id, chunk))
     }
-    return { action, count: mangaIds.length }
+
+    const env = getCloudflareStorageEnv(event)
+    const { chapterIds } = await softDeleteMangaChapters(env, mangaIds)
+
+    return { action, count: mangaIds.length, chaptersRemoved: chapterIds.length }
   }
 
   if (action === 'sync') {

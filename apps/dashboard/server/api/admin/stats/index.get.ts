@@ -1,5 +1,5 @@
-import { chapters, manga, pages, sessions, users } from '@skald-scan/shared'
-import { count, gt, isNull, sql } from 'drizzle-orm'
+import { ChapterStatus, chapters, manga, pages, sessions, users } from '@skald-scan/shared'
+import { and, count, eq, gt, isNull, ne, sql } from 'drizzle-orm'
 import { defineEventHandler, setResponseHeader } from 'h3'
 
 import { useDrizzle, requireAdminRole } from '../../../utils/storage'
@@ -19,7 +19,14 @@ export default defineEventHandler(async (event) => {
     storageSum,
   ] = await Promise.all([
     db.select({ count: count() }).from(manga).where(isNull(manga.deletedAt)).get(),
-    db.select({ count: count() }).from(chapters).get(),
+    db.select({ count: count() })
+      .from(chapters)
+      .innerJoin(manga, eq(chapters.mangaId, manga.id))
+      .where(and(
+        isNull(manga.deletedAt),
+        ne(chapters.status, ChapterStatus.Unavailable)
+      ))
+      .get(),
     db.select({ count: count() }).from(users).get(),
     db.select({ count: sql<number>`count(distinct ${sessions.userId})` })
       .from(sessions)
@@ -27,6 +34,12 @@ export default defineEventHandler(async (event) => {
       .get(),
     db.select({ total: sql<number>`coalesce(sum(${pages.fileSize}), 0)` })
       .from(pages)
+      .innerJoin(chapters, eq(pages.chapterId, chapters.id))
+      .innerJoin(manga, eq(chapters.mangaId, manga.id))
+      .where(and(
+        isNull(manga.deletedAt),
+        ne(chapters.status, ChapterStatus.Unavailable)
+      ))
       .get(),
   ])
 

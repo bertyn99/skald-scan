@@ -3,9 +3,11 @@ import { eq } from 'drizzle-orm'
 import { createError, defineEventHandler } from 'h3'
 
 import {
-  useDrizzle,
+  getCloudflareStorageEnv,
   readEventParam,
-  requireAdminRole
+  requireAdminRole,
+  softDeleteMangaChapters,
+  useDrizzle
 } from '../../utils/storage'
 
 export default defineEventHandler(async (event) => {
@@ -17,6 +19,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const db = useDrizzle(event)
+  const env = getCloudflareStorageEnv(event)
 
   const result = await db.update(manga)
     .set({ deletedAt: new Date() })
@@ -27,5 +30,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 500, statusMessage: 'Failed to delete manga' })
   }
 
-  return { deleted: true, mangaId }
+  const { chapterIds } = await softDeleteMangaChapters(env, [mangaId])
+
+  return { deleted: true, mangaId, chaptersRemoved: chapterIds.length }
 })

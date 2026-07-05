@@ -11,6 +11,7 @@
     "lint": "turbo run lint",
     "test": "turbo run test",
     "typecheck": "turbo run typecheck",
+    "db:reset:remote": "wrangler d1 execute skald-scan-bertyn-db --remote --file=packages/shared/scripts/reset-d1-remote.sql",
     "deploy:infra": "alchemy deploy --app skald-scan-infra",
     "deploy:apps": "turbo run deploy --ui=stream",
     "deploy": "pnpm deploy:infra && pnpm deploy:apps",

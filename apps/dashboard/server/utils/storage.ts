@@ -1,10 +1,10 @@
-import { mangaSources, pages, processedJobs } from '@skald-scan/shared'
+import { ChapterStatus, chapters, manga, mangaSources, pages, processedJobs } from '@skald-scan/shared'
 import {
   buildCoverR2Key,
   buildPageR2Key,
   buildTempZipR2Key,
 } from '@skald-scan/shared'
-import { and, asc, desc, eq, inArray, isNotNull } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNotNull, ne } from 'drizzle-orm'
 import { createError, getQuery, getRouterParam, readBody, type H3Event } from 'h3'
 
 import { type D1Binding, useDrizzle } from './drizzle'
@@ -375,6 +375,64 @@ export const failQueueJob = async (
       metadata: JSON.stringify({ error: String(error) })
     })
     .where(eq(processedJobs.jobId, jobId))
+}
+
+// Soft-deletes all non-unavailable chapters for the given manga ids and reclaims storage.
+export const softDeleteMangaChapters = async (
+  env: { STORAGE: StorageBucketBinding, DB: D1Binding },
+  mangaIds: string[]
+): Promise<{ chapterIds: string[] }> => {
+  if (mangaIds.length === 0) {
+    return { chapterIds: [] }
+  }
+
+  const db = useDrizzle(env.DB)
+  const chapterIds: string[] = []
+
+  for (let i = 0; i < mangaIds.length; i += CHAPTER_ID_CHUNK) {
+    const mangaChunk = mangaIds.slice(i, i + CHAPTER_ID_CHUNK)
+    const rows = await db.select({ id: chapters.id })
+      .from(chapters)
+      .where(and(
+        inArray(chapters.mangaId, mangaChunk),
+        ne(chapters.status, ChapterStatus.Unavailable)
+      ))
+      .all()
+    chapterIds.push(...rows.map(row => row.id))
+  }
+
+  if (chapterIds.length === 0) {
+    return { chapterIds: [] }
+  }
+
+  for (let i = 0; i < chapterIds.length; i += CHAPTER_ID_CHUNK) {
+    const chunk = chapterIds.slice(i, i + CHAPTER_ID_CHUNK)
+    await db.update(chapters)
+      .set({ status: ChapterStatus.Unavailable })
+      .where(inArray(chapters.id, chunk))
+  }
+
+  await purgeChapterStorage(env, chapterIds)
+  return { chapterIds }
+}
+
+// Repairs chapters left behind by manga soft-deletes before cascade cleanup existed.
+export const reconcileOrphanedChaptersForDeletedManga = async (
+  env: { STORAGE: StorageBucketBinding, DB: D1Binding }
+): Promise<{ mangaIds: string[], chapterIds: string[] }> => {
+  const db = useDrizzle(env.DB)
+  const rows = await db.select({ mangaId: chapters.mangaId })
+    .from(chapters)
+    .innerJoin(manga, eq(chapters.mangaId, manga.id))
+    .where(and(
+      isNotNull(manga.deletedAt),
+      ne(chapters.status, ChapterStatus.Unavailable)
+    ))
+    .all()
+
+  const mangaIds = [...new Set(rows.map(row => row.mangaId))]
+  const { chapterIds } = await softDeleteMangaChapters(env, mangaIds)
+  return { mangaIds, chapterIds }
 }
 
 // Reclaims R2 objects + hard-deletes page rows for chapters being soft-deleted.

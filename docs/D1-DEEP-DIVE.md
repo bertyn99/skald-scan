@@ -48,16 +48,54 @@ Queue workers receive `env.DB` from `server/plugins/queue-handler.ts` and call `
 | `library.ts` | `collections`, `collection_manga`, `reading_progress` |
 | `jobs.ts` | `processed_jobs` |
 
-### Migrations path
+### Migrations path (Alchemy)
+
+Per [Alchemy D1Database](https://alchemy.run/providers/cloudflare/d1-database/), migrations are applied during `alchemy deploy` when `migrationsDir` is set:
 
 | Step | Command / location |
 |---|---|
 | Generate | `pnpm --filter @skald-scan/shared generate` |
 | Output | `packages/shared/drizzle/NNNN_*.sql` |
-| Apply | `pnpm deploy:infra` → Alchemy applies `migrationsDir` |
-| Journal | `packages/shared/drizzle/meta/_journal.json` |
+| Apply | `pnpm deploy:infra --profile <stage>` → Alchemy `applyMigrations()` |
+| Drizzle journal | `packages/shared/drizzle/meta/_journal.json` |
+| Remote journal | D1 table `d1_migrations` (`id`, `name`, `applied_at`) |
 
-Applied migrations: `0000`–`0008` (manual entries for FTS at `0001`, `0003`, and several backfill/dedup migrations).
+Alchemy discovers `*.sql` files under `migrationsDir`, sorts them by numeric prefix, and records each applied file in `d1_migrations.name` using the **full filename** (e.g. `0000_initial.sql`). On later deploys it skips any `name` already present and runs only pending files.
+
+Do **not** use `importFiles` for schema migrations — that runs the D1 import API and is re-executed on every deploy. Use `migrationsDir` only.
+
+### Migration journal out of sync
+
+Symptom: `pnpm deploy:infra --profile bertyn` fails with `table sessions already exists` on `0000_initial.sql`.
+
+Cause: the remote schema was created outside Alchemy’s journal (or `d1_migrations.name` holds legacy values like `00001` instead of `0000_initial.sql`), so Alchemy thinks `0000_initial.sql` is pending.
+
+**Repair (Alchemy-aligned):** sync `d1_migrations` with reality, then re-run Alchemy deploy. Alchemy has no separate “baseline” command — it only reads `d1_migrations.name`.
+
+1. Inspect what Alchemy will see:
+   ```bash
+   wrangler d1 execute skald-scan-bertyn-db --remote \
+     --command "SELECT id, name, applied_at FROM d1_migrations ORDER BY id;"
+   ```
+2. Confirm schema level (example — `0008` adds `sync_priority` on `manga_sources`):
+   ```bash
+   wrangler d1 execute skald-scan-bertyn-db --remote \
+     --command "PRAGMA table_info(manga_sources);"
+   ```
+3. For each migration whose DDL is **already** in the database but missing/wrong in `d1_migrations`, insert a row with the exact filename Alchemy expects (`name` must match the file under `packages/shared/drizzle/`):
+   ```bash
+   wrangler d1 execute skald-scan-bertyn-db --remote --command "
+   INSERT INTO d1_migrations (id, name, applied_at) VALUES
+     ('00001', '0000_initial.sql', datetime('now')),
+     ('00002', '0001_manga_fts.sql', datetime('now'));
+   "
+   ```
+   Include rows through `0007_dedup_and_recovery.sql` if that schema is present; add `0008_sync_priority.sql` only if `sync_priority` already exists. Prefer targeted `INSERT`s over wiping the table.
+4. Apply any remaining migrations via Alchemy (not wrangler):
+   ```bash
+   pnpm deploy:infra --profile bertyn
+   ```
+   If the journal stops at `0007`, this step applies `0008_sync_priority.sql` only.
 
 ---
 
