@@ -1,3 +1,22 @@
+function isAbsoluteCoverUrl(coverUrl: string): boolean {
+  return coverUrl.startsWith('http://')
+    || coverUrl.startsWith('https://')
+    || coverUrl.startsWith('//')
+}
+
+export function externalCoverProxyUrl(coverUrl?: string | null): string | null {
+  if (!coverUrl) {
+    return null
+  }
+
+  const trimmed = coverUrl.trim()
+  if (!trimmed || !isAbsoluteCoverUrl(trimmed)) {
+    return null
+  }
+
+  return `/api/cover/external?url=${encodeURIComponent(trimmed)}`
+}
+
 export function mangaCoverUrl(mangaId: string, coverUrl?: string | null): string | null {
   if (!coverUrl) {
     return null

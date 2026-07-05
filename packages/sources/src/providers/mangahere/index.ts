@@ -9,7 +9,7 @@
 //
 // All HTTP goes through the shared HttpClient (constructor-injectable for tests).
 
-import { load, wrap, type Query } from '../../html'
+import { absolutize, load, wrap, type Query } from '../../html'
 import { HttpClient, fetchText, SKALD_USER_AGENT } from '../../http'
 
 import { MangaStatus } from '../../constants'
@@ -139,7 +139,8 @@ export class MangaHereSource implements MangaSource {
         if (!id) return null
 
         const title = $el.find('p.manga-list-4-item-title > a').text().trim()
-        const coverUrl = $el.find('a > img').attr('src') ?? null
+        const rawCover = $el.find('a > img').attr('src') ?? null
+        const coverUrl = rawCover ? absolutize(this.baseUrl, rawCover) : null
         const description = $el.find('p').last().text().trim() || null
         const statusText = $el.find('p.manga-list-4-show-tag-list-2 > a').text()
 
@@ -170,7 +171,8 @@ export class MangaHereSource implements MangaSource {
 
     const title = $.find('span.detail-info-right-title-font').first().text().trim()
     const description = $.find('div.detail-info-right > p.fullcontent').text().trim() || null
-    const coverUrl = $.find('div.detail-info-cover > img').attr('src') ?? null
+    const rawCover = $.find('div.detail-info-cover > img').attr('src') ?? null
+    const coverUrl = rawCover ? absolutize(this.baseUrl, rawCover) : null
     const statusText = $.find('span.detail-info-right-title-tip').text()
 
     const tags = $.find('p.detail-info-right-tag-list > a')

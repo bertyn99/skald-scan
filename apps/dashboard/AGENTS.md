@@ -11,6 +11,7 @@ server/api/
   manga/                        CRUD + chapters + pages + cover + sources + fallback. Writes gated.
   mangadex/                     import.post.ts (enqueues), search.get.ts (public), import/status/.
   sources/                      search.get.ts, import.post.ts (multi-source import).
+  cover/external.get.ts         Proxied external cover thumbnails for admin import search (public).
   reading-progress/             Per-user progress. Authenticated.
   collections/                  User collections. Authenticated.
   storage/                      upload-url.post.ts (presigned R2), upload-zip.post.ts (extract-zip enqueue).
@@ -42,6 +43,33 @@ lib/auth.ts                     Browser Better Auth client (basePath: '/api/auth
 **Scheduled sync**: Nitro `scheduledTasks` in `nuxt.config.ts` (`*/30 * * * *`) calls `server/tasks/sync-chapters.ts` → `handleScheduledSync()`. There is no HTTP cron route.
 
 **Source row selection**: use `getPrimarySourceRow(db, mangaId)` — picks lowest `syncPriority`, falls back to most recently synced.
+
+## Cover images
+
+Two routes serve covers; do not conflate them.
+
+| Route | Purpose | Storage |
+|-------|---------|---------|
+| `GET /api/manga/:id/cover` | Library manga (canonical) | R2-first via `mirrorCoverToR2`; proxy fallback while mirroring |
+| `GET /api/cover/external?url=` | Admin import search previews | Ephemeral proxy only — **never** mirror to R2 |
+
+**Import search UI** (`app/pages/admin/import/`, `ImportCoverImage.vue`) must use `externalCoverProxyUrl()` from `app/utils/mangaCover.ts` — never hotlink provider CDNs in the browser (referer blocks).
+
+**Upstream fetch** — all external cover fetches go through `server/utils/cover.ts`:
+
+- `coverFetchHeaders(url)` — provider-specific `Referer` / cookies (MangaHere, MangaKakalot, etc.)
+- `fetchExternalCover(url, purpose)` — `purpose` is `'preview'` (import search) or `'library'` (mirror/proxy fallback)
+- `buildExternalCoverFetchInit()` — Cloudflare subrequest cache via `cf.cacheEverything` + `cacheTtlByStatus`
+
+**Caching layers** (preview path):
+
+1. **Edge subrequest** — `cf.cacheTtl`: 24h on 2xx, 5 min on 403/404, 0 on 5xx
+2. **Response headers** — preview: `max-age=3600, s-maxage=86400, stale-while-revalidate=604800` + weak `ETag` from URL
+3. **Negative cache** — upstream 403/404 returns cached 404 for 5 min (avoids hammering dead URLs during scroll)
+
+Library proxy fallback uses shorter TTLs (1h edge / 1h browser + SWR). Durable storage remains R2 via `mirrorCoverToR2` on import — do **not** store preview URLs in KV or R2.
+
+**Validation** — `normalizeExternalCoverUrl`, `isAllowedExternalCoverUrl` block localhost/private hosts before any fetch.
 
 ## Testing pattern (do not boot Nuxt)
 

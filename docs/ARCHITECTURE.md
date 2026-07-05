@@ -37,7 +37,7 @@ Auth is opt-in per handler via `requireAuthenticatedSession` / `requireAdminRole
 
 | Tier | Auth gate | Routes |
 |------|-----------|--------|
-| **Public** | None | `GET /api/manga/**`, covers, page images, CBZ download, `GET /api/health`, `GET /api/mangadex/search` |
+| **Public** | None | `GET /api/manga/**`, covers, `GET /api/cover/external`, page images, CBZ download, `GET /api/health`, `GET /api/mangadex/search` |
 | **User** | `requireAuthenticatedSession` | reading-progress, collections, profile, manga sources, sync-status |
 | **Admin** | `requireAdminRole` | manga CRUD, MangaDex/sources import, storage uploads, user management, stats, jobs |
 | **Auth infra** | Bypass middleware | `ALL /api/auth/**` (Better Auth catch-all) |

@@ -4,6 +4,7 @@ import { createError, defineEventHandler, getQuery } from 'h3'
 
 import {
   canonicalCoverApiPath,
+  externalCoverResponseHeaders,
   fetchExternalCover,
   isExternalCoverUrl,
   mirrorCoverToR2
@@ -57,17 +58,18 @@ export default defineEventHandler(async (event) => {
           .where(eq(manga.id, mangaId))
         object = await storage.get(objectKey)
       } else {
-        const proxied = await fetchExternalCover(record.coverUrl)
+        const proxied = await fetchExternalCover(record.coverUrl, 'library')
         if (!proxied.ok) {
           throw createError({ statusCode: 404, statusMessage: 'Cover image not found' })
         }
 
         return new Response(proxied.body, {
           status: 200,
-          headers: {
-            'Content-Type': proxied.headers.get('content-type') ?? 'image/jpeg',
-            'Cache-Control': 'public, max-age=86400'
-          }
+          headers: externalCoverResponseHeaders(
+            proxied.headers.get('content-type') ?? 'image/jpeg',
+            record.coverUrl,
+            'library'
+          )
         })
       }
     }

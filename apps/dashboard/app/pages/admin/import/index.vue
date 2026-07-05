@@ -131,7 +131,7 @@
           class="space-y-6"
         >
           <UCard
-            v-for="(group, groupIndex) in groups"
+            v-for="(group, groupIndex) in displayedGroups"
             :key="group.matchKey ?? group.metadataMatchKey ?? groupIndex"
             variant="subtle"
             :ui="{ body: 'p-4 space-y-4' }"
@@ -169,27 +169,11 @@
                 :key="`${entry.sourceId}-${entry.id}`"
                 class="flex gap-3 rounded-lg border border-default p-3"
               >
-                <div class="w-14 h-20 rounded-md overflow-hidden bg-muted shrink-0 ring ring-default">
-                  <NuxtImg
-                    v-if="entry.coverUrl"
-                    :src="entry.coverUrl"
-                    :alt="entry.title"
-                    width="56"
-                    height="80"
-                    sizes="56px"
-                    class="w-full h-full object-cover"
-                    loading="lazy"
-                  />
-                  <div
-                    v-else
-                    class="w-full h-full flex items-center justify-center"
-                  >
-                    <UIcon
-                      name="i-lucide-image"
-                      class="size-4 text-muted"
-                    />
-                  </div>
-                </div>
+                <AdminImportCoverImage
+                  :cover-url="entry.coverUrl"
+                  :alt="entry.title"
+                  size="sm"
+                />
 
                 <div class="min-w-0 flex-1 space-y-2">
                   <div>
@@ -241,7 +225,7 @@
           class="space-y-8"
         >
         <div
-          v-for="batch in results"
+          v-for="batch in displayedBatches"
           :key="batch.sourceId"
           class="space-y-3"
         >
@@ -281,27 +265,10 @@
               :ui="{ body: 'p-4' }"
             >
               <div class="flex gap-3">
-                <div class="w-16 h-24 rounded-md overflow-hidden bg-muted shrink-0 ring ring-default">
-                  <NuxtImg
-                    v-if="result.coverUrl"
-                    :src="result.coverUrl"
-                    :alt="result.title"
-                    width="64"
-                    height="96"
-                    sizes="64px"
-                    class="w-full h-full object-cover"
-                    loading="lazy"
-                  />
-                  <div
-                    v-else
-                    class="w-full h-full flex items-center justify-center"
-                  >
-                    <UIcon
-                      name="i-lucide-image"
-                      class="size-5 text-muted"
-                    />
-                  </div>
-                </div>
+                <AdminImportCoverImage
+                  :cover-url="result.coverUrl"
+                  :alt="result.title"
+                />
 
                 <div class="min-w-0 flex-1 space-y-2">
                   <div>
@@ -339,8 +306,19 @@
             </UCard>
           </div>
         </div>
+        </div>
+
+        <div
+          v-if="hasMoreResults"
+          ref="loadMoreSentinel"
+          class="flex justify-center py-6"
+        >
+          <UIcon
+            name="i-lucide-loader-2"
+            class="size-5 text-muted animate-spin"
+          />
+        </div>
       </div>
-    </div>
     </UPageBody>
   </UPage>
 </template>
@@ -463,6 +441,111 @@ const hasAnyError = computed(() =>
   results.value.some(batch => batch.error)
 )
 
+const RESULTS_PAGE_SIZE = 12
+const visibleCount = ref(RESULTS_PAGE_SIZE)
+const loadMoreSentinel = ref<HTMLElement | null>(null)
+
+const groupedEntryCount = computed(() =>
+  groups.value.reduce((sum, group) => sum + group.entries.length, 0)
+)
+
+const displayedGroups = computed(() => {
+  let remaining = visibleCount.value
+  const output: MangaSearchGroup[] = []
+
+  for (const group of groups.value) {
+    if (remaining <= 0) {
+      break
+    }
+
+    if (group.entries.length <= remaining) {
+      output.push(group)
+      remaining -= group.entries.length
+      continue
+    }
+
+    output.push({
+      ...group,
+      entries: group.entries.slice(0, remaining)
+    })
+    remaining = 0
+  }
+
+  return output
+})
+
+const displayedBatches = computed(() => {
+  let remaining = visibleCount.value
+  const output: SourceSearchBatch[] = []
+
+  for (const batch of results.value) {
+    if (remaining <= 0) {
+      break
+    }
+
+    if (batch.results.length <= remaining) {
+      output.push(batch)
+      remaining -= batch.results.length
+      continue
+    }
+
+    output.push({
+      ...batch,
+      results: batch.results.slice(0, remaining)
+    })
+    remaining = 0
+  }
+
+  return output
+})
+
+const totalVisibleItems = computed(() =>
+  viewMode.value === 'grouped' ? groupedEntryCount.value : totalResults.value
+)
+
+const hasMoreResults = computed(() =>
+  visibleCount.value < totalVisibleItems.value
+)
+
+function loadMoreResults() {
+  if (!hasMoreResults.value) {
+    return
+  }
+
+  visibleCount.value = Math.min(
+    visibleCount.value + RESULTS_PAGE_SIZE,
+    totalVisibleItems.value
+  )
+}
+
+watch(viewMode, () => {
+  visibleCount.value = RESULTS_PAGE_SIZE
+})
+
+let loadMoreObserver: IntersectionObserver | null = null
+
+onMounted(() => {
+  loadMoreObserver = new IntersectionObserver(
+    (entries) => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        loadMoreResults()
+      }
+    },
+    { rootMargin: '240px 0px' }
+  )
+})
+
+watch(loadMoreSentinel, (element, _, onCleanup) => {
+  if (!loadMoreObserver) {
+    return
+  }
+
+  if (element) {
+    loadMoreObserver.observe(element)
+    onCleanup(() => loadMoreObserver?.unobserve(element))
+  }
+})
+
 async function doSearch() {
   const q = query.value.trim()
   if (!q) return
@@ -473,6 +556,7 @@ async function doSearch() {
   searchErrorMessage.value = null
   hasSearched.value = true
   importStatus.value = null
+  visibleCount.value = RESULTS_PAGE_SIZE
 
   try {
     const response = await $fetch<SourceSearchResponse>('/api/sources/search', {
@@ -518,6 +602,7 @@ function getFetchErrorMessage(err: unknown): string {
 let pollingCancelled = false
 onUnmounted(() => {
   pollingCancelled = true
+  loadMoreObserver?.disconnect()
 })
 
 async function pollImportStatus(jobId: string, title: string) {

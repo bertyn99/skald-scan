@@ -794,6 +794,34 @@ Defined in `apps/dashboard/server/utils/storage.ts`. Path segments sanitize `/` 
 
 **Covers:** after mirror, `manga.cover_url` becomes `/api/manga/{id}/cover` (API serves from R2).
 
+### Cover proxy and caching
+
+External provider CDNs often block browser hotlinking (referer checks). skald-scan uses a **two-route model**:
+
+| Route | When | Durable storage |
+|-------|------|-----------------|
+| `GET /api/manga/{id}/cover` | Library manga | R2 (`manga/{id}/cover.webp`) via `mirrorCoverToR2` on import |
+| `GET /api/cover/external?url=` | Admin import search previews | None — ephemeral edge cache only |
+
+Implementation lives in `apps/dashboard/server/utils/cover.ts`:
+
+- **`coverFetchHeaders`** — upstream fetch with provider-specific `Referer` / cookies
+- **`fetchExternalCover(url, purpose)`** — `purpose`: `'preview'` (24h edge TTL on 2xx) or `'library'` (1h edge TTL on 2xx)
+- **`buildExternalCoverFetchInit`** — Cloudflare `cf.cacheEverything` + `cacheTtlByStatus` (403/404 cached 5 min at edge; 5xx not cached)
+
+**Response caching** (Worker → client):
+
+| Path | `Cache-Control` | Notes |
+|------|-----------------|-------|
+| Preview proxy | `max-age=3600, s-maxage=86400, stale-while-revalidate=604800` | Weak `ETag` from normalized URL |
+| Library proxy fallback | `max-age=3600, stale-while-revalidate=86400` | Until R2 mirror succeeds |
+| Upstream 403/404 (preview) | `max-age=300` | Negative cache — avoids repeat fetches while scrolling import results |
+| R2-backed cover | `max-age=31536000, immutable` | Canonical library path |
+
+Admin import UI (`ImportCoverImage.vue`) calls `externalCoverProxyUrl()` — never embeds raw provider URLs. Search results lazy-load in batches of 12 via `IntersectionObserver` on the import page.
+
+**Do not** mirror preview URLs to R2 or store image bytes in KV (`nitro-cache.ts` is JSON catalog lists only).
+
 ---
 
 ## Architecture strengths
