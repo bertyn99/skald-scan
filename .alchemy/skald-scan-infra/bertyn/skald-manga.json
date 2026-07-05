@@ -25,10 +25,40 @@
       "id": "skald-scan-bertyn-manga",
       "remote": false,
       "isDeployed": true
-    }
+    },
+    "lifecycle": [
+      {
+        "id": "expire-temp-uploads",
+        "enabled": true,
+        "conditions": {
+          "prefix": "temp/"
+        },
+        "deleteObjectsTransition": {
+          "condition": {
+            "type": "Age",
+            "maxAge": 604800
+          }
+        }
+      }
+    ]
   },
   "props": {
     "name": "skald-scan-bertyn-manga",
+    "lifecycle": [
+      {
+        "id": "expire-temp-uploads",
+        "enabled": true,
+        "conditions": {
+          "prefix": "temp/"
+        },
+        "deleteObjectsTransition": {
+          "condition": {
+            "type": "Age",
+            "maxAge": 604800
+          }
+        }
+      }
+    ],
     "dev": {
       "force": false
     }

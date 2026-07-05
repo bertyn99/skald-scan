@@ -9,7 +9,7 @@ server/api/
   auth/[...].ts                 Better Auth catch-all handler. Bypassed by middleware.
   admin/                        requireAdminRole gated. stats/, users/, jobs/, sources/health.
   manga/                        CRUD + chapters + pages + cover + sources + fallback. Writes gated.
-  mangadex/                     import.post.ts (enqueues), search.get.ts (public), import/status/.
+  mangadex/                     search.get.ts (public MangaDex search only).
   sources/                      search.get.ts, import.post.ts (multi-source import).
   cover/external.get.ts         Proxied external cover thumbnails for admin import search (public).
   reading-progress/             Per-user progress. Authenticated.

@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm'
 
 import { coverFetchHeaders } from '../utils/cover'
 import { type D1Binding, useDrizzle } from '../utils/drizzle'
+import { formatJobError } from '../utils/format-job-error'
 import { QueueRetryAfterError } from '../utils/queue-errors'
 import { getSource } from '../utils/sources'
 import {
@@ -121,7 +122,9 @@ export async function handleDownloadPages(
       message: 'Page download job failed',
       jobId: message.jobId,
       chapterId: message.chapterId,
-      error: String(error)
+      sourceId: message.sourceId,
+      sourceChapterId: message.sourceChapterId,
+      error: formatJobError(error)
     }))
     throw error
   }

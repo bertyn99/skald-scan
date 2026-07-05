@@ -4,7 +4,7 @@
   "fqn": "skald-scan-infra/bertyn/skald-db",
   "seq": 0,
   "data": {},
-  "status": "updating",
+  "status": "updated",
   "output": {
     "Symbol(alchemy::ResourceKind)": "cloudflare::D1Database",
     "Symbol(alchemy::ResourceID)": "skald-db",
@@ -58,57 +58,15 @@
       },
       {
         "id": "0006b_backfill_sources.sql",
-        "hash": "9665abf27a82eb72dee2d0f41f0b0707ce4e6ee0533468dc5e3785ae9a1753cb"
+        "hash": "965abb96e9d845e90b3d227256403fea40dd4a6dcd4062f5253aef8b82970668"
       },
       {
         "id": "0007_dedup_and_recovery.sql",
         "hash": "7f123a527c07eec9f1023337752264b1f0e66c8cb0e3bad2a3cdfc10b6e31666"
-      }
-    ],
-    "importFiles": [],
-    "dev": {
-      "force": true
-    }
-  },
-  "oldProps": {
-    "name": "skald-scan-bertyn-db",
-    "migrationsDir": "/home/bertyn/project/yggdraz/skald-scan/packages/shared/drizzle",
-    "migrationsFiles": [
-      {
-        "id": "0000_initial.sql",
-        "hash": "408d79ba6f572bce8e41f80616c632bbf364941d77cfb9b7d14b95caec628bb3"
       },
       {
-        "id": "0001_manga_fts.sql",
-        "hash": "786d5b7ad2eccd90f50d6c25f7196164679c6e6f80ae858e20492652fc8ab7b7"
-      },
-      {
-        "id": "0002_translations.sql",
-        "hash": "b708f7d474e0ccaa530d54d0bced7b22a8ced6145b4125c4a87850c38f329f86"
-      },
-      {
-        "id": "0003_translations_fts.sql",
-        "hash": "4651fc06e91d0ec26b8bdc9aee26f085507f71b5496eef70fb4b90176eff2b2e"
-      },
-      {
-        "id": "0004_backfill_translations.sql",
-        "hash": "dda52434f256729006859b448138568a52f02f83d4d4a7deed551366cf080ff2"
-      },
-      {
-        "id": "0005_remarkable_invisible_woman.sql",
-        "hash": "33edb778860adaf1139be439df6da724fcfecfe403427bca588cdc16351dd6a2"
-      },
-      {
-        "id": "0006_unique_smasher.sql",
-        "hash": "6f11bcad0973fee9e71e35c39c152e2d8d72bfea2a07d13ddf2ee6897a6c45a8"
-      },
-      {
-        "id": "0006b_backfill_sources.sql",
-        "hash": "ff718326ce46216897654d2b020616eb2598a845672036722589024582b4b285"
-      },
-      {
-        "id": "0007_dedup_and_recovery.sql",
-        "hash": "7f123a527c07eec9f1023337752264b1f0e66c8cb0e3bad2a3cdfc10b6e31666"
+        "id": "0008_sync_priority.sql",
+        "hash": "e22045312106f9d9f7ba4f11b5df91b543ff3398d0ed9bbb3b11f537d5b0049d"
       }
     ],
     "importFiles": [],

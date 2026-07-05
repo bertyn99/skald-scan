@@ -12,6 +12,12 @@ export function buildCatalogListCacheKey(
 
 export const CATALOG_LIST_CACHE_TTL_SECONDS = 120
 
+export async function invalidateCatalogListCache(): Promise<void> {
+  const storage = useStorage('cache')
+  const keys = await storage.getKeys('catalog:list:')
+  await Promise.all(keys.map(key => storage.removeItem(key)))
+}
+
 export async function getCachedCatalogList<T>(key: string): Promise<T | null> {
   return useStorage('cache').getItem<T>(key)
 }

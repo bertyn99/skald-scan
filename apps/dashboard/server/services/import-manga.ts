@@ -17,6 +17,16 @@ import { dispatchSyncQueueMessage, type SyncQueueRuntimeEnv } from '../utils/syn
 import { useDrizzle } from '../utils/drizzle'
 import { refreshTranslationsFromSource } from '../utils/translations'
 import { getSource } from '../utils/sources'
+import { markMangaSourceImportError } from './prepare-manga-import'
+import { invalidateCatalogListCache } from '../utils/nitro-cache'
+import {
+  ensureMangaReadyForImport,
+  findMangaIdByCanonicalMatchKey,
+  findSourceRowByProviderId,
+  findSourceRowOnManga,
+  mergeImportStubIntoOwner,
+  resolveImportMangaId
+} from './resolve-manga-import'
 
 export async function handleImportManga(
   message: ImportMangaQueueMessage,
@@ -28,6 +38,8 @@ export async function handleImportManga(
 
   const db = useDrizzle(env.DB)
   const languages = parseLanguageList(message.languages ?? DEFAULT_LANGUAGES)
+  let mangaId: string | null = message.libraryMangaId ?? null
+  let didMerge = false
 
   try {
     const source = getSource(message.sourceId)
@@ -44,58 +56,62 @@ export async function handleImportManga(
     const { title: originalTitle, lang: originalLang } = pickOriginalTitle(sourceManga.translations.titles)
     const matchKey = normalizeMatchKey(originalTitle)
 
-    const existingSource = await db.select({ mangaId: mangaSources.mangaId })
-      .from(mangaSources)
-      .where(and(
-        eq(mangaSources.sourceId, message.sourceId),
-        eq(mangaSources.sourceMangaId, message.sourceMangaId)
-      ))
-      .get()
+    const resolvedMangaId = await resolveImportMangaId(db, {
+      sourceId: message.sourceId,
+      sourceMangaId: message.sourceMangaId,
+      canonicalMatchKey: message.libraryMangaId ? null : matchKey,
+      libraryMangaId: message.libraryMangaId
+    })
 
-    let mangaId = existingSource?.mangaId ?? null
+    const isPreparedImport = Boolean(message.libraryMangaId)
+    const isNewManga = !resolvedMangaId
+    mangaId = resolvedMangaId ?? mangaId ?? crypto.randomUUID()
 
-    if (!mangaId && message.sourceId === SourceId.MangaDex) {
-      const existingManga = await db.select({ id: manga.id })
-        .from(manga)
-        .where(eq(manga.mangaDexId, message.sourceMangaId))
-        .get()
-      mangaId = existingManga?.id ?? null
-    }
-
-    // Cross-source dedup: if no source-specific match, try canonicalMatchKey
-    if (!mangaId && matchKey) {
-      const matchKeyMatch = await db.select({ id: manga.id })
-        .from(manga)
-        .where(eq(manga.canonicalMatchKey, matchKey))
-        .get()
-      if (matchKeyMatch) {
-        mangaId = matchKeyMatch.id
+    if (isPreparedImport && matchKey) {
+      const ownerMangaId = await findMangaIdByCanonicalMatchKey(db, matchKey)
+      if (ownerMangaId && ownerMangaId !== mangaId) {
+        didMerge = await mergeImportStubIntoOwner(
+          db,
+          mangaId,
+          ownerMangaId,
+          message.sourceId
+        )
+        if (didMerge) {
+          mangaId = ownerMangaId
+        }
       }
     }
 
-    const isNewManga = !mangaId
-    mangaId = mangaId ?? crypto.randomUUID()
+    if (isPreparedImport || !isNewManga) {
+      await ensureMangaReadyForImport(db, mangaId, {
+        title,
+        coverUrl,
+        status,
+        sourceId: message.sourceId,
+        sourceMangaId: message.sourceMangaId
+      })
+    }
+
+    const mangaValues = {
+      title,
+      description,
+      coverUrl,
+      status,
+      author,
+      artist,
+      tags: tagsJson,
+      mangaDexId: message.sourceId === SourceId.MangaDex ? message.sourceMangaId : null,
+      canonicalOriginalTitle: originalTitle,
+      canonicalOriginalLang: originalLang,
+      canonicalMatchKey: matchKey
+    }
 
     if (isNewManga) {
       if (matchKey) {
         const [inserted] = await db.insert(manga)
-          .values({
-            id: mangaId,
-            title,
-            description,
-            coverUrl,
-            status,
-            author,
-            artist,
-            tags: tagsJson,
-            mangaDexId: message.sourceId === SourceId.MangaDex ? message.sourceMangaId : null,
-            canonicalOriginalTitle: originalTitle,
-            canonicalOriginalLang: originalLang,
-            canonicalMatchKey: matchKey
-          })
+          .values({ id: mangaId, ...mangaValues })
           .onConflictDoUpdate({
             target: manga.canonicalMatchKey,
-            // Partial unique index manga_match_key_uniq (WHERE canonical_match_key IS NOT NULL).
             targetWhere: isNotNull(manga.canonicalMatchKey),
             set: { updatedAt: new Date() }
           })
@@ -104,23 +120,11 @@ export async function handleImportManga(
           mangaId = inserted.id
         }
       } else {
-        await db.insert(manga).values({
-          id: mangaId,
-          title,
-          description,
-          coverUrl,
-          status,
-          author,
-          artist,
-          tags: tagsJson,
-          mangaDexId: message.sourceId === SourceId.MangaDex ? message.sourceMangaId : null,
-          canonicalOriginalTitle: originalTitle,
-          canonicalOriginalLang: originalLang,
-          canonicalMatchKey: matchKey
-        })
+        await db.insert(manga).values({ id: mangaId, ...mangaValues })
       }
-    } else {
-      const isPrimarySource = existingSource !== undefined
+    } else if (!didMerge) {
+      const finalSourceRow = await findSourceRowOnManga(db, mangaId, message.sourceId)
+      const isPrimarySource = finalSourceRow !== undefined || isPreparedImport
 
       await db.update(manga)
         .set({
@@ -143,7 +147,7 @@ export async function handleImportManga(
         .where(eq(manga.id, mangaId))
     }
 
-    if (coverUrl && isExternalCoverUrl(coverUrl)) {
+    if (coverUrl && isExternalCoverUrl(coverUrl) && !didMerge) {
       try {
         if (await mirrorCoverToR2(env.STORAGE, mangaId, coverUrl)) {
           await db.update(manga)
@@ -162,8 +166,9 @@ export async function handleImportManga(
     }
 
     const languagesJson = JSON.stringify(languages)
+    const finalSourceRow = await findSourceRowOnManga(db, mangaId, message.sourceId)
 
-    if (!existingSource) {
+    if (!finalSourceRow) {
       await db.insert(mangaSources).values({
         id: crypto.randomUUID(),
         mangaId,
@@ -174,7 +179,7 @@ export async function handleImportManga(
         originalLang,
         matchKey,
         perLocaleTitles: JSON.stringify(sourceManga.translations.titles),
-        syncPriority: isNewManga ? 0 : null,
+        syncPriority: isNewManga && !didMerge ? 0 : null,
         autoSyncEnabled: true,
         syncStatus: SyncStatus.Syncing,
         languages: languagesJson
@@ -218,20 +223,17 @@ export async function handleImportManga(
         error: String(error)
       }))
 
-      await db.update(mangaSources)
-        .set({
-          syncStatus: SyncStatus.Error,
-          lastError: String(error)
-        })
-        .where(and(
-          eq(mangaSources.mangaId, mangaId),
-          eq(mangaSources.sourceId, message.sourceId)
-        ))
+      await markMangaSourceImportError(db, mangaId, message.sourceId, error)
     }
 
     await completeQueueJob(env.DB, message.jobId, { mangaId })
+    await invalidateCatalogListCache()
   } catch (error) {
-    await failQueueJob(env.DB, message.jobId, error)
+    const failedMangaId = mangaId ?? message.libraryMangaId
+    if (failedMangaId) {
+      await markMangaSourceImportError(db, failedMangaId, message.sourceId, error)
+    }
+    await failQueueJob(env.DB, message.jobId, error, failedMangaId ? { mangaId: failedMangaId } : undefined)
     throw error
   }
 }

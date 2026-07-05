@@ -68,9 +68,10 @@ alchemy.run.ts     Root IaC: D1, R2, KV, Queue.
 ## Multi-source sync flow
 
 ```
-POST /api/mangadex/import  or  POST /api/sources/import
+POST /api/sources/import
+  → prepareMangaImport()    stub manga + manga_sources in library
   → queue(import-manga)
-    → handleImportManga()     insert manga + manga_sources + translations
+    → handleImportManga()     enrich metadata + translations
     → queue(sync-chapters)
       → handleSyncChapters()  diff remote chapters, insert new ones
       → queue(download-pages) per new chapter

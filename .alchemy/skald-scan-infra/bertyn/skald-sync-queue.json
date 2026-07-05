@@ -2,7 +2,7 @@
   "kind": "cloudflare::Queue",
   "id": "skald-sync-queue",
   "fqn": "skald-scan-infra/bertyn/skald-sync-queue",
-  "seq": 3,
+  "seq": 5,
   "data": {},
   "status": "updated",
   "output": {
@@ -12,7 +12,7 @@
     "Symbol(alchemy::ResourceScope)": {
       "@scope": null
     },
-    "Symbol(alchemy::ResourceSeq)": 3,
+    "Symbol(alchemy::ResourceSeq)": 5,
     "type": "queue",
     "id": "aae5a48212894093baa1c31b9261c93f",
     "name": "skald-scan-bertyn-sync-queue",
@@ -20,8 +20,31 @@
       "deliveryDelay": 0,
       "messageRetentionPeriod": 345600
     },
+    "dlq": {
+      "Symbol(alchemy::ResourceKind)": "cloudflare::Queue",
+      "Symbol(alchemy::ResourceID)": "skald-sync-dlq",
+      "Symbol(alchemy::ResourceFQN)": "skald-scan-infra/bertyn/skald-sync-dlq",
+      "Symbol(alchemy::ResourceScope)": {
+        "@scope": null
+      },
+      "Symbol(alchemy::ResourceSeq)": 4,
+      "type": "queue",
+      "id": "e3b6435b800a44f094c5a2c7a3c3cf85",
+      "name": "skald-scan-bertyn-sync-dlq",
+      "settings": {
+        "deliveryDelay": 0,
+        "messageRetentionPeriod": 345600
+      },
+      "createdOn": "2026-07-02T15:19:46.417662Z",
+      "modifiedOn": "2026-07-02T15:19:46.417662Z",
+      "accountId": "7af936bd50d5d623605f7e5a552a2d6f",
+      "dev": {
+        "id": "skald-sync-dlq",
+        "remote": false
+      }
+    },
     "createdOn": "2026-06-17T11:42:31.370523Z",
-    "modifiedOn": "2026-06-17T11:42:31.370523Z",
+    "modifiedOn": "2026-07-02T15:19:50.576892Z",
     "accountId": "7af936bd50d5d623605f7e5a552a2d6f",
     "dev": {
       "id": "skald-sync-queue",
@@ -30,6 +53,29 @@
   },
   "props": {
     "name": "skald-scan-bertyn-sync-queue",
+    "dlq": {
+      "Symbol(alchemy::ResourceKind)": "cloudflare::Queue",
+      "Symbol(alchemy::ResourceID)": "skald-sync-dlq",
+      "Symbol(alchemy::ResourceFQN)": "skald-scan-infra/bertyn/skald-sync-dlq",
+      "Symbol(alchemy::ResourceScope)": {
+        "@scope": null
+      },
+      "Symbol(alchemy::ResourceSeq)": 4,
+      "type": "queue",
+      "id": "e3b6435b800a44f094c5a2c7a3c3cf85",
+      "name": "skald-scan-bertyn-sync-dlq",
+      "settings": {
+        "deliveryDelay": 0,
+        "messageRetentionPeriod": 345600
+      },
+      "createdOn": "2026-07-02T15:19:46.417662Z",
+      "modifiedOn": "2026-07-02T15:19:46.417662Z",
+      "accountId": "7af936bd50d5d623605f7e5a552a2d6f",
+      "dev": {
+        "id": "skald-sync-dlq",
+        "remote": false
+      }
+    },
     "dev": {
       "force": false
     }

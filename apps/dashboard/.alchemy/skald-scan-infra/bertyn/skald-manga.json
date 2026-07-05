@@ -4,7 +4,7 @@
   "fqn": "skald-scan-infra/bertyn/skald-manga",
   "seq": 1,
   "data": {},
-  "status": "created",
+  "status": "updated",
   "output": {
     "Symbol(alchemy::ResourceKind)": "cloudflare::R2Bucket",
     "Symbol(alchemy::ResourceID)": "skald-manga",
@@ -29,6 +29,21 @@
   },
   "props": {
     "name": "skald-scan-bertyn-manga",
+    "lifecycle": [
+      {
+        "id": "expire-temp-uploads",
+        "enabled": true,
+        "conditions": {
+          "prefix": "temp/"
+        },
+        "deleteObjectsTransition": {
+          "condition": {
+            "type": "Age",
+            "maxAge": 604800
+          }
+        }
+      }
+    ],
     "dev": {
       "force": true
     }

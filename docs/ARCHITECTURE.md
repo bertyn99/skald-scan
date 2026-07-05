@@ -74,9 +74,10 @@ Use `getPrimarySourceRow(db, mangaId)` for source selection — picks lowest `sy
 #### Multi-source sync pipeline
 
 ```
-POST /api/mangadex/import  or  POST /api/sources/import
+POST /api/sources/import
+  → prepareMangaImport()        insert stub manga + manga_sources immediately
   → queue("import-manga")
-    → handleImportManga()       fetch metadata via getSource(), insert manga + manga_sources + translations
+    → handleImportManga()       enrich metadata via getSource(), update manga + translations
     → queue("sync-chapters")
       → handleSyncChapters()    diff remote chapters, insert new ones
       → queue("download-pages") per new chapter
@@ -140,7 +141,7 @@ Stateless BFF (backend-for-frontend) proxy. No database of its own, no auth stor
 Browser → Reader server
            ├─ /api/proxy/[...]       Generic catch-all proxy → dashboard
            ├─ /api/mangadex/search   Server-side MangaDex search (calls dashboard)
-           └─ /api/mangadex/import   Server-side import trigger (requires Authorization)
+           └─ /api/sources/import   Multi-source import trigger (admin; reader proxies with Bearer)
 ```
 
 The proxy (`server/api/proxy/[...].ts`):

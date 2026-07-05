@@ -13,6 +13,9 @@
       "@scope": null
     },
     "Symbol(alchemy::ResourceSeq)": 0,
+    "limits": {
+      "cpu_ms": 300000
+    },
     "bindings": {
       "DB": {
         "Symbol(alchemy::ResourceKind)": "cloudflare::D1Database",
@@ -73,6 +76,27 @@
         "createdAt": 1781705750025,
         "modifiedAt": 1781705750025
       },
+      "CACHE": {
+        "Symbol(alchemy::ResourceKind)": "cloudflare::KVNamespace",
+        "Symbol(alchemy::ResourceID)": "skald-cache",
+        "Symbol(alchemy::ResourceFQN)": "skald-scan-infra/bertyn/skald-cache",
+        "Symbol(alchemy::ResourceScope)": {
+          "@scope": null
+        },
+        "Symbol(alchemy::ResourceSeq)": 2,
+        "type": "kv_namespace",
+        "namespaceId": "",
+        "title": "skald-scan-bertyn-cache",
+        "dev": {
+          "id": "skald-cache",
+          "remote": false
+        },
+        "createdAt": 1783003474129,
+        "modifiedAt": 1783003474129
+      },
+      "IMAGES": {
+        "type": "images"
+      },
       "SYNC_QUEUE": {
         "Symbol(alchemy::ResourceKind)": "cloudflare::Queue",
         "Symbol(alchemy::ResourceID)": "skald-sync-queue",
@@ -94,10 +118,10 @@
       "BETTER_AUTH_SECRET": {
         "@secret": {
           "version": "v1",
-          "ciphertext": "hj5cpeZvoWDFkhvJaNYsvzyJ1jdxohAoEes3An1FhRq/rd9dqnznhDb1yl4=",
-          "iv": "Ek4MlpMsui5I/zNJ",
-          "salt": "/m4963QKD5nAlSo0v3NX2g==",
-          "tag": "F6jlvhS2HImDYLzt2j6zCA=="
+          "ciphertext": "2sFC6+ZReQkjSLnkZBQ5tmT8gEgwWZ889nELMHIJcmXF4oyWkGWIHEE94bQ=",
+          "iv": "UCG3+phFUvIizWY0",
+          "salt": "1BXyaScu/BCrxUCuXtz6kA==",
+          "tag": "L3RHirOK3B85AdybXNGLiA=="
         }
       },
       "BETTER_AUTH_URL": "http://localhost:3000",
@@ -129,7 +153,50 @@
         "settings": {
           "batchSize": 5,
           "maxConcurrency": 5,
-          "maxRetries": 3
+          "maxRetries": 3,
+          "deadLetterQueue": {
+            "Symbol(alchemy::ResourceKind)": "cloudflare::Queue",
+            "Symbol(alchemy::ResourceID)": "skald-sync-dlq",
+            "Symbol(alchemy::ResourceFQN)": "skald-scan-infra/bertyn/skald-sync-dlq",
+            "Symbol(alchemy::ResourceScope)": {
+              "@scope": null
+            },
+            "Symbol(alchemy::ResourceSeq)": 3,
+            "type": "queue",
+            "id": "",
+            "name": "skald-scan-bertyn-sync-dlq",
+            "dev": {
+              "id": "skald-sync-dlq",
+              "remote": false
+            },
+            "createdOn": "2026-06-19T09:26:21.849Z",
+            "modifiedOn": "2026-06-19T09:26:21.849Z"
+          }
+        }
+      },
+      {
+        "queue": {
+          "Symbol(alchemy::ResourceKind)": "cloudflare::Queue",
+          "Symbol(alchemy::ResourceID)": "skald-sync-dlq",
+          "Symbol(alchemy::ResourceFQN)": "skald-scan-infra/bertyn/skald-sync-dlq",
+          "Symbol(alchemy::ResourceScope)": {
+            "@scope": null
+          },
+          "Symbol(alchemy::ResourceSeq)": 3,
+          "type": "queue",
+          "id": "",
+          "name": "skald-scan-bertyn-sync-dlq",
+          "dev": {
+            "id": "skald-sync-dlq",
+            "remote": false
+          },
+          "createdOn": "2026-06-19T09:26:21.849Z",
+          "modifiedOn": "2026-06-19T09:26:21.849Z"
+        },
+        "settings": {
+          "batchSize": 10,
+          "maxConcurrency": 2,
+          "maxRetries": 0
         }
       }
     ],
@@ -155,12 +222,15 @@
     "id": "dashboard",
     "format": "esm",
     "createdAt": 1781708375887,
-    "updatedAt": 1782743009195,
-    "url": "http://localhost:3000/",
+    "updatedAt": 1783255854476,
+    "url": "http://localhost:3001/",
     "routes": [],
     "domains": []
   },
   "props": {
+    "limits": {
+      "cpu_ms": 300000
+    },
     "bindings": {
       "DB": {
         "Symbol(alchemy::ResourceKind)": "cloudflare::D1Database",
@@ -221,6 +291,27 @@
         "createdAt": 1781705750025,
         "modifiedAt": 1781705750025
       },
+      "CACHE": {
+        "Symbol(alchemy::ResourceKind)": "cloudflare::KVNamespace",
+        "Symbol(alchemy::ResourceID)": "skald-cache",
+        "Symbol(alchemy::ResourceFQN)": "skald-scan-infra/bertyn/skald-cache",
+        "Symbol(alchemy::ResourceScope)": {
+          "@scope": null
+        },
+        "Symbol(alchemy::ResourceSeq)": 2,
+        "type": "kv_namespace",
+        "namespaceId": "",
+        "title": "skald-scan-bertyn-cache",
+        "dev": {
+          "id": "skald-cache",
+          "remote": false
+        },
+        "createdAt": 1783003474129,
+        "modifiedAt": 1783003474129
+      },
+      "IMAGES": {
+        "type": "images"
+      },
       "SYNC_QUEUE": {
         "Symbol(alchemy::ResourceKind)": "cloudflare::Queue",
         "Symbol(alchemy::ResourceID)": "skald-sync-queue",
@@ -242,10 +333,10 @@
       "BETTER_AUTH_SECRET": {
         "@secret": {
           "version": "v1",
-          "ciphertext": "cRbNeelVatan1xj69H9ppsQGEpwd5mxO18oTbj7STPJqnXdsN/ZsC6PAphI=",
-          "iv": "EJ0r5B2W5V5vIxSF",
-          "salt": "Qk0po3zIerlrwgK3qjg8sA==",
-          "tag": "jUvYHaqoQC5ElO5fhgcWag=="
+          "ciphertext": "iukGIKxvShXfhjKyana1fb1C8GCaBt2zHWy12/BHYm2lcz28QlpyWC5j2oc=",
+          "iv": "OUtX3IfqLQuKBBjZ",
+          "salt": "linFanpvCjhihq0CbtuVyg==",
+          "tag": "yt99jyAnXDAHBhGTkKdh+w=="
         }
       },
       "BETTER_AUTH_URL": "http://localhost:3000",
@@ -277,7 +368,50 @@
         "settings": {
           "batchSize": 5,
           "maxConcurrency": 5,
-          "maxRetries": 3
+          "maxRetries": 3,
+          "deadLetterQueue": {
+            "Symbol(alchemy::ResourceKind)": "cloudflare::Queue",
+            "Symbol(alchemy::ResourceID)": "skald-sync-dlq",
+            "Symbol(alchemy::ResourceFQN)": "skald-scan-infra/bertyn/skald-sync-dlq",
+            "Symbol(alchemy::ResourceScope)": {
+              "@scope": null
+            },
+            "Symbol(alchemy::ResourceSeq)": 3,
+            "type": "queue",
+            "id": "",
+            "name": "skald-scan-bertyn-sync-dlq",
+            "dev": {
+              "id": "skald-sync-dlq",
+              "remote": false
+            },
+            "createdOn": "2026-06-19T09:26:21.849Z",
+            "modifiedOn": "2026-06-19T09:26:21.849Z"
+          }
+        }
+      },
+      {
+        "queue": {
+          "Symbol(alchemy::ResourceKind)": "cloudflare::Queue",
+          "Symbol(alchemy::ResourceID)": "skald-sync-dlq",
+          "Symbol(alchemy::ResourceFQN)": "skald-scan-infra/bertyn/skald-sync-dlq",
+          "Symbol(alchemy::ResourceScope)": {
+            "@scope": null
+          },
+          "Symbol(alchemy::ResourceSeq)": 3,
+          "type": "queue",
+          "id": "",
+          "name": "skald-scan-bertyn-sync-dlq",
+          "dev": {
+            "id": "skald-sync-dlq",
+            "remote": false
+          },
+          "createdOn": "2026-06-19T09:26:21.849Z",
+          "modifiedOn": "2026-06-19T09:26:21.849Z"
+        },
+        "settings": {
+          "batchSize": 10,
+          "maxConcurrency": 2,
+          "maxRetries": 0
         }
       }
     ],
@@ -297,7 +431,7 @@
       "run_worker_first": false
     },
     "dev": {
-      "url": "http://localhost:3000/"
+      "url": "http://localhost:3001/"
     }
   }
 }

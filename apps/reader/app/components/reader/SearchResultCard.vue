@@ -61,7 +61,7 @@
 </template>
 
 <script setup lang="ts">
-import type { TriggerImportResponse } from '@skald-scan/shared'
+import type { ImportMangaResponse } from '@skald-scan/shared'
 
 interface MangaDexSearchItem {
   id: string
@@ -98,10 +98,24 @@ async function handleImport() {
   importState.value = 'importing'
 
   try {
-    const { jobId } = await $fetch<TriggerImportResponse>('/api/mangadex/import', {
+    const { jobId } = await $fetch<ImportMangaResponse>('/api/sources/import', {
       method: 'POST',
       headers: { Authorization: `Bearer ${token.value}` },
-      body: { mangaDexId: props.result.id }
+      body: {
+        sourceId: 'mangadex',
+        sourceMangaId: props.result.id,
+        title: props.result.title,
+        coverUrl: props.result.coverUrl,
+        status: props.result.status
+      }
+    })
+
+    importState.value = 'done'
+    toast.add({
+      title: 'Added to library',
+      description: `${props.result.title} is syncing in the background.`,
+      color: 'success',
+      icon: 'i-lucide-check-circle'
     })
 
     await pollImportStatus(jobId)
@@ -127,7 +141,7 @@ async function pollImportStatus(jobId: string) {
         status: string
         mangaId?: string
         error?: string
-      }>(`/api/proxy/mangadex/import/status/${jobId}`, {
+      }>(`/api/proxy/import/status/${jobId}`, {
         headers: { Authorization: `Bearer ${token.value!}` }
       })
 
@@ -136,20 +150,13 @@ async function pollImportStatus(jobId: string) {
       }
 
       if (status.status === 'completed') {
-        importState.value = 'done'
-        toast.add({
-          title: 'Import complete',
-          description: `${props.result.title} was added to the library.`,
-          color: 'success',
-          icon: 'i-lucide-check-circle'
-        })
         return
       }
 
       importState.value = 'error'
       toast.add({
-        title: 'Import failed',
-        description: status.error ?? 'Import failed',
+        title: 'Background sync failed',
+        description: status.error ?? 'Chapter sync failed, but the manga is in the library.',
         color: 'error',
         icon: 'i-lucide-alert-circle'
       })
@@ -158,13 +165,5 @@ async function pollImportStatus(jobId: string) {
       // Transient poll error — keep trying
     }
   }
-
-  importState.value = 'done'
-  toast.add({
-    title: 'Import queued',
-    description: 'Import is still running. Check the library shortly.',
-    color: 'info',
-    icon: 'i-lucide-clock'
-  })
 }
 </script>

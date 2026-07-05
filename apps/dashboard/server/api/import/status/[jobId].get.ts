@@ -2,6 +2,7 @@ import { processedJobs } from '@skald-scan/shared'
 import { eq } from 'drizzle-orm'
 import { createError, defineEventHandler, getRouterParam } from 'h3'
 
+import { parseJobErrorFromMetadata } from '../../../utils/format-job-error'
 import { useDrizzle, requireAdminRole } from '../../../utils/storage'
 
 export default defineEventHandler(async (event) => {
@@ -54,6 +55,8 @@ export default defineEventHandler(async (event) => {
         : 'failed' as const,
     progress,
     mangaId,
-    error: job.status === 'failed' ? job.metadata ?? undefined : undefined
+    error: job.status === 'failed'
+      ? parseJobErrorFromMetadata(job.metadata)
+      : undefined
   }
 })

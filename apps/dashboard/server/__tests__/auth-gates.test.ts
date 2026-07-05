@@ -1,4 +1,13 @@
-import { describe, it } from 'vitest'
+import { describe, it, vi } from 'vitest'
+
+vi.mock('../services/prepare-manga-import', () => ({
+  prepareMangaImport: vi.fn().mockResolvedValue({ mangaId: 'lib-1', created: true }),
+  markMangaSourceImportError: vi.fn().mockResolvedValue(undefined)
+}))
+
+vi.mock('../utils/sync-queue', () => ({
+  dispatchSyncQueueMessage: vi.fn().mockResolvedValue(undefined)
+}))
 
 import {
   createAdminEvent,
@@ -14,7 +23,7 @@ import mangaDelete from '../api/manga/[mangaId].delete'
 import chapterPost from '../api/manga/[mangaId]/chapters/index.post'
 import uploadUrl from '../api/storage/upload-url.post'
 import uploadZip from '../api/storage/upload-zip.post'
-import importPost from '../api/mangadex/import.post'
+import importPost from '../api/sources/import.post'
 import adminStats from '../api/admin/stats/index.get'
 import adminUsers from '../api/admin/users/index.get'
 import rolePut from '../api/admin/users/[id]/role.put'
@@ -136,19 +145,25 @@ describe('auth gates', () => {
     })
   })
 
-  describe('mangadex endpoints', () => {
-    it('rejects reader from POST /api/mangadex/import', async () => {
-      const event = createReaderEvent({ body: { mangaDexId: 'md-1' } })
+  describe('sources import endpoint', () => {
+    it('rejects reader from POST /api/sources/import', async () => {
+      const event = createReaderEvent({
+        body: { sourceId: 'mangadex', sourceMangaId: 'md-1' }
+      })
       await expectThrowWithStatus(403)(() => importPost(event))
     })
 
-    it('rejects anonymous from POST /api/mangadex/import', async () => {
-      const event = createAnonymousEvent({ body: { mangaDexId: 'md-1' } })
+    it('rejects anonymous from POST /api/sources/import', async () => {
+      const event = createAnonymousEvent({
+        body: { sourceId: 'mangadex', sourceMangaId: 'md-1' }
+      })
       await expectThrowWithStatus(401)(() => importPost(event))
     })
 
-    it('allows admin to pass auth gate on POST /api/mangadex/import', async () => {
-      const event = createAdminEvent({ body: { mangaDexId: 'md-1' } })
+    it('allows admin to pass auth gate on POST /api/sources/import', async () => {
+      const event = createAdminEvent({
+        body: { sourceId: 'mangadex', sourceMangaId: 'md-1', title: 'Test' }
+      })
       await expectAdminPassesGate(() => importPost(event))
     })
   })

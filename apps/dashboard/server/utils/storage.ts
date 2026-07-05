@@ -1,4 +1,5 @@
 import { ChapterStatus, chapters, manga, mangaSources, pages, processedJobs } from '@skald-scan/shared'
+import { formatJobError } from './format-job-error'
 import {
   buildCoverR2Key,
   buildPageR2Key,
@@ -25,6 +26,7 @@ export type ImportMangaQueueMessage = {
   jobId: string
   sourceId: string
   sourceMangaId: string
+  libraryMangaId?: string
   languages?: string[]
 }
 
@@ -366,13 +368,17 @@ export const completeQueueJob = async (
 export const failQueueJob = async (
   database: D1Binding,
   jobId: string,
-  error: unknown
+  error: unknown,
+  extraMetadata?: Record<string, unknown>
 ): Promise<void> => {
   const db = useDrizzle(database)
   await db.update(processedJobs)
     .set({
       status: 'failed',
-      metadata: JSON.stringify({ error: String(error) })
+      metadata: JSON.stringify({
+        error: formatJobError(error),
+        ...extraMetadata
+      })
     })
     .where(eq(processedJobs.jobId, jobId))
 }

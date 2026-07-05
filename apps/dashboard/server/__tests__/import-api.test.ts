@@ -1,11 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import importPostHandler from '../api/mangadex/import.post'
-import importStatusGetHandler from '../api/mangadex/import/status/[jobId].get'
+import importPostHandler from '../api/sources/import.post'
+import importStatusGetHandler from '../api/import/status/[jobId].get'
 
-const { mockGet, mockReadBody } = vi.hoisted(() => ({
+const { mockGet, mockReadBody, mockPrepareMangaImport, mockDispatchSyncQueueMessage } = vi.hoisted(() => ({
   mockGet: vi.fn(),
-  mockReadBody: vi.fn((event: { context?: { body?: unknown } }) => Promise.resolve(event.context?.body))
+  mockReadBody: vi.fn((event: { context?: { body?: unknown } }) => Promise.resolve(event.context?.body)),
+  mockPrepareMangaImport: vi.fn(),
+  mockDispatchSyncQueueMessage: vi.fn()
+}))
+
+vi.mock('../services/prepare-manga-import', () => ({
+  prepareMangaImport: mockPrepareMangaImport,
+  markMangaSourceImportError: vi.fn().mockResolvedValue(undefined)
+}))
+
+vi.mock('../utils/sync-queue', () => ({
+  dispatchSyncQueueMessage: mockDispatchSyncQueueMessage
 }))
 
 vi.mock('h3', async (importOriginal) => {
@@ -39,9 +50,6 @@ const createEvent = <T>(fixture: EventFixture): T => {
       cloudflare: {
         env: {
           DB: {},
-          MANGADEX_SYNC_QUEUE: {
-            send: vi.fn().mockResolvedValue(undefined)
-          },
           SYNC_QUEUE: {
             send: vi.fn().mockResolvedValue(undefined)
           },
@@ -58,14 +66,18 @@ const createEvent = <T>(fixture: EventFixture): T => {
   return eventObject as T
 }
 
-describe('MangaDex sync API routes', () => {
+describe('import API routes', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
     mockGet.mockReset()
+    mockPrepareMangaImport.mockReset()
+    mockPrepareMangaImport.mockResolvedValue({ mangaId: 'lib-manga-1', created: true })
+    mockDispatchSyncQueueMessage.mockReset()
+    mockDispatchSyncQueueMessage.mockResolvedValue(undefined)
   })
 
-  describe('POST /api/mangadex/import', () => {
-    it('queues an import job and returns jobId', async () => {
+  describe('POST /api/sources/import', () => {
+    it('queues an import job and returns library mangaId', async () => {
       const uuid: `${string}-${string}-${string}-${string}-${string}`
         = '00000000-0000-4000-8000-000000000099'
       vi.spyOn(crypto, 'randomUUID').mockReturnValue(uuid)
@@ -78,41 +90,82 @@ describe('MangaDex sync API routes', () => {
           SYNC_QUEUE: { send: queueSend },
           STORAGE: { put: vi.fn(), get: vi.fn() }
         },
-        body: { mangaDexId: 'md-test-123' }
+        body: {
+          sourceId: 'mangadex',
+          sourceMangaId: 'md-test-123',
+          title: 'Test Manga'
+        }
       })
 
       const result = await importPostHandler(event)
 
       expect(result.jobId).toBe(uuid)
-      expect(queueSend).toHaveBeenCalledTimes(1)
-      expect(queueSend).toHaveBeenCalledWith({
-        type: 'import-manga',
+      expect(result.mangaId).toBe('lib-manga-1')
+      expect(result.asyncImport).toBe(true)
+      expect(mockPrepareMangaImport).toHaveBeenCalledTimes(1)
+      expect(mockDispatchSyncQueueMessage).toHaveBeenCalledTimes(1)
+      expect(mockDispatchSyncQueueMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          SYNC_QUEUE: { send: queueSend }
+        }),
+        {
+          type: 'import-manga',
+          jobId: uuid,
+          sourceId: 'mangadex',
+          sourceMangaId: 'md-test-123',
+          libraryMangaId: 'lib-manga-1'
+        }
+      )
+    })
+
+    it('rejects request without sourceMangaId', async () => {
+      const event = createEvent<Parameters<typeof importPostHandler>[0]>({
+        auth: true,
+        body: { sourceId: 'mangadex' }
+      })
+
+      await expect(importPostHandler(event)).rejects.toThrow()
+    })
+
+    it('rejects request without sourceId', async () => {
+      const event = createEvent<Parameters<typeof importPostHandler>[0]>({
+        auth: true,
+        body: { sourceMangaId: 'md-1' }
+      })
+
+      await expect(importPostHandler(event)).rejects.toThrow()
+    })
+
+    it('returns library mangaId when side job dispatch fails', async () => {
+      const uuid: `${string}-${string}-${string}-${string}-${string}`
+        = '00000000-0000-4000-8000-000000000100'
+      vi.spyOn(crypto, 'randomUUID').mockReturnValue(uuid)
+      mockDispatchSyncQueueMessage.mockRejectedValueOnce(new Error('inline queue failed'))
+
+      const event = createEvent<Parameters<typeof importPostHandler>[0]>({
+        auth: true,
+        env: {
+          SYNC_QUEUE: { send: vi.fn() },
+          STORAGE: { put: vi.fn(), get: vi.fn() }
+        },
+        body: {
+          sourceId: 'mangahere',
+          sourceMangaId: 'pandora_hearts',
+          title: 'Pandora Hearts'
+        }
+      })
+
+      const result = await importPostHandler(event)
+
+      expect(result).toEqual({
         jobId: uuid,
-        sourceId: 'mangadex',
-        sourceMangaId: 'md-test-123'
+        mangaId: 'lib-manga-1',
+        asyncImport: true
       })
-    })
-
-    it('rejects request without mangaDexId', async () => {
-      const event = createEvent<Parameters<typeof importPostHandler>[0]>({
-        auth: true,
-        body: {}
-      })
-
-      await expect(importPostHandler(event)).rejects.toThrow()
-    })
-
-    it('rejects request with empty mangaDexId', async () => {
-      const event = createEvent<Parameters<typeof importPostHandler>[0]>({
-        auth: true,
-        body: { mangaDexId: '' }
-      })
-
-      await expect(importPostHandler(event)).rejects.toThrow()
     })
   })
 
-  describe('GET /api/mangadex/import/status/:jobId', () => {
+  describe('GET /api/import/status/:jobId', () => {
     it('returns queued status when job not found', async () => {
       mockGet.mockResolvedValue(null)
 
@@ -147,7 +200,7 @@ describe('MangaDex sync API routes', () => {
       mockGet.mockResolvedValue({
         jobId: 'job-2',
         status: 'completed',
-        metadata: JSON.stringify({ newChapters: 5, pagesCount: 100 })
+        metadata: JSON.stringify({ newChapters: 5, pagesCount: 100, mangaId: 'lib-1' })
       })
 
       const event = createEvent<Parameters<typeof importStatusGetHandler>[0]>({
@@ -159,15 +212,16 @@ describe('MangaDex sync API routes', () => {
 
       expect(result).toMatchObject({
         status: 'completed',
-        progress: { chapters: 5, pages: 100 }
+        progress: { chapters: 5, pages: 100 },
+        mangaId: 'lib-1'
       })
     })
 
-    it('returns failed status with error metadata', async () => {
+    it('returns failed status with parsed error metadata', async () => {
       mockGet.mockResolvedValue({
         jobId: 'job-3',
         status: 'failed',
-        metadata: JSON.stringify({ error: 'MangaDex API timeout' })
+        metadata: JSON.stringify({ error: 'Source API timeout' })
       })
 
       const event = createEvent<Parameters<typeof importStatusGetHandler>[0]>({
@@ -178,6 +232,7 @@ describe('MangaDex sync API routes', () => {
       const result = await importStatusGetHandler(event)
 
       expect(result.status).toBe('failed')
+      expect(result.error).toBe('Source API timeout')
     })
   })
 })

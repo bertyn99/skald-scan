@@ -471,7 +471,7 @@ Pages inherit `source_id` from their chapter (or default `mangadex`). `pages.r2_
 
 ### import-manga
 
-Triggered by `POST /api/mangadex/import` or `POST /api/sources/import`. Enqueues `import-manga`.
+Triggered by `POST /api/sources/import`. The handler calls `prepareMangaImport` synchronously (library row + `manga_sources`), then enqueues `import-manga`.
 
 ```mermaid
 sequenceDiagram

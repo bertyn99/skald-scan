@@ -57,13 +57,13 @@ All shapes defined in `apps/dashboard/server/utils/storage.ts` (`SyncQueueMessag
 ### 1. `import-manga`
 
 ```ts
-{ type: 'import-manga', jobId, sourceId, sourceMangaId, languages? }
+{ type: 'import-manga', jobId, sourceId, sourceMangaId, libraryMangaId?, languages? }
 ```
 
 | | |
 |---|---|
 | **Handler** | `server/services/import-manga.ts` |
-| **Producers** | `POST /api/mangadex/import`, `POST /api/sources/import`, `POST /api/admin/manga/bulk` |
+| **Producers** | `POST /api/sources/import`, `POST /api/admin/manga/bulk` |
 | **D1** | Upsert `manga`, `manga_sources`, `manga_translations` |
 | **R2** | Optional cover mirror → `manga/<id>/cover.webp` |
 | **Chains to** | `sync-chapters` (new jobId) |

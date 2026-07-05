@@ -72,17 +72,23 @@ export interface UpsertProgressRequest {
   updatedAt?: number;
 }
 
-// POST /api/mangadex/import
-export interface TriggerImportRequest {
-  mangaDexId: string;
-  // Optional per-manga language override. Defaults to DEFAULT_LANGUAGES when absent.
-  languages?: string[];
-}
-export interface TriggerImportResponse {
-  jobId: string;
+// POST /api/sources/import
+export interface ImportMangaRequest {
+  sourceId: string
+  sourceMangaId: string
+  title?: string
+  coverUrl?: string | null
+  status?: string | null
+  languages?: string[]
 }
 
-// GET /api/mangadex/import/:jobId/status
+export interface ImportMangaResponse {
+  jobId: string
+  mangaId: string
+  asyncImport: true
+}
+
+// GET /api/import/status/:jobId
 export interface ImportStatusResponse {
   status: 'queued' | 'processing' | 'completed' | 'failed';
   progress?: { chapters: number; pages: number };

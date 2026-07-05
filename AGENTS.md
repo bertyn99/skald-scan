@@ -100,7 +100,7 @@ When adding a handler, reuse these; do not reach into `event.context.cloudflare.
 |---|---|---|
 | Public catalog | `GET /api/manga/**`, pages, cover, `GET /api/cover/external`, CBZ download, `GET /api/health`, `GET /api/mangadex/search` | Anyone |
 | User | `GET/PUT /api/reading-progress`, `GET/POST /api/collections`, `GET /api/users/me`, `GET /api/manga/:id/sync-status` | Authenticated `reader` or `admin` (Bearer or cookie) |
-| Admin | `/api/manga` writes, `/api/mangadex/import`, `/api/sources/*`, `/api/storage/*`, `/api/admin/*` | `admin` role only |
+| Admin | `/api/manga` writes, `/api/sources/*`, `/api/storage/*`, `/api/admin/*` | `admin` role only |
 
 Reader proxy: `/api/proxy/<path>` → `dashboardUrl/api/<path>` (proxy normalizes missing `/api` prefix).
 
@@ -116,7 +116,7 @@ Reader proxy: `/api/proxy/<path>` → `dashboardUrl/api/<path>` (proxy normalize
 ## Multi-source sync flow
 
 ```
-POST /api/mangadex/import  or  POST /api/sources/import
+POST /api/sources/import
   → queue(import-manga)
     → handleImportManga()       fetch metadata via getSource(), insert manga + manga_sources + translations
     → queue(sync-chapters)

@@ -6,7 +6,7 @@ Public reader for end users. Server-side: stateless BFF proxy only. Client-side:
 
 - `server/api/proxy/[...].ts` — strips `/api/proxy`, normalizes to dashboard `/api/*`, forwards safelisted headers (including `Authorization`), sets per-origin CORS.
 - `server/api/mangadex/search.get.ts` — server-side MangaDex search via dashboard (public).
-- `server/api/mangadex/import.post.ts` — import trigger, requires `Authorization` header.
+- `server/api/sources/import.post.ts` — multi-source import trigger, requires `Authorization` header.
 - `lib/auth.ts` + `useAuthSession` — Better Auth client against dashboard `/api/auth` with Bearer token in `localStorage('skald-auth-token')`.
 - Catalog/pages are public via proxy; user routes require sign-in + Bearer on the client.
 

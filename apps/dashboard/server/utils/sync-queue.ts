@@ -4,6 +4,7 @@ import { handleImportManga } from '../services/import-manga'
 import { handleResolveFallback } from '../services/resolve-fallback'
 import { handleSyncChapters } from '../services/sync-chapters'
 import type { D1Binding } from './drizzle'
+import { createInlineQueuePool } from './inline-queue-pool'
 import type { CacheKvBinding, StorageBucketBinding, SyncQueueMessage } from './storage'
 
 type QueueBinding = {
@@ -17,9 +18,25 @@ export type SyncQueueRuntimeEnv = {
   CACHE?: CacheKvBinding
 }
 
+const INLINE_POOL_MESSAGE_TYPES = new Set<SyncQueueMessage['type']>([
+  'download-pages'
+])
+
+const DEFAULT_INLINE_QUEUE_CONCURRENCY = 3
+
 function shouldProcessQueueInline(): boolean {
   return import.meta.dev && process.env.NODE_ENV !== 'test'
 }
+
+function getInlineQueueConcurrency(): number {
+  const parsed = Number.parseInt(process.env.SKALD_QUEUE_INLINE_CONCURRENCY ?? '', 10)
+  if (Number.isFinite(parsed) && parsed > 0) {
+    return parsed
+  }
+  return DEFAULT_INLINE_QUEUE_CONCURRENCY
+}
+
+const inlineQueuePool = createInlineQueuePool(getInlineQueueConcurrency())
 
 async function processSyncQueueMessage(
   env: SyncQueueRuntimeEnv,
@@ -58,5 +75,12 @@ export async function dispatchSyncQueueMessage(
     return
   }
 
-  await processSyncQueueMessage(env, message)
+  const run = () => processSyncQueueMessage(env, message)
+
+  if (INLINE_POOL_MESSAGE_TYPES.has(message.type)) {
+    inlineQueuePool.schedule(run)
+    return
+  }
+
+  await run()
 }

@@ -48,20 +48,12 @@ export default defineEventHandler(async (event) => {
   }
 
   if (action === 'sync') {
-    const records = await db.select({
-      id: manga.id,
-      mangaDexId: manga.mangaDexId
-    })
-      .from(manga)
-      .where(inArray(manga.id, mangaIds))
-      .all()
-
     let queued = 0
-    for (const record of records) {
-      if (!record.mangaDexId) continue
-
-      const sourceRow = await getPrimarySourceRow(db, record.id)
-      if (!sourceRow) continue
+    for (const mangaId of mangaIds) {
+      const sourceRow = await getPrimarySourceRow(db, mangaId)
+      if (!sourceRow?.sourceMangaId) {
+        continue
+      }
 
       const jobId = crypto.randomUUID()
       await db.update(mangaSources)
@@ -76,9 +68,9 @@ export default defineEventHandler(async (event) => {
         {
           type: 'sync-chapters',
           jobId,
-          mangaId: record.id,
-          sourceId: 'mangadex',
-          sourceMangaId: record.mangaDexId
+          mangaId,
+          sourceId: sourceRow.sourceId,
+          sourceMangaId: sourceRow.sourceMangaId
         }
       )
       queued++
