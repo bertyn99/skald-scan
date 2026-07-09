@@ -28,6 +28,6 @@ export function useReader() {
     totalPages: readonly(totalPages),
     updateCurrentPage,
     onImageVisible,
-    setTotalPages: (n: number) => { totalPages.value = n },
+    setTotalPages: (n: number) => { totalPages.value = n }
   }
 }

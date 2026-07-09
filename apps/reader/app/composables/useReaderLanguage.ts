@@ -29,8 +29,10 @@ export function useReaderLanguage() {
   async function init(): Promise<void> {
     if (initialized.value) return
 
+    // Nuxt composables must be called before the first await in this function.
     const cookie = useCookie<string | null>(COOKIE_NAME)
     const token = useState<string | null>('auth-token')
+    const headers = useRequestHeaders(['accept-language'])
 
     // Authenticated users: always fetch the profile so a preference change
     // on another device wins over a stale local cookie.
@@ -57,10 +59,7 @@ export function useReaderLanguage() {
       return
     }
 
-    // SSR-side Accept-Language. useRequestHeaders is a Nuxt composable that
-    // returns {} on the client, which is fine — the cookie path above covers
-    // client-side returning users.
-    const headers = useRequestHeaders(['accept-language'])
+    // SSR-side Accept-Language ({} on the client — cookie path above covers that).
     const fromHeader = parseAcceptLanguage(headers['accept-language'])
     if (fromHeader) language.value = fromHeader
 

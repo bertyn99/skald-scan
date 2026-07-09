@@ -19,6 +19,7 @@
     "@iconify-json/simple-icons": "^1.2.75",
     "@nuxt/ui": "4.8.2",
     "@skald-scan/shared": "workspace:*",
+    "h3": "^1.15.11",
     "nuxt": "4.4.8",
     "tailwindcss": "^4.2.2"
   },

@@ -160,7 +160,7 @@ export function useOfflineCache() {
   async function refreshCachedChapters(): Promise<void> {
     try {
       const metas = await dbGetAll()
-      cachedChapterIds.value = new Set(metas.map((m) => m.chapterId))
+      cachedChapterIds.value = new Set(metas.map(m => m.chapterId))
     } catch {
       // IndexedDB access failure is non-critical
     }
@@ -171,7 +171,7 @@ export function useOfflineCache() {
    */
   async function getCachedChapters(): Promise<string[]> {
     const metas = await dbGetAll()
-    return metas.map((m) => m.chapterId)
+    return metas.map(m => m.chapterId)
   }
 
   /**
@@ -194,9 +194,9 @@ export function useOfflineCache() {
     if (!mangaRes.ok) return
 
     const mangaData = await mangaRes.json() as {
-      chapters: Array<{ id: string; pagesCount: number }>
+      chapters: Array<{ id: string, pagesCount: number }>
     }
-    const chapter = mangaData.chapters.find((c) => c.id === chapterId)
+    const chapter = mangaData.chapters.find(c => c.id === chapterId)
     if (!chapter) return
 
     const totalPages = chapter.pagesCount ?? 0
@@ -248,7 +248,7 @@ export function useOfflineCache() {
     const meta = await dbGet(chapterId)
 
     if (cache && meta) {
-      await Promise.all(meta.pageUrls.map((url) => cache.delete(url)))
+      await Promise.all(meta.pageUrls.map(url => cache.delete(url)))
     }
 
     await dbDelete(chapterId)
@@ -270,7 +270,7 @@ export function useOfflineCache() {
     const cache = await getCache()
     if (cache) {
       const keys = await cache.keys()
-      await Promise.all(keys.map((k) => cache.delete(k)))
+      await Promise.all(keys.map(k => cache.delete(k)))
     }
     await dbClear()
     cachedChapterIds.value = new Set()
@@ -296,7 +296,7 @@ export function useOfflineCache() {
       if (totalSize <= MAX_CACHE_BYTES * 0.9) break // stop at 90% of limit
 
       if (cache) {
-        await Promise.all(meta.pageUrls.map((url) => cache.delete(url)))
+        await Promise.all(meta.pageUrls.map(url => cache.delete(url)))
       }
       await dbDelete(meta.chapterId)
       totalSize -= meta.size
