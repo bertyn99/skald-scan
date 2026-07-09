@@ -2,7 +2,7 @@
   <Transition name="slide-down">
     <div
       v-if="!isOnline"
-      class="fixed top-0 left-0 right-0 z-[100] bg-amber-600 text-white text-center text-sm py-2 px-4"
+      class="fixed top-0 left-0 right-0 z-[100] bg-warning text-inverted text-center text-sm py-2 px-4 clip-cut-sm rounded-none"
     >
       You are offline — cached pages are still available
     </div>

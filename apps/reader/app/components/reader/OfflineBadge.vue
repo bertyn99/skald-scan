@@ -1,9 +1,12 @@
 <template>
   <span
     v-if="show"
-    class="inline-flex items-center gap-1 text-xs text-green-400"
+    class="inline-flex items-center gap-1 text-xs text-success"
   >
-    <UIcon name="i-lucide-wifi-off" class="size-3" />
+    <UIcon
+      name="i-lucide-wifi-off"
+      class="size-3"
+    />
     Available offline
   </span>
 </template>

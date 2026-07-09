@@ -1,9 +1,9 @@
 <template>
-  <UButton
+  <ReaderRavenButton
     variant="ghost"
     color="neutral"
     class="text-white hover:bg-white/10"
-    :icon="caching ? 'i-lucide-loader-circle' : 'i-lucide-download-spin'"
+    :icon="caching ? 'i-lucide-loader-circle' : 'i-lucide-download'"
     size="sm"
     :loading="downloading || caching"
     @click="download"
@@ -45,9 +45,14 @@ async function download() {
         caching.value = false
       })
     }
-  } catch {
-    // Download failure — UI stays in place, user can retry
-  } finally {
+  } catch (error) {
+    const toast = useToast()
+    toast.add({
+      title: 'Download failed',
+      description: error instanceof Error ? error.message : 'Please try again.',
+      color: 'error',
+      icon: 'i-lucide-alert-circle'
+    })
     downloading.value = false
   }
 }

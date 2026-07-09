@@ -1,7 +1,11 @@
 <template>
-  <UCard variant="subtle" :ui="{ body: 'p-4' }">
+  <UCard
+    variant="subtle"
+    :ui="{ body: 'p-4' }"
+    class="clip-cut-sm"
+  >
     <div class="flex gap-3">
-      <div class="w-16 h-24 rounded-md overflow-hidden bg-muted shrink-0 ring ring-default">
+      <div class="w-16 h-24 rounded-sm overflow-hidden bg-muted shrink-0 ring ring-default">
         <img
           v-if="result.coverUrl"
           :src="result.coverUrl"
@@ -9,18 +13,34 @@
           class="w-full h-full object-cover"
           loading="lazy"
         >
-        <div v-else class="w-full h-full flex items-center justify-center">
-          <UIcon name="i-lucide-image" class="size-5 text-muted" />
+        <div
+          v-else
+          class="w-full h-full flex items-center justify-center"
+        >
+          <UIcon
+            name="i-lucide-image"
+            class="size-5 text-muted"
+          />
         </div>
       </div>
 
       <div class="min-w-0 flex-1 space-y-2">
         <div>
-          <h3 class="text-sm font-semibold leading-snug line-clamp-2">{{ result.title }}</h3>
-          <p v-if="result.status" class="text-xs text-muted mt-0.5 capitalize">{{ result.status }}</p>
+          <h3 class="text-sm font-semibold leading-snug line-clamp-2">
+            {{ result.title }}
+          </h3>
+          <p
+            v-if="result.status"
+            class="text-xs text-muted mt-0.5 capitalize"
+          >
+            {{ result.status }}
+          </p>
         </div>
 
-        <p v-if="result.description" class="text-xs text-toned line-clamp-2">
+        <p
+          v-if="result.description"
+          class="text-xs text-toned line-clamp-2"
+        >
           {{ result.description }}
         </p>
 
@@ -33,7 +53,7 @@
         >
           In Library
         </UBadge>
-        <UButton
+        <ReaderRavenButton
           v-else-if="importState === 'error'"
           size="xs"
           color="error"
@@ -42,8 +62,8 @@
           @click="handleImport"
         >
           Failed — Retry
-        </UButton>
-        <UButton
+        </ReaderRavenButton>
+        <ReaderRavenButton
           v-else
           size="xs"
           color="primary"
@@ -54,7 +74,7 @@
           @click="handleImport"
         >
           {{ importState === 'importing' ? 'Importing...' : 'Import to Library' }}
-        </UButton>
+        </ReaderRavenButton>
       </div>
     </div>
   </UCard>

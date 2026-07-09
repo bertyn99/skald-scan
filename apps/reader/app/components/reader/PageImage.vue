@@ -13,12 +13,12 @@
       decoding="async"
       @load="loaded = true"
       @error="loaded = true"
-    />
+    >
     <div
       v-else
-      class="w-full h-full flex items-center justify-center bg-neutral-900"
+      class="w-full h-full flex items-center justify-center bg-elevated"
     >
-      <span class="text-neutral-600 text-sm font-mono">{{ pageNumber }}</span>
+      <span class="text-dimmed text-sm font-mono">{{ pageNumber }}</span>
     </div>
   </div>
 </template>
@@ -27,7 +27,6 @@
 const props = defineProps<{
   src: string
   pageNumber: number
-  totalPages: number
 }>()
 
 const emit = defineEmits<{
@@ -57,7 +56,7 @@ onMounted(() => {
     },
     {
       rootMargin: '200% 0px',
-      threshold: 0.1,
+      threshold: 0.1
     }
   )
 
