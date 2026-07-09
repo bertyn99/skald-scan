@@ -49,6 +49,7 @@ alchemy.run.ts     Root IaC: D1, R2, KV, Queue.
 - **[Queue deep dive](docs/QUEUE-DEEP-DIVE.md)** — sync pipeline, fan-out, DLQ, consumer tuning
 - **[Sources package](packages/sources/README.md)** — provider library, orchestrator, HttpClient, adding new providers
 - **[AGENTS.md](AGENTS.md)** — high-signal context for AI agents working in this repo
+- **[Design system](docs/DESIGN.md)** — Ember Raven design system: color tokens, typography, components, motion spec
 
 ## Tech stack
 

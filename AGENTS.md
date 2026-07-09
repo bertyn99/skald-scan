@@ -98,11 +98,25 @@ When adding a handler, reuse these; do not reach into `event.context.cloudflare.
 
 | Tier | Examples | Who |
 |---|---|---|
-| Public catalog | `GET /api/manga/**`, pages, cover, `GET /api/cover/external`, CBZ download, `GET /api/health`, `GET /api/mangadex/search` | Anyone |
+| Public catalog | `GET /api/manga/**`, pages, cover, `GET /api/cover/external`, CBZ download, `GET /api/health`, `GET /api/mangadex/search` | Anyone (guests included) |
 | User | `GET/PUT /api/reading-progress`, `GET/POST /api/collections`, `GET /api/users/me`, `GET /api/manga/:id/sync-status` | Authenticated `reader` or `admin` (Bearer or cookie) |
 | Admin | `/api/manga` writes, `/api/sources/*`, `/api/storage/*`, `/api/admin/*` | `admin` role only |
 
-Reader proxy: `/api/proxy/<path>` → `dashboardUrl/api/<path>` (proxy normalizes missing `/api` prefix).
+### Reader access model
+
+Guests (no account) can browse, search, read, and download freely. Only **server-side progress tracking** and the **bookshelf** require authentication:
+
+| Reader feature | Guest | Authenticated |
+|---|---|---|
+| Browse `/library`, `/search`, `/manga/:id` | ✅ Public | ✅ Public |
+| Read `/read/:mangaId/:chapterId` | ✅ Starts page 1 | ✅ Resumes saved position |
+| Download/offline (`useOfflineCache`) | ✅ Client-side | ✅ Client-side |
+| Progress sync (`useProgressSync`) | ❌ Skips (no token) | ✅ Debounced PUT |
+| Bookshelf (`/shelf`) | Sign-in CTA | ✅ Progress list |
+
+`useProgressSync` and the shelf page both check `useState('auth-token')` and skip API calls when no token exists. No 401s for guests.
+
+Reader proxy: `/api/proxy/<path>` → `dashboardUrl/api/<path>` (proxy normalizes missing `/api` prefix, forwards HTTP status codes).
 
 ## Drizzle / migrations
 
