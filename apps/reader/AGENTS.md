@@ -1,6 +1,6 @@
 # apps/reader
 
-Public reader for end users. Server-side: stateless BFF proxy only. Client-side: Bearer auth for user APIs (progress, preferences, MangaDex import).
+Public reader for end users. Server-side: stateless BFF proxy only. Client-side: Bearer auth for user APIs (progress, preferences). Readers only browse and read the local library — no source selection, no MangaDex search, no import. Source aggregation is a dashboard-only concern.
 
 ## Access model
 
@@ -12,7 +12,6 @@ Public reader for end users. Server-side: stateless BFF proxy only. Client-side:
 | Reading progress sync (server PUT) | ❌ Skipped silently | ✅ Debounced 500ms |
 | Resume from saved position | ❌ Starts page 1 | ✅ Fetches `GET /reading-progress/:id` |
 | Bookshelf (`/shelf`) | Sign-in CTA | ✅ Server progress list |
-| MangaDex import from search | ❌ Requires token | ✅ Bearer token |
 | Language preference persistence | Cookie only | ✅ Server + cookie |
 
 Guests can read everything freely. The only auth-gated features are **server-side progress tracking** and the **bookshelf**. `useProgressSync` and the shelf page both check `useState('auth-token')` and skip API calls when no token exists.
@@ -20,8 +19,6 @@ Guests can read everything freely. The only auth-gated features are **server-sid
 ## Architecture
 
 - `server/api/proxy/[...].ts` — strips `/api/proxy`, normalizes to dashboard `/api/*`, forwards safelisted headers (including `Authorization`), sets per-origin CORS. Forwards HTTP status codes via `new Response(body, { status })`.
-- `server/api/mangadex/search.get.ts` — server-side MangaDex search via dashboard (public).
-- `server/api/sources/import.post.ts` — multi-source import trigger, requires `Authorization` header.
 - `lib/auth.ts` + `useAuthSession` — Better Auth client against dashboard `/api/auth` with Bearer token in `localStorage('skald-auth-token')`. Hydrates `user` via `GET /api/proxy/users/me` after sign-in.
 - Catalog/pages are public via proxy; progress/bookshelf routes require sign-in + Bearer.
 
@@ -30,7 +27,7 @@ Guests can read everything freely. The only auth-gated features are **server-sid
 | Route | Notes |
 |-------|-------|
 | `/library` | Local catalog browse (public, no auth) |
-| `/search` | Local + MangaDex search; import requires token |
+| `/search` | Library search (public, no auth) |
 | `/manga/:id` | Detail + chapters + offline badges (public) |
 | `/read/:mangaId/:chapterId` | Fullscreen reader. Guests read freely; authenticated users get progress sync + resume. |
 | `/shelf` | Continue reading. **Auth-only** — guests see sign-in CTA, users see progress list. Not in main nav. |
