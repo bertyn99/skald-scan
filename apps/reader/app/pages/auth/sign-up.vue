@@ -1,24 +1,55 @@
 <template>
   <UContainer class="py-16 max-w-md mx-auto">
-    <UCard>
+    <UCard class="clip-cut-sm">
       <template #header>
-        <h1 class="text-xl font-semibold">Create account</h1>
+        <h1 class="font-display text-xl font-semibold tracking-tight">
+          Create account
+        </h1>
       </template>
-      <form class="space-y-4" @submit.prevent="submit">
+      <form
+        class="space-y-4"
+        @submit.prevent="submit"
+      >
         <UFormField label="Name">
           <UInput v-model="name" />
         </UFormField>
-        <UFormField label="Email" required>
-          <UInput v-model="email" type="email" />
+        <UFormField
+          label="Email"
+          required
+        >
+          <UInput
+            v-model="email"
+            type="email"
+          />
         </UFormField>
-        <UFormField label="Password" required>
-          <UInput v-model="password" type="password" />
+        <UFormField
+          label="Password"
+          required
+        >
+          <UInput
+            v-model="password"
+            type="password"
+          />
         </UFormField>
-        <UAlert v-if="errorMessage" color="error" variant="subtle" :title="errorMessage" />
-        <UButton type="submit" block :loading="loading">Sign up</UButton>
+        <UAlert
+          v-if="errorMessage"
+          color="error"
+          variant="subtle"
+          :title="errorMessage"
+        />
+        <ReaderRavenButton
+          type="submit"
+          block
+          :loading="loading"
+        >
+          Sign up
+        </ReaderRavenButton>
         <p class="text-sm text-center text-muted">
           Already have an account?
-          <NuxtLink to="/auth/sign-in" class="text-primary">Sign in</NuxtLink>
+          <NuxtLink
+            to="/auth/sign-in"
+            class="text-primary"
+          >Sign in</NuxtLink>
         </p>
       </form>
     </UCard>
