@@ -6,8 +6,8 @@
       class="absolute top-0 left-0 right-0 z-10 transition-opacity duration-300"
       :class="showOverlay ? 'opacity-100' : 'opacity-0 pointer-events-none'"
     >
-      <div class="flex items-center justify-between px-4 py-3 bg-gradient-to-b from-black/80 to-transparent">
-        <UButton
+      <div class="flex items-center justify-between px-4 py-3 bg-gradient-to-b from-black/80 to-transparent corners">
+        <ReaderRavenButton
           variant="ghost"
           color="neutral"
           class="text-white hover:bg-white/10"
@@ -15,12 +15,24 @@
           @click="navigateTo(`/manga/${mangaId}`)"
         />
         <div class="text-center text-white text-sm truncate mx-4">
-          <p class="font-medium">{{ chapterTitle }}</p>
-          <p class="text-white/60 text-xs">Ch. {{ chapterNumber }}</p>
+          <p class="font-medium">
+            {{ chapterTitle }}
+          </p>
+          <p class="text-white/60 text-xs">
+            Ch. {{ chapterNumber }}
+          </p>
         </div>
         <div class="flex items-center gap-1">
-          <ReaderDownloadButton :manga-id="mangaId" :chapter-id="chapterId" />
-          <UButton variant="ghost" color="neutral" class="text-white hover:bg-white/10" icon="i-lucide-settings" />
+          <ReaderDownloadButton
+            :manga-id="mangaId"
+            :chapter-id="chapterId"
+          />
+          <ReaderRavenButton
+            variant="ghost"
+            color="neutral"
+            class="text-white hover:bg-white/10"
+            icon="i-lucide-settings"
+          />
         </div>
       </div>
     </div>
@@ -30,8 +42,8 @@
       class="absolute bottom-0 left-0 right-0 z-10 transition-opacity duration-300"
       :class="showOverlay ? 'opacity-100' : 'opacity-0 pointer-events-none'"
     >
-      <div class="flex items-center justify-between px-4 py-3 bg-gradient-to-t from-black/80 to-transparent">
-        <UButton
+      <div class="flex items-center justify-between px-4 py-3 bg-gradient-to-t from-black/80 to-transparent corners">
+        <ReaderRavenButton
           v-if="prevChapterId"
           variant="ghost"
           color="neutral"
@@ -40,14 +52,14 @@
           @click="navigateTo(`/read/${mangaId}/${prevChapterId}`)"
         >
           Prev
-        </UButton>
+        </ReaderRavenButton>
         <span v-else />
 
         <span class="text-white text-sm font-mono">
           {{ currentPage }} / {{ totalPages }}
         </span>
 
-        <UButton
+        <ReaderRavenButton
           v-if="nextChapterId"
           variant="ghost"
           color="neutral"
@@ -57,7 +69,7 @@
           @click="navigateTo(`/read/${mangaId}/${nextChapterId}`)"
         >
           Next
-        </UButton>
+        </ReaderRavenButton>
         <span v-else />
       </div>
     </div>
@@ -78,7 +90,6 @@
           <ReaderPageImage
             :src="pageUrl(page)"
             :page-number="page"
-            :total-pages="totalPages"
             @visible="onPageVisible"
           />
         </div>
@@ -118,18 +129,19 @@ watch(showOverlay, (v) => {
   if (v) autoHideOverlay()
 })
 
-const { data: response } = await useFetch<{ manga: MangaFull; chapters: ChapterSummary[] }>(dashboardApi(`/manga/${mangaId}`))
-
-const { data: progressData } = await useFetch<{ lastPageRead: number; chapterId: string }>(
-  dashboardApi(`/reading-progress/${mangaId}`),
-  { default: () => ({ lastPageRead: 1, chapterId }) }
-)
+const { loggedIn } = useAuthSession()
+const { authedFetch } = useAuthedFetch()
 
 const progressSync = useProgressSync(
   () => mangaId,
   () => chapterId,
   () => totalPages.value
 )
+
+const { data: response } = await useFetch<{ manga: MangaFull, chapters: ChapterSummary[] }>(dashboardApi(`/manga/${mangaId}`))
+
+// Progress — guests start at page 1. Authenticated users fetch saved position on mount.
+const progressData = ref<{ lastPageRead: number, chapterId: string }>({ lastPageRead: 1, chapterId })
 
 // Wait for chapter data, then find current chapter and set state
 watchEffect(() => {
@@ -164,21 +176,27 @@ function scrollToPage(page: number) {
   el?.scrollIntoView({ behavior: 'instant' as ScrollBehavior })
 }
 
-// Keyboard navigation
-onMounted(() => {
+onMounted(async () => {
   const gate = canReadChapter(mangaId, chapterId)
   if (!gate.allowed) {
     navigateTo(`/manga/${mangaId}`)
     return
   }
 
-  if (
-    progressData.value?.chapterId === chapterId
-    && progressData.value.lastPageRead > 1
-    && progressData.value.lastPageRead <= totalPages.value
-  ) {
-    currentPage.value = progressData.value.lastPageRead
-    nextTick(() => scrollToPage(progressData.value!.lastPageRead))
+  // Resume from saved position — authenticated users only
+  if (loggedIn.value) {
+    try {
+      const saved = await authedFetch<{ lastPageRead: number, chapterId: string }>(
+        dashboardApi(`/reading-progress/${mangaId}`)
+      )
+      if (saved && saved.chapterId === chapterId && saved.lastPageRead > 1 && saved.lastPageRead <= totalPages.value) {
+        progressData.value = saved
+        currentPage.value = saved.lastPageRead
+        nextTick(() => scrollToPage(saved.lastPageRead))
+      }
+    } catch {
+      // Silent fail — progress fetch is non-critical
+    }
   }
 
   const handler = (e: KeyboardEvent) => {
