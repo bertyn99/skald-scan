@@ -15,8 +15,7 @@ const ALLOWED_FORWARD_HEADERS = new Set([
 // Origins allowed to make authenticated cross-origin requests to the reader
 // BFF. Populated from runtime config (dashboard + reader canonical URLs) plus
 // any configured preview deploys via env.
-function buildAllowedOrigins(): string[] {
-  const config = useRuntimeConfig()
+function buildAllowedOrigins(config: ReturnType<typeof useRuntimeConfig>): string[] {
   const readerUrl = config.public.readerUrl as string | undefined
   const dashboardUrl = config.public.dashboardUrl as string | undefined
   return [
@@ -38,7 +37,7 @@ function resolveCorsOrigin(reqOrigin: string | null, allowed: string[]): string 
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig()
   const dashboardUrl = config.public.dashboardUrl
-  const allowedOrigins = buildAllowedOrigins()
+  const allowedOrigins = buildAllowedOrigins(config)
 
   const reqOrigin = getHeader(event, 'origin') ?? null
   const corsOrigin = resolveCorsOrigin(reqOrigin, allowedOrigins)
@@ -105,5 +104,8 @@ export default defineEventHandler(async (event) => {
     }
   })
 
-  return response.body
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText
+  })
 })

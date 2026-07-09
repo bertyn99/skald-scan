@@ -9,6 +9,7 @@ export function useAuthSession() {
   }
 
   const authClient = createReaderAuthClient(config.public.dashboardUrl)
+  const user = ref<{ email: string, name?: string | null, role?: string, preferredLanguage?: string } | null>(null)
 
   async function signIn(email: string, password: string) {
     const result = await authClient.signIn.email({ email, password })
@@ -17,6 +18,7 @@ export function useAuthSession() {
     if (bearerToken) {
       token.value = bearerToken
       localStorage.setItem('skald-auth-token', bearerToken)
+      await hydrateUser()
     }
     return result
   }
@@ -32,6 +34,7 @@ export function useAuthSession() {
     if (bearerToken) {
       token.value = bearerToken
       localStorage.setItem('skald-auth-token', bearerToken)
+      await hydrateUser()
     }
     return result
   }
@@ -39,11 +42,30 @@ export function useAuthSession() {
   async function signOut() {
     await authClient.signOut()
     token.value = null
+    user.value = null
     localStorage.removeItem('skald-auth-token')
   }
 
-  const loggedIn = computed(() => !!token.value)
-  const user = ref<{ email: string } | null>(null)
+  async function hydrateUser() {
+    if (!token.value) {
+      user.value = null
+      return
+    }
+    try {
+      user.value = await $fetch<{ email: string, name: string | null, role: string, preferredLanguage: string } | { email: string }>(
+        dashboardApi('/users/me'),
+        { headers: { Authorization: `Bearer ${token.value}` } }
+      )
+    } catch {
+      user.value = null
+    }
+  }
 
-  return { loggedIn, user, signIn, signUp, signOut, token }
+  // Hydrate user on client-side load if token already exists
+  if (import.meta.client && token.value) {
+    hydrateUser()
+  }
+
+  const loggedIn = computed(() => !!token.value)
+  return { loggedIn, user, signIn, signUp, signOut, hydrateUser, token }
 }
