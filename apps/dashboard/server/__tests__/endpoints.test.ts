@@ -39,7 +39,8 @@ describe('GET /api/admin/health', () => {
       env: {
         DB: db,
         STORAGE: createMockR2(),
-        SYNC_QUEUE: createMockQueue()
+        SYNC_QUEUE: createMockQueue(),
+        SYNC_DOWNLOAD_QUEUE: createMockQueue()
       }
     })
 
@@ -48,7 +49,8 @@ describe('GET /api/admin/health', () => {
     expect(result.status).toBe('ok')
     expect(result.checks.db).toBe('ok')
     expect(result.checks.storage).toBe('ok')
-    expect(result.checks.queue).toBe('ok')
+    expect(result.checks.controlQueue).toBe('ok')
+    expect(result.checks.downloadQueue).toBe('ok')
   })
 
   it('requires admin role', async () => {
@@ -65,7 +67,8 @@ describe('GET /api/admin/health', () => {
       env: {
         DB: db,
         STORAGE: createMockR2(),
-        SYNC_QUEUE: createMockQueue()
+        SYNC_QUEUE: createMockQueue(),
+        SYNC_DOWNLOAD_QUEUE: createMockQueue()
       }
     })
 
@@ -147,8 +150,8 @@ describe('GET /api/reading-progress/:mangaId', () => {
       onBind: (args) => { capturedBindings.push(args) },
       allResult: {
         results: [
-          { id: 'p1', chapterId: 'c1', lastPageRead: 5, read: 0, lastReadAt: 1000 },
-          { id: 'p2', chapterId: 'c2', lastPageRead: 3, read: 1, lastReadAt: 2000 }
+          { id: 'p1', chapterId: 'c1', lastPageRead: 5, read: 0, lastReadAt: 1000, scrollPosition: 0.5, updatedAt: 1000 },
+          { id: 'p2', chapterId: 'c2', lastPageRead: 3, read: 1, lastReadAt: 2000, scrollPosition: 0.8, updatedAt: 2000 }
         ]
       }
     }])
@@ -183,7 +186,7 @@ describe('PUT /api/reading-progress', () => {
   it('upserts progress for new chapter', async () => {
     const db = createMockD1([
       { firstResult: null },
-      { runResult: { success: true } }
+      { allResult: { results: [{ updatedAt: 1234567890 }] } }
     ])
     const event = createAdminEvent({
       env: { DB: db },
@@ -192,12 +195,12 @@ describe('PUT /api/reading-progress', () => {
 
     const result = await putProgressHandler(event)
 
-    expect(result).toEqual({ success: true })
+    expect(result).toEqual({ success: true, updatedAt: new Date(1234567890) })
   })
 
-  it('skips update when server data is newer', async () => {
+  it('throws 409 when server data is newer', async () => {
     const db = createMockD1([
-      { firstResult: { updatedAt: Date.now() } }
+      { firstResult: { chapterId: 'c1', lastPageRead: 10, scrollPosition: 0.5, deviceLabel: 'web', updatedAt: Date.now() } }
     ])
     const event = createAdminEvent({
       env: { DB: db },
@@ -209,9 +212,7 @@ describe('PUT /api/reading-progress', () => {
       }
     })
 
-    const result = await putProgressHandler(event)
-
-    expect(result).toEqual({ success: true })
+    await expectThrowWithStatus(409)(() => putProgressHandler(event))
   })
 
   it('requires authentication', async () => {

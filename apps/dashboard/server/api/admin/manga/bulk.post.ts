@@ -4,16 +4,13 @@ import { createError, defineEventHandler } from 'h3'
 
 import {
   getCloudflareStorageEnv,
-  getDatabaseFromEvent,
   getPrimarySourceRow,
-  getStorageFromEvent,
-  getSyncQueueFromEvent,
   readEventBody,
   requireAdminRole,
   softDeleteMangaChapters,
   useDrizzle
 } from '../../../utils/storage'
-import { dispatchSyncQueueMessage } from '../../../utils/sync-queue'
+import { dispatchSyncQueueMessage, getSyncQueueRuntimeEnvFromEvent } from '../../../utils/sync-queue'
 
 type BulkBody = {
   action?: 'delete' | 'sync'
@@ -60,11 +57,7 @@ export default defineEventHandler(async (event) => {
         .set({ syncStatus: SyncStatus.Syncing })
         .where(eq(mangaSources.id, sourceRow.id))
       await dispatchSyncQueueMessage(
-        {
-          DB: getDatabaseFromEvent(event),
-          STORAGE: getStorageFromEvent(event),
-          SYNC_QUEUE: getSyncQueueFromEvent(event)
-        },
+        getSyncQueueRuntimeEnvFromEvent(event),
         {
           type: 'sync-chapters',
           jobId,

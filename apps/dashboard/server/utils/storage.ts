@@ -1,5 +1,6 @@
 import { ChapterStatus, chapters, manga, mangaSources, pages, processedJobs } from '@skald-scan/shared'
 import { formatJobError } from './format-job-error'
+import { buildJobClaimMetadata } from './parse-job-metadata'
 import {
   buildCoverR2Key,
   buildPageR2Key,
@@ -326,29 +327,37 @@ export const getPrimarySourceRow = async (
  *
  * Used by import-manga.ts, sync-chapters.ts, download-pages.ts, extract-zip.ts.
  */
+export type JobClaimContext = {
+  type: SyncQueueMessage['type']
+  mangaId?: string
+  chapterId?: string
+}
+
 export const claimQueueJob = async (
   database: D1Binding,
-  jobId: string
+  jobId: string,
+  context?: JobClaimContext
 ): Promise<boolean> => {
   // processed_jobs schema requires processed_at + claimed_at + status (NOT NULL).
   // Bind all three params; the UPSERT's WHERE clause gates reclaim to failed
   // rows and stuck processing rows (STUCK_CUTOFF_MS).
   const now = Date.now()
   const cutoff = now - STUCK_CUTOFF_MS
+  const claimMetadata = context ? buildJobClaimMetadata(context) : null
   const result = await database
     .prepare(
       `INSERT INTO processed_jobs (job_id, processed_at, claimed_at, status, metadata)
-       VALUES (?1, ?2, ?2, 'processing', NULL)
+       VALUES (?1, ?2, ?2, 'processing', ?4)
        ON CONFLICT (job_id) DO UPDATE
          SET processed_at = ?2,
              claimed_at = ?2,
              status = 'processing',
-             metadata = NULL
+             metadata = ?4
          WHERE processed_jobs.status = 'failed'
             OR (processed_jobs.status = 'processing' AND processed_jobs.claimed_at < ?3)
        RETURNING job_id`
     )
-    .bind(jobId, now, cutoff)
+    .bind(jobId, now, cutoff, claimMetadata)
     .first<{ job_id: string }>()
 
   return result?.job_id === jobId
@@ -359,16 +368,40 @@ export const claimQueueJob = async (
  *
  * Used by import-manga.ts, sync-chapters.ts, download-pages.ts (migrate when safe).
  */
+async function readJobMetadata(
+  database: D1Binding,
+  jobId: string
+): Promise<Record<string, unknown>> {
+  const db = useDrizzle(database)
+  const row = await db.select({ metadata: processedJobs.metadata })
+    .from(processedJobs)
+    .where(eq(processedJobs.jobId, jobId))
+    .get()
+
+  if (!row?.metadata) {
+    return {}
+  }
+
+  try {
+    return JSON.parse(row.metadata) as Record<string, unknown>
+  } catch {
+    return {}
+  }
+}
+
 export const completeQueueJob = async (
   database: D1Binding,
   jobId: string,
   metadata?: Record<string, unknown>
 ): Promise<void> => {
   const db = useDrizzle(database)
+  const existing = await readJobMetadata(database, jobId)
+  const merged = metadata ? { ...existing, ...metadata } : existing
+
   await db.update(processedJobs)
     .set({
       status: 'completed',
-      metadata: metadata ? JSON.stringify(metadata) : null
+      metadata: Object.keys(merged).length > 0 ? JSON.stringify(merged) : null
     })
     .where(eq(processedJobs.jobId, jobId))
 }
@@ -385,10 +418,12 @@ export const failQueueJob = async (
   extraMetadata?: Record<string, unknown>
 ): Promise<void> => {
   const db = useDrizzle(database)
+  const existing = await readJobMetadata(database, jobId)
   await db.update(processedJobs)
     .set({
       status: 'failed',
       metadata: JSON.stringify({
+        ...existing,
         error: formatJobError(error),
         ...extraMetadata
       })

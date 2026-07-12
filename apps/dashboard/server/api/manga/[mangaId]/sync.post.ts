@@ -3,15 +3,12 @@ import { eq, and, isNull } from 'drizzle-orm'
 import { createError, defineEventHandler } from 'h3'
 
 import {
-  getDatabaseFromEvent,
   getPrimarySourceRow,
   useDrizzle,
-  getStorageFromEvent,
-  getSyncQueueFromEvent,
   readEventParam,
   requireAdminRole
 } from '../../../utils/storage'
-import { dispatchSyncQueueMessage } from '../../../utils/sync-queue'
+import { dispatchSyncQueueMessage, getSyncQueueRuntimeEnvFromEvent } from '../../../utils/sync-queue'
 
 export default defineEventHandler(async (event) => {
   requireAdminRole(event)
@@ -45,11 +42,7 @@ export default defineEventHandler(async (event) => {
     .set({ syncStatus: SyncStatus.Syncing, lastError: null })
     .where(eq(mangaSources.id, sourceRow.id))
   await dispatchSyncQueueMessage(
-    {
-      DB: getDatabaseFromEvent(event),
-      STORAGE: getStorageFromEvent(event),
-      SYNC_QUEUE: getSyncQueueFromEvent(event)
-    },
+    getSyncQueueRuntimeEnvFromEvent(event),
     {
       type: 'sync-chapters',
       jobId,

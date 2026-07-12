@@ -3,8 +3,8 @@ import { parseLanguageList } from '@skald-scan/shared'
 import { createError, defineEventHandler } from 'h3'
 
 import { prepareMangaImport } from '../../services/prepare-manga-import'
-import { getDatabaseFromEvent, getStorageFromEvent, getSyncQueueFromEvent, readEventBody, requireAdminRole, useDrizzle } from '../../utils/storage'
-import { dispatchSyncQueueMessage } from '../../utils/sync-queue'
+import { readEventBody, requireAdminRole, useDrizzle } from '../../utils/storage'
+import { dispatchSyncQueueMessage, getSyncQueueRuntimeEnvFromEvent } from '../../utils/sync-queue'
 
 export default defineEventHandler(async (event): Promise<ImportMangaResponse> => {
   requireAdminRole(event)
@@ -36,11 +36,7 @@ export default defineEventHandler(async (event): Promise<ImportMangaResponse> =>
 
   try {
     await dispatchSyncQueueMessage(
-      {
-        DB: getDatabaseFromEvent(event),
-        STORAGE: getStorageFromEvent(event),
-        SYNC_QUEUE: getSyncQueueFromEvent(event)
-      },
+      getSyncQueueRuntimeEnvFromEvent(event),
       {
         type: 'import-manga',
         jobId,

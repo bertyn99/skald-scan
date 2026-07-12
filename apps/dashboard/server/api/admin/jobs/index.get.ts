@@ -1,8 +1,27 @@
 import { mangaSources, processedJobs } from '@skald-scan/shared'
-import { desc, eq } from 'drizzle-orm'
+import { desc, eq, isNotNull } from 'drizzle-orm'
 import { defineEventHandler, getQuery } from 'h3'
 
-import { getPrimarySourceRow, useDrizzle, requireAdminRole } from '../../../utils/storage'
+import {
+  jobQueueLabel,
+  jobTypeLabel,
+  parseJobMetadata,
+  summarizeJobs,
+  type JobQueue,
+  type JobStatus
+} from '../../../utils/parse-job-metadata'
+import { requireAdminRole, useDrizzle } from '../../../utils/storage'
+
+const SUMMARY_SAMPLE_LIMIT = 500
+const JOB_LIST_LIMIT = 100
+
+function isJobQueue(value: string | undefined): value is JobQueue {
+  return value === 'control' || value === 'download'
+}
+
+function isJobStatus(value: string | undefined): value is JobStatus {
+  return value === 'failed' || value === 'completed' || value === 'processing'
+}
 
 export default defineEventHandler(async (event) => {
   requireAdminRole(event)
@@ -10,50 +29,82 @@ export default defineEventHandler(async (event) => {
   const db = useDrizzle(event)
   const query = getQuery(event)
   const statusFilter = typeof query.status === 'string' ? query.status : undefined
+  const queueFilter = typeof query.queue === 'string' ? query.queue : undefined
 
   let jobsQuery = db.select({
     jobId: processedJobs.jobId,
     status: processedJobs.status,
     metadata: processedJobs.metadata,
-    processedAt: processedJobs.processedAt
+    processedAt: processedJobs.processedAt,
+    claimedAt: processedJobs.claimedAt
   })
     .from(processedJobs)
     .$dynamic()
 
-  if (statusFilter === 'failed' || statusFilter === 'completed' || statusFilter === 'processing') {
+  if (isJobStatus(statusFilter)) {
     jobsQuery = jobsQuery.where(eq(processedJobs.status, statusFilter))
   }
 
   const jobs = await jobsQuery
     .orderBy(desc(processedJobs.processedAt))
-    .limit(100)
+    .limit(JOB_LIST_LIMIT)
     .all()
 
-  // Resolve the canonical source row for every manga that has at least one source row.
-  // getPrimarySourceRow picks isPrimary first, falls back to most recently synced.
-  const mangaIds = await db.selectDistinct({ mangaId: mangaSources.mangaId })
+  const summarySample = await db.select({
+    status: processedJobs.status,
+    metadata: processedJobs.metadata
+  })
+    .from(processedJobs)
+    .orderBy(desc(processedJobs.processedAt))
+    .limit(SUMMARY_SAMPLE_LIMIT)
+    .all()
+
+  const syncErrorRows = await db.select({
+    mangaId: mangaSources.mangaId,
+    lastError: mangaSources.lastError,
+    syncStatus: mangaSources.syncStatus,
+    sourceId: mangaSources.sourceId
+  })
     .from(mangaSources)
+    .where(isNotNull(mangaSources.lastError))
+    .orderBy(desc(mangaSources.lastSyncedAt))
     .all()
 
-  const syncErrors: Array<{ mangaId: string, lastError: string | null, syncStatus: string | null }> = []
-  for (const { mangaId } of mangaIds) {
-    const sourceRow = await getPrimarySourceRow(db, mangaId)
-    if (sourceRow) {
-      syncErrors.push({
-        mangaId: sourceRow.mangaId,
-        lastError: sourceRow.lastError,
-        syncStatus: sourceRow.syncStatus
-      })
-    }
-  }
+  const enrichedJobs = jobs.map((job) => {
+    const parsed = parseJobMetadata(job.metadata, job.status)
 
-  return {
-    jobs: jobs.map(job => ({
+    return {
       jobId: job.jobId,
       status: job.status,
-      metadata: job.metadata,
-      processedAt: job.processedAt
-    })),
-    syncErrors: syncErrors.filter(s => s.lastError)
+      type: parsed.type,
+      typeLabel: jobTypeLabel(parsed.type),
+      queue: parsed.queue,
+      queueLabel: jobQueueLabel(parsed.queue),
+      mangaId: parsed.mangaId ?? null,
+      chapterId: parsed.chapterId ?? null,
+      detail: parsed.detail ?? null,
+      error: parsed.error ?? null,
+      processedAt: job.processedAt,
+      claimedAt: job.claimedAt
+    }
+  })
+
+  const filteredJobs = enrichedJobs.filter((job) => {
+    if (isJobQueue(queueFilter) && job.queue !== queueFilter) {
+      return false
+    }
+    return true
+  })
+
+  return {
+    summary: summarizeJobs(summarySample),
+    summarySampleSize: summarySample.length,
+    jobs: filteredJobs,
+    syncErrors: syncErrorRows.map(row => ({
+      mangaId: row.mangaId,
+      sourceId: row.sourceId,
+      lastError: row.lastError,
+      syncStatus: row.syncStatus
+    }))
   }
 })

@@ -16,7 +16,16 @@ vi.mock('../services/prepare-manga-import', () => ({
 }))
 
 vi.mock('../utils/sync-queue', () => ({
-  dispatchSyncQueueMessage: mockDispatchSyncQueueMessage
+  dispatchSyncQueueMessage: mockDispatchSyncQueueMessage,
+  getSyncQueueRuntimeEnvFromEvent: vi.fn((event: { context?: { cloudflare?: { env?: Record<string, unknown> } } }) => {
+    const env = event.context?.cloudflare?.env ?? {}
+    return {
+      DB: env.DB,
+      STORAGE: env.STORAGE,
+      SYNC_QUEUE: env.SYNC_QUEUE,
+      SYNC_DOWNLOAD_QUEUE: env.SYNC_DOWNLOAD_QUEUE ?? { send: vi.fn() }
+    }
+  })
 }))
 
 vi.mock('h3', async (importOriginal) => {
@@ -88,6 +97,7 @@ describe('import API routes', () => {
         auth: true,
         env: {
           SYNC_QUEUE: { send: queueSend },
+          SYNC_DOWNLOAD_QUEUE: { send: vi.fn().mockResolvedValue(undefined) },
           STORAGE: { put: vi.fn(), get: vi.fn() }
         },
         body: {
@@ -106,7 +116,8 @@ describe('import API routes', () => {
       expect(mockDispatchSyncQueueMessage).toHaveBeenCalledTimes(1)
       expect(mockDispatchSyncQueueMessage).toHaveBeenCalledWith(
         expect.objectContaining({
-          SYNC_QUEUE: { send: queueSend }
+          SYNC_QUEUE: { send: queueSend },
+          SYNC_DOWNLOAD_QUEUE: expect.objectContaining({ send: expect.any(Function) })
         }),
         {
           type: 'import-manga',

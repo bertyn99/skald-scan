@@ -33,7 +33,11 @@ export async function handleDownloadPages(
   message: DownloadPagesQueueMessage,
   env: DownloadPagesEnv
 ): Promise<void> {
-  if (!(await claimQueueJob(env.DB, message.jobId))) {
+  if (!(await claimQueueJob(env.DB, message.jobId, {
+    type: 'download-pages',
+    mangaId: message.mangaId,
+    chapterId: message.chapterId
+  }))) {
     return
   }
 

@@ -2,16 +2,12 @@ import { createError, defineEventHandler } from 'h3'
 
 import {
   buildTempZipR2Key,
-  getDatabaseFromEvent,
-  getStorageFromEvent,
-  getSyncDownloadQueueFromEvent,
-  getSyncQueueFromEvent,
   isZipLikeFileName,
   readEventBody,
   requireAdminRole,
   type ExtractZipQueueMessage
 } from '../../utils/storage'
-import { dispatchSyncQueueMessage } from '../../utils/sync-queue'
+import { dispatchSyncQueueMessage, getSyncQueueRuntimeEnvFromEvent } from '../../utils/sync-queue'
 
 type UploadZipBody = {
   mangaId?: string
@@ -61,9 +57,9 @@ export default defineEventHandler(async (event) => {
 
   const jobId = crypto.randomUUID()
   const tempR2Key = buildTempZipR2Key(jobId)
+  const queueEnv = getSyncQueueRuntimeEnvFromEvent(event)
 
-  const storage = getStorageFromEvent(event)
-  await storage.put(tempR2Key, fileBuffer, {
+  await queueEnv.STORAGE.put(tempR2Key, fileBuffer, {
     httpMetadata: {
       contentType: 'application/zip',
       cacheControl: 'private, max-age=0, no-store'
@@ -83,15 +79,7 @@ export default defineEventHandler(async (event) => {
     tempR2Key
   }
 
-  await dispatchSyncQueueMessage(
-    {
-      DB: getDatabaseFromEvent(event),
-      STORAGE: storage,
-      SYNC_QUEUE: getSyncQueueFromEvent(event),
-      SYNC_DOWNLOAD_QUEUE: getSyncDownloadQueueFromEvent(event)
-    },
-    queueMessage
-  )
+  await dispatchSyncQueueMessage(queueEnv, queueMessage)
 
   return {
     queued: true,

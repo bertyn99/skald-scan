@@ -3,14 +3,11 @@ import { and, eq, isNull } from 'drizzle-orm'
 import { createError, defineEventHandler } from 'h3'
 
 import {
-  getDatabaseFromEvent,
-  getStorageFromEvent,
-  getSyncQueueFromEvent,
   useDrizzle,
   readEventParam,
   requireAdminRole
 } from '../../../utils/storage'
-import { dispatchSyncQueueMessage } from '../../../utils/sync-queue'
+import { dispatchSyncQueueMessage, getSyncQueueRuntimeEnvFromEvent } from '../../../utils/sync-queue'
 
 export default defineEventHandler(async (event) => {
   requireAdminRole(event)
@@ -34,11 +31,7 @@ export default defineEventHandler(async (event) => {
   const jobId = crypto.randomUUID()
 
   await dispatchSyncQueueMessage(
-    {
-      DB: getDatabaseFromEvent(event),
-      STORAGE: getStorageFromEvent(event),
-      SYNC_QUEUE: getSyncQueueFromEvent(event)
-    },
+    getSyncQueueRuntimeEnvFromEvent(event),
     {
       type: 'resolve-fallback',
       jobId,

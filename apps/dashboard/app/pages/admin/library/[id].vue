@@ -219,7 +219,7 @@
         </div>
 
         <AdminChapterImportStats
-          v-if="mangaData.mangaDexId && chapterStats"
+          v-if="chapterStats"
           :stats="chapterStats"
           :sync="syncInfo"
         />

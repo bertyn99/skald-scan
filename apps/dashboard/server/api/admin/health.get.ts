@@ -4,6 +4,7 @@ import { createError, defineEventHandler } from 'h3'
 import {
   getDatabaseFromEvent,
   getStorageFromEvent,
+  getSyncDownloadQueueFromEvent,
   getSyncQueueFromEvent,
   requireAdminRole,
   useDrizzle
@@ -15,7 +16,8 @@ export default defineEventHandler(async (event) => {
   const checks: Record<string, 'ok' | 'error'> = {
     db: 'ok',
     storage: 'ok',
-    queue: 'ok'
+    controlQueue: 'ok',
+    downloadQueue: 'ok'
   }
 
   try {
@@ -35,7 +37,13 @@ export default defineEventHandler(async (event) => {
   try {
     getSyncQueueFromEvent(event)
   } catch {
-    checks.queue = 'error'
+    checks.controlQueue = 'error'
+  }
+
+  try {
+    getSyncDownloadQueueFromEvent(event)
+  } catch {
+    checks.downloadQueue = 'error'
   }
 
   let lastCronRun: string | null = null

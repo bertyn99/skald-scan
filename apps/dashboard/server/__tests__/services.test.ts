@@ -139,6 +139,7 @@ describe('handleExtractZip', () => {
     const db = createMockD1([
       { firstResult: { job_id: 'job-fail' } }, // atomic claim succeeds
       { firstResult: { source_id: 'mangadex' } }, // chapter sourceId lookup
+      { firstResult: null }, // readJobMetadata before failQueueJob
       { onBind: args => capturedBinds.push(args) } // failQueueJob update
     ])
     const storage = createMockR2()
@@ -186,6 +187,7 @@ describe('handleExtractZip', () => {
     const db = createMockD1([
       { firstResult: { job_id: 'job-empty' } }, // claim
       { firstResult: { source_id: 'mangadex' } }, // chapter sourceId lookup
+      { firstResult: null }, // readJobMetadata before failQueueJob
       { onBind: () => {} } // failQueueJob
     ])
     const storage = createMockR2({
@@ -284,6 +286,8 @@ describe('handleDownloadPages', () => {
     const db = createMockD1([
       { firstResult: { job_id: 'job-dl-fail' } }, // atomic claim
       {}, // chapters status update (Processing)
+      {}, // chapters status update (Unavailable) on failure
+      { firstResult: null }, // readJobMetadata before failQueueJob
       { onBind: args => capturedBinds.push(args) } // failQueueJob
     ])
 

@@ -3,8 +3,8 @@ import { manga, mangaSources, parseLanguageList } from '@skald-scan/shared'
 import { and, eq, isNull } from 'drizzle-orm'
 import { createError, defineEventHandler } from 'h3'
 
-import { getPrimarySourceRow, useDrizzle, readEventParam, readEventBody, requireAdminRole, getDatabaseFromEvent, getStorageFromEvent, getSyncQueueFromEvent } from '../../../utils/storage'
-import { dispatchSyncQueueMessage } from '../../../utils/sync-queue'
+import { getPrimarySourceRow, useDrizzle, readEventParam, readEventBody, requireAdminRole } from '../../../utils/storage'
+import { dispatchSyncQueueMessage, getSyncQueueRuntimeEnvFromEvent } from '../../../utils/sync-queue'
 
 export default defineEventHandler(async (event) => {
   requireAdminRole(event)
@@ -45,11 +45,7 @@ export default defineEventHandler(async (event) => {
     .where(eq(mangaSources.id, sourceRow.id))
   if (target.mangaDexId) {
     await dispatchSyncQueueMessage(
-      {
-        DB: getDatabaseFromEvent(event),
-        STORAGE: getStorageFromEvent(event),
-        SYNC_QUEUE: getSyncQueueFromEvent(event)
-      },
+      getSyncQueueRuntimeEnvFromEvent(event),
       {
         type: 'sync-chapters',
         jobId: crypto.randomUUID(),

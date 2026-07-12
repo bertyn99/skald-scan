@@ -32,7 +32,7 @@ export async function handleImportManga(
   message: ImportMangaQueueMessage,
   env: SyncQueueRuntimeEnv
 ): Promise<void> {
-  if (!(await claimQueueJob(env.DB, message.jobId))) {
+  if (!(await claimQueueJob(env.DB, message.jobId, { type: 'import-manga' }))) {
     return
   }
 

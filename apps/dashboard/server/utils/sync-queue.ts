@@ -1,3 +1,5 @@
+import type { H3Event } from 'h3'
+
 import { handleDownloadPages } from '../services/download-pages'
 import { handleExtractZip } from '../services/extract-zip'
 import { handleImportManga } from '../services/import-manga'
@@ -6,14 +8,36 @@ import { handleSyncChapters } from '../services/sync-chapters'
 import type { D1Binding } from './drizzle'
 import { createInlineQueuePool } from './inline-queue-pool'
 import { isDownloadQueueMessage, queueBindingForMessage } from './queue-routing'
-import type { CacheKvBinding, QueueBinding, StorageBucketBinding, SyncQueueMessage } from './storage'
+import {
+  getCloudflareStorageEnv,
+  getDatabaseFromEvent,
+  getStorageFromEvent,
+  getSyncDownloadQueueFromEvent,
+  getSyncQueueFromEvent,
+  type CacheKvBinding,
+  type QueueBinding,
+  type StorageBucketBinding,
+  type SyncQueueMessage
+} from './storage'
 
 export type SyncQueueRuntimeEnv = {
   DB: D1Binding
   STORAGE: StorageBucketBinding
   SYNC_QUEUE: QueueBinding
-  SYNC_DOWNLOAD_QUEUE?: QueueBinding
+  SYNC_DOWNLOAD_QUEUE: QueueBinding
   CACHE?: CacheKvBinding
+}
+
+/** Full queue worker env from an HTTP handler — includes the download queue binding. */
+export function getSyncQueueRuntimeEnvFromEvent(event: H3Event): SyncQueueRuntimeEnv {
+  const cfEnv = getCloudflareStorageEnv(event)
+  return {
+    DB: getDatabaseFromEvent(event),
+    STORAGE: getStorageFromEvent(event),
+    SYNC_QUEUE: getSyncQueueFromEvent(event),
+    SYNC_DOWNLOAD_QUEUE: getSyncDownloadQueueFromEvent(event),
+    ...(cfEnv.CACHE ? { CACHE: cfEnv.CACHE } : {})
+  }
 }
 
 const DEFAULT_INLINE_QUEUE_CONCURRENCY = 3

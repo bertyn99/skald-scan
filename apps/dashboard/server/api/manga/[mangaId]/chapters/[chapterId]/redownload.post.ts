@@ -4,17 +4,13 @@ import { createError, defineEventHandler } from 'h3'
 
 import { getSource } from '../../../../../utils/sources'
 import {
-  getDatabaseFromEvent,
-  getStorageFromEvent,
-  getSyncDownloadQueueFromEvent,
-  getSyncQueueFromEvent,
   purgeChapterStorage,
   readEventBody,
   readEventParam,
   requireAdminRole,
   useDrizzle
 } from '../../../../../utils/storage'
-import { dispatchSyncQueueMessage } from '../../../../../utils/sync-queue'
+import { dispatchSyncQueueMessage, getSyncQueueRuntimeEnvFromEvent } from '../../../../../utils/sync-queue'
 
 export default defineEventHandler(async (event) => {
   requireAdminRole(event)
@@ -99,7 +95,7 @@ export default defineEventHandler(async (event) => {
   }
   try {
     await purgeChapterStorage(
-      { STORAGE: getStorageFromEvent(event), DB: getDatabaseFromEvent(event) },
+      getSyncQueueRuntimeEnvFromEvent(event),
       [chapterId]
     )
 
@@ -119,12 +115,7 @@ export default defineEventHandler(async (event) => {
     const jobId = crypto.randomUUID()
 
     await dispatchSyncQueueMessage(
-      {
-        DB: getDatabaseFromEvent(event),
-        STORAGE: getStorageFromEvent(event),
-        SYNC_QUEUE: getSyncQueueFromEvent(event),
-        SYNC_DOWNLOAD_QUEUE: getSyncDownloadQueueFromEvent(event)
-      },
+      getSyncQueueRuntimeEnvFromEvent(event),
       {
         type: 'download-pages',
         jobId,
