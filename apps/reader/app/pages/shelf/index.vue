@@ -90,17 +90,28 @@
       </UButton>
     </div>
 
-    <!-- Shelf grid -->
+    <!-- Shelf with continue card -->
     <div
       v-else
-      class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-6"
+      class="space-y-6"
     >
-      <ReaderMangaCard
-        v-for="item in mangaList"
-        :key="item.mangaId"
-        :manga="toCard(item)"
-        :to="`/read/${item.mangaId}/${item.chapterId}`"
+      <ReaderContinueCard
+        v-if="continueItem"
+        :manga-id="continueItem.mangaId"
+        :title="continueItem.title"
+        :cover-url="continueItem.coverUrl"
+        :chapter-id="continueItem.chapterId"
+        :chapter-number="continueItem.chapterNumber"
+        :last-page-read="continueItem.lastPageRead"
       />
+      <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-6">
+        <ReaderMangaCard
+          v-for="item in mangaList"
+          :key="item.mangaId"
+          :manga="toCard(item)"
+          :to="`/read/${item.mangaId}/${item.chapterId}`"
+        />
+      </div>
     </div>
   </UContainer>
 </template>
@@ -127,6 +138,7 @@ const { authedFetch } = useAuthedFetch()
 const mangaList = ref<ProgressItem[]>([])
 const pending = ref(false)
 const error = ref(false)
+const continueItem = computed(() => mangaList.value[0] ?? null)
 
 async function loadShelf() {
   if (!loggedIn.value) return

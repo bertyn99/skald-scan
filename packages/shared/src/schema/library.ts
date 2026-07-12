@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm'
 import {
   index,
   integer,
@@ -57,6 +58,8 @@ export const readingProgress = sqliteTable(
     lastPageRead: integer('last_page_read').default(0),
     read: integer('read', { mode: 'boolean' }).notNull().default(false),
     progressPercent: real('progress_percent').default(0),
+    scrollPosition: real('scroll_position'),
+    deviceLabel: text('device_label'),
     lastReadAt: integer('last_read_at', { mode: 'timestamp_ms' }),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).$defaultFn(now),
     updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).$defaultFn(now).$onUpdate(now)
@@ -64,5 +67,32 @@ export const readingProgress = sqliteTable(
   (table) => [
     index('reading_progress_user_manga_idx').on(table.userId, table.mangaId),
     uniqueIndex('reading_progress_user_chapter_idx').on(table.userId, table.chapterId)
+  ]
+)
+
+// Per-user reading preferences. mangaId=null means global default.
+// Partial unique indexes handle SQLite NULL semantics (NULL ≠ NULL).
+export const readingPreferences = sqliteTable(
+  'reading_preferences',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id),
+    mangaId: text('manga_id')
+      .references(() => manga.id, { onDelete: 'cascade' }),
+    readingMode: text('reading_mode').notNull(),
+    quality: text('quality').notNull(),
+    precacheEnabled: integer('precache_enabled', { mode: 'boolean' }).notNull().default(true),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).$defaultFn(now),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).$defaultFn(now).$onUpdate(now)
+  },
+  (table) => [
+    uniqueIndex('reading_prefs_user_manga')
+      .on(table.userId, table.mangaId)
+      .where(sql`manga_id IS NOT NULL`),
+    uniqueIndex('reading_prefs_user_global')
+      .on(table.userId)
+      .where(sql`manga_id IS NULL`)
   ]
 )

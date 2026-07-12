@@ -189,6 +189,13 @@ export function useOfflineCache() {
     const cache = await getCache()
     if (!cache) return
 
+    // Clean up old URL pattern entries (pre-standardization)
+    const oldKeys = await cache.keys()
+    await Promise.all(
+      oldKeys
+        .filter(k => k.url.includes('/api/proxy/manga/') && k.url.includes('/pages/'))
+        .map(k => cache.delete(k))
+    )
     // Fetch manga detail to get page count
     const mangaRes = await fetch(`/api/proxy/manga/${mangaId}`)
     if (!mangaRes.ok) return
@@ -207,7 +214,7 @@ export function useOfflineCache() {
     let totalSize = 0
 
     for (let page = 1; page <= totalPages; page++) {
-      const url = `/api/proxy/manga/${mangaId}/chapters/${chapterId}/pages/${page}`
+      const url = `/api/pages/${mangaId}/${chapterId}/${page}?w=800`
       pageUrls.push(url)
 
       // Only fetch if not already cached

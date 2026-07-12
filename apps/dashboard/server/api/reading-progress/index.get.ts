@@ -19,6 +19,9 @@ export default defineEventHandler(async (event) => {
     chapterId: readingProgress.chapterId,
     lastPageRead: readingProgress.lastPageRead,
     lastReadAt: readingProgress.lastReadAt,
+    scrollPosition: readingProgress.scrollPosition,
+    read: readingProgress.read,
+    updatedAt: readingProgress.updatedAt,
     chapterNumber: chapters.chapterNumber
   })
     .from(readingProgress)
@@ -62,7 +65,10 @@ export default defineEventHandler(async (event) => {
       chapterId: row.chapterId,
       chapterNumber: row.chapterNumber,
       lastPageRead: row.lastPageRead,
-      lastReadAt: row.lastReadAt ?? 0
+      lastReadAt: row.lastReadAt ?? 0,
+      scrollPosition: row.scrollPosition,
+      read: row.read,
+      updatedAt: row.updatedAt
     }
   })
 

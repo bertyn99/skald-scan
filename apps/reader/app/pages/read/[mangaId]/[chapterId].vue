@@ -1,6 +1,11 @@
 <template>
   <div class="fixed inset-0 bg-black z-50 flex flex-col">
     <ReaderOfflineBanner />
+    <ReaderConflictBanner
+      :current-page="currentPage"
+      :scroll-position="currentScrollPosition"
+      @resolve="onResolveConflict"
+    />
     <!-- Top overlay: controls -->
     <div
       class="absolute top-0 left-0 right-0 z-10 transition-opacity duration-300"
@@ -32,6 +37,7 @@
             color="neutral"
             class="text-white hover:bg-white/10"
             icon="i-lucide-settings"
+            @click="showSettings = true"
           />
         </div>
       </div>
@@ -74,18 +80,27 @@
       </div>
     </div>
 
+    <ReaderSettingsPanel
+      :open="showSettings"
+      :manga-id="mangaId"
+      @close="showSettings = false"
+    />
+
     <!-- Page images -->
     <div
       ref="scrollContainer"
-      class="flex-1 overflow-y-auto"
+      class="flex-1"
+      :style="readingMode.containerStyle.value"
       @click="showOverlay = !showOverlay"
+      @scroll="onScroll"
     >
-      <div class="max-w-4xl mx-auto">
+      <div :class="innerClass">
         <div
           v-for="page in totalPages"
           :key="page"
           class="relative"
           :data-page="page"
+          :style="readingMode.pageWrapperStyle.value"
         >
           <ReaderPageImage
             :src="pageUrl(page)"
@@ -99,18 +114,21 @@
 </template>
 
 <script setup lang="ts">
+import { ReadingMode } from '@skald-scan/shared'
 import type { MangaFull, ChapterSummary } from '@skald-scan/shared'
 
 definePageMeta({ layout: false })
 
 const route = useRoute()
-const mangaId = route.params.mangaId as string
-const chapterId = route.params.chapterId as string
+const mangaId = computed(() => route.params.mangaId as string)
+const chapterId = computed(() => route.params.chapterId as string)
 
 useHead({ title: 'Reading — Skald Scan' })
 
 const showOverlay = ref(true)
+const showSettings = ref(false)
 const currentPage = ref(1)
+const currentScrollPosition = ref<number | null>(null)
 const totalPages = ref(0)
 const chapterNumber = ref(0)
 const chapterTitle = ref('')
@@ -119,6 +137,8 @@ const nextChapterId = ref<string | null>(null)
 const scrollContainer = ref<HTMLElement | null>(null)
 
 let overlayTimer: ReturnType<typeof setTimeout> | null = null
+let scrollTimer: ReturnType<typeof setTimeout> | null = null
+let keyHandler: ((e: KeyboardEvent) => void) | null = null
 
 function autoHideOverlay() {
   if (overlayTimer) clearTimeout(overlayTimer)
@@ -129,26 +149,24 @@ watch(showOverlay, (v) => {
   if (v) autoHideOverlay()
 })
 
-const { loggedIn } = useAuthSession()
-const { authedFetch } = useAuthedFetch()
-
 const progressSync = useProgressSync(
-  () => mangaId,
-  () => chapterId,
+  () => mangaId.value,
+  () => chapterId.value,
   () => totalPages.value
 )
 
-const { data: response } = await useFetch<{ manga: MangaFull, chapters: ChapterSummary[] }>(dashboardApi(`/manga/${mangaId}`))
+const { currentPrefs, fetch: fetchPrefs } = useReadingPreferences(() => mangaId.value)
 
-// Progress — guests start at page 1. Authenticated users fetch saved position on mount.
-const progressData = ref<{ lastPageRead: number, chapterId: string }>({ lastPageRead: 1, chapterId })
+const { data: response } = await useFetch<{ manga: MangaFull, chapters: ChapterSummary[] }>(
+  () => dashboardApi(`/manga/${mangaId.value}`)
+)
 
-// Wait for chapter data, then find current chapter and set state
+// Reactive on chapterId — re-runs on cross-chapter navigation
 watchEffect(() => {
   const chapters = response.value?.chapters
   if (!chapters) return
   const sorted = [...chapters].sort((a, b) => a.chapterNumber - b.chapterNumber)
-  const idx = sorted.findIndex(c => c.id === chapterId)
+  const idx = sorted.findIndex(c => c.id === chapterId.value)
   if (idx === -1) return
 
   const chapter = sorted[idx]
@@ -161,56 +179,141 @@ watchEffect(() => {
   nextChapterId.value = idx < sorted.length - 1 ? sorted[idx + 1]?.id ?? null : null
 })
 
+const readingMode = useReadingMode(
+  computed(() => currentPrefs.value.readingMode),
+  scrollContainer
+)
+
+const innerClass = computed(() => {
+  const mode = currentPrefs.value.readingMode
+  if (mode === ReadingMode.RtlPaged || mode === ReadingMode.LtrPaged) {
+    return 'flex w-full'
+  }
+  return 'max-w-4xl mx-auto'
+})
+
+useSmartPreload(
+  () => mangaId.value,
+  nextChapterId,
+  computed(() => currentPrefs.value.precacheEnabled)
+)
+
 function pageUrl(page: number): string {
-  const width = import.meta.client && window.innerWidth <= 768 ? 400 : 800
-  return `/api/pages/${mangaId}/${chapterId}/${page}?w=${width}`
+  const qualityWidth: Record<string, number> = { low: 400, standard: 800, high: 1200 }
+  const w = qualityWidth[currentPrefs.value.quality] ?? 800
+  return `/api/pages/${mangaId.value}/${chapterId.value}/${page}?w=${w}`
 }
 
 function onPageVisible(page: number) {
   currentPage.value = page
-  progressSync.onPageChange(page)
+  progressSync.onPageChange(page, currentScrollPosition.value)
+}
+
+function onScroll() {
+  const el = scrollContainer.value
+  if (!el) return
+  if (scrollTimer) clearTimeout(scrollTimer)
+  scrollTimer = setTimeout(() => {
+    currentScrollPosition.value = el.scrollTop
+  }, 150)
+}
+
+async function onResolveConflict(useServer: boolean) {
+  const result = await progressSync.resolveConflict(
+    currentPage.value,
+    currentScrollPosition.value,
+    useServer
+  )
+  if (useServer && result) {
+    currentPage.value = result.lastPageRead
+    nextTick(() => {
+      if (result.scrollPosition != null && scrollContainer.value) {
+        scrollContainer.value.scrollTop = result.scrollPosition
+      } else {
+        scrollToPage(result.lastPageRead)
+      }
+    })
+  }
 }
 
 function scrollToPage(page: number) {
   const el = scrollContainer.value?.querySelector(`[data-page="${page}"]`)
-  el?.scrollIntoView({ behavior: 'instant' as ScrollBehavior })
+  el?.scrollIntoView({ behavior: 'instant', block: 'start', inline: 'start' } as ScrollOptions)
+}
+
+function applyRestoredProgress(saved: { lastPageRead: number, scrollPosition: number | null }) {
+  if (saved.lastPageRead > 1 && saved.lastPageRead <= totalPages.value) {
+    currentPage.value = saved.lastPageRead
+    nextTick(() => {
+      if (saved.scrollPosition != null && scrollContainer.value) {
+        scrollContainer.value.scrollTop = saved.scrollPosition
+      } else {
+        scrollToPage(saved.lastPageRead)
+      }
+    })
+  }
 }
 
 onMounted(async () => {
-  const gate = canReadChapter(mangaId, chapterId)
+  const mId = mangaId.value
+  const cId = chapterId.value
+  const gate = canReadChapter(mId, cId)
   if (!gate.allowed) {
-    navigateTo(`/manga/${mangaId}`)
+    navigateTo(`/manga/${mId}`)
     return
   }
 
-  // Resume from saved position — authenticated users only
-  if (loggedIn.value) {
-    try {
-      const saved = await authedFetch<{ lastPageRead: number, chapterId: string }>(
-        dashboardApi(`/reading-progress/${mangaId}`)
-      )
-      if (saved && saved.chapterId === chapterId && saved.lastPageRead > 1 && saved.lastPageRead <= totalPages.value) {
-        progressData.value = saved
-        currentPage.value = saved.lastPageRead
-        nextTick(() => scrollToPage(saved.lastPageRead))
-      }
-    } catch {
-      // Silent fail — progress fetch is non-critical
-    }
+  try {
+    // Fetch reading preferences (server or localStorage)
+    await fetchPrefs()
+
+    // Restore reading position — server for authed, localStorage for guests
+    const saved = await progressSync.restoreProgress()
+    if (saved) applyRestoredProgress(saved)
+  } catch (err) {
+    console.error('Reader init failed', err)
   }
 
-  const handler = (e: KeyboardEvent) => {
-    if (e.key === 'ArrowLeft' && prevChapterId.value) {
-      navigateTo(`/read/${mangaId}/${prevChapterId.value}`)
-    } else if (e.key === 'ArrowRight' && nextChapterId.value) {
-      navigateTo(`/read/${mangaId}/${nextChapterId.value}`)
+  // Keyboard handler — guarded against settings panel being open
+  keyHandler = (e: KeyboardEvent) => {
+    if (showSettings.value) return
+    const action = readingMode.handleKey(e, {
+      currentPage: currentPage.value,
+      totalPages: totalPages.value,
+      mode: currentPrefs.value.readingMode
+    })
+    if (action !== 'none') e.preventDefault()
+    switch (action) {
+      case 'prev-chapter':
+        if (prevChapterId.value) navigateTo(`/read/${mangaId.value}/${prevChapterId.value}`)
+        break
+      case 'next-chapter':
+        if (nextChapterId.value) navigateTo(`/read/${mangaId.value}/${nextChapterId.value}`)
+        break
+      case 'prev-page':
+        if (currentPage.value > 1) scrollToPage(currentPage.value - 1)
+        break
+      case 'next-page':
+        if (currentPage.value < totalPages.value) scrollToPage(currentPage.value + 1)
+        break
     }
   }
-  window.addEventListener('keydown', handler)
-  onUnmounted(() => {
-    window.removeEventListener('keydown', handler)
-    progressSync.destroy()
-  })
+  window.addEventListener('keydown', keyHandler)
+})
+
+// Restore progress on cross-chapter navigation (keyboard prev/next)
+watch(chapterId, async () => {
+  currentPage.value = 1
+  currentScrollPosition.value = null
+  const saved = await progressSync.restoreProgress()
+  if (saved) applyRestoredProgress(saved)
+})
+
+onUnmounted(() => {
+  if (keyHandler) window.removeEventListener('keydown', keyHandler)
+  progressSync.destroy()
+  if (overlayTimer) clearTimeout(overlayTimer)
+  if (scrollTimer) clearTimeout(scrollTimer)
 })
 
 autoHideOverlay()

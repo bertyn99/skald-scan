@@ -52,8 +52,7 @@
       "when": 1782772477407,
       "tag": "0006_unique_smasher",
       "breakpoints": true
-    }
-,
+    },
     {
       "idx": 7,
       "version": "6",
@@ -77,6 +76,13 @@
       "tag": "0008_sync_priority",
       "breakpoints": true,
       "manual": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1783697649487,
+      "tag": "0010_reading_preferences",
+      "breakpoints": true
     }
   ]
 }

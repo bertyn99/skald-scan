@@ -15,6 +15,12 @@ export default defineNuxtConfig({
 
   css: ["~/assets/css/main.css"],
 
+  app: {
+    head: {
+      link: [{ rel: 'manifest', href: '/manifest.json' }]
+    }
+  },
+
   compatibilityDate: "2025-01-15",
 
   runtimeConfig: {

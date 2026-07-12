@@ -70,6 +70,8 @@ export interface UpsertProgressRequest {
   lastPageRead: number;
   read: boolean;
   updatedAt?: number;
+  scrollPosition?: number;
+  deviceLabel?: string;
 }
 
 // POST /api/sources/import

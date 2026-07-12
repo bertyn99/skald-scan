@@ -10,6 +10,7 @@ import {
   mangaSources,
   mangaTranslations,
   pages,
+  readingPreferences,
   readingProgress,
   sessions,
   users,
@@ -54,3 +55,6 @@ export type InsertMangaTranslation = InferInsertModel<typeof mangaTranslations>
 
 export type MangaSourceEntry = InferSelectModel<typeof mangaSources>
 export type InsertMangaSourceEntry = InferInsertModel<typeof mangaSources>
+
+export type ReadingPreference = InferSelectModel<typeof readingPreferences>
+export type InsertReadingPreference = InferInsertModel<typeof readingPreferences>

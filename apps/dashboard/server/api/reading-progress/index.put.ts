@@ -18,7 +18,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const body = await readEventBody<UpsertProgressRequest>(event)
-  const { mangaId, chapterId, lastPageRead, read } = body
+  const { mangaId, chapterId, lastPageRead, read, scrollPosition, deviceLabel } = body
 
   if (!mangaId || !chapterId || typeof lastPageRead !== 'number') {
     throw createError({ statusCode: 400, statusMessage: 'mangaId, chapterId, and lastPageRead are required' })
@@ -33,18 +33,34 @@ export default defineEventHandler(async (event) => {
   // Stale-client guard: if the server already has a newer entry for this
   // (user, chapter) pair, skip the overwrite entirely. Offline clients with an
   // older local timestamp must not clobber newer server data.
-  const existing = await db.select({ updatedAt: readingProgress.updatedAt })
+  const existing = await db.select({
+    chapterId: readingProgress.chapterId,
+    lastPageRead: readingProgress.lastPageRead,
+    scrollPosition: readingProgress.scrollPosition,
+    deviceLabel: readingProgress.deviceLabel,
+    updatedAt: readingProgress.updatedAt
+  })
     .from(readingProgress)
     .where(and(eq(readingProgress.userId, userId), eq(readingProgress.chapterId, chapterId)))
     .get()
 
   if (existing && existing.updatedAt !== null && existing.updatedAt > clientUpdatedAt) {
-    return { success: true }
+    throw createError({
+      statusCode: 409,
+      statusMessage: 'Conflict — server has newer progress',
+      data: {
+        chapterId: existing.chapterId,
+        lastPageRead: existing.lastPageRead,
+        scrollPosition: existing.scrollPosition,
+        deviceLabel: existing.deviceLabel,
+        updatedAt: existing.updatedAt
+      }
+    })
   }
 
   // Atomic upsert on the (userId, chapterId) unique index. Eliminates the
   // SELECT-then-INSERT/UPDATE race the previous implementation had.
-  await db.insert(readingProgress)
+  const [result] = await db.insert(readingProgress)
     .values({
       id: crypto.randomUUID(),
       userId,
@@ -52,17 +68,25 @@ export default defineEventHandler(async (event) => {
       chapterId,
       lastPageRead,
       read,
-      lastReadAt: clientUpdatedAt
+      scrollPosition,
+      deviceLabel,
+      lastReadAt: new Date()
     })
     .onConflictDoUpdate({
       target: [readingProgress.userId, readingProgress.chapterId],
       set: {
         lastPageRead,
         read,
-        lastReadAt: clientUpdatedAt
+        scrollPosition,
+        deviceLabel,
+        lastReadAt: new Date()
       }
     })
-    .run()
+    .returning({ updatedAt: readingProgress.updatedAt })
 
-  return { success: true }
+  if (!result) {
+    throw createError({ statusCode: 500, statusMessage: 'Failed to upsert progress' })
+  }
+
+  return { success: true, updatedAt: result.updatedAt }
 })

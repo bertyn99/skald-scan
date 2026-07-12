@@ -119,3 +119,16 @@ export const FULL_SOURCE_IDS: ReadonlySet<string> = new Set([
   SourceId.ComicK,
   SourceId.Comix
 ])
+
+export enum ReadingMode {
+  RtlPaged = 'rtl-paged',
+  LtrPaged = 'ltr-paged',
+  ContinuousVertical = 'continuous-vertical',
+  PagedWebtoon = 'paged-webtoon'
+}
+
+export enum ImageQuality {
+  Low = 'low',
+  Standard = 'standard',
+  High = 'high'
+}

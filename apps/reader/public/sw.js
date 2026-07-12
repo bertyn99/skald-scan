@@ -12,7 +12,6 @@
 
 const STATIC_CACHE = 'skald-scan-static-v2'
 const IMAGE_CACHE = 'skald-scan-pages-v2'
-const MAX_IMAGE_CACHE_SIZE = 500 * 1024 * 1024 // 500 MB
 
 // --- Install: pre-cache critical static assets ---
 self.addEventListener('install', (event) => {
@@ -20,7 +19,6 @@ self.addEventListener('install', (event) => {
     caches.open(STATIC_CACHE).then((cache) =>
       cache.addAll([
         '/',
-        '/offline'
       ]).catch(() => {
         // If pre-cache fails (e.g. /offline doesn't exist), continue install
       })
@@ -109,7 +107,6 @@ async function staleWhileRevalidate(request) {
     .then((response) => {
       if (response.ok) {
         cache.put(request, response.clone())
-        evictIfNeeded(cache)
       }
       return response
     })
@@ -122,15 +119,3 @@ async function staleWhileRevalidate(request) {
   return networkFetch
 }
 
-/**
- * LRU eviction: when cache exceeds entry threshold, remove oldest entries.
- * Uses request insertion order as a proxy for recency.
- */
-async function evictIfNeeded(cache) {
-  const entries = await cache.keys()
-  if (entries.length < 200) return
-
-  // Delete oldest third (simple LRU approximation)
-  const toDelete = entries.slice(0, Math.floor(entries.length / 3))
-  await Promise.all(toDelete.map((req) => cache.delete(req)))
-}
