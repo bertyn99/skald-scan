@@ -24,7 +24,10 @@ export function parseJobErrorFromMetadata(metadata: string | null): string | und
     if (typeof parsed.error === 'string' && parsed.error.length > 0) {
       return parsed.error
     }
-  } catch {
+  } catch (error) {
+    // metadata parsing should never throw — but if it does (corrupt JSON),
+    // fall back to the raw string so the admin UI still shows something.
+    void error
     return metadata
   }
 

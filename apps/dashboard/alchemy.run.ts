@@ -1,6 +1,6 @@
 import alchemy from "alchemy";
 import { Nuxt, Images } from "alchemy/cloudflare";
-import { db, storage, sessions, cache, syncQueue, syncDlq, syncDownloadQueue, syncDownloadDlq } from "../../alchemy.run.ts";
+import { db, storage, cache, syncQueue, syncDlq, syncDownloadQueue, syncDownloadDlq } from "../../alchemy.run.ts";
 
 const app = await alchemy("dashboard", {
   password: process.env.ALCHEMY_PASSWORD ?? "dev-only-alchemy-password",
@@ -14,7 +14,6 @@ export const dashboard = await Nuxt("dashboard", {
   bindings: {
     DB: db,
     STORAGE: storage,
-    SESSIONS: sessions,
     CACHE: cache,
     IMAGES: images,
     SYNC_QUEUE: syncQueue,

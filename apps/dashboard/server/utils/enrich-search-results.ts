@@ -100,12 +100,11 @@ function enrichFromLocaleTitles(
 }
 
 async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
-  return Promise.race([
-    promise,
-    new Promise<T>((_, reject) =>
-      setTimeout(() => reject(new Error('Enrichment timeout')), ms)
-    )
-  ])
+  let timer: ReturnType<typeof setTimeout>
+  const timeoutPromise = new Promise<T>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('Enrichment timeout')), ms)
+  })
+  return Promise.race([promise, timeoutPromise]).finally(() => clearTimeout(timer))
 }
 
 function hasOriginalScriptLocale(locales: string[]): boolean {

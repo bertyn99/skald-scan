@@ -2,6 +2,7 @@ import { defineTask } from 'nitropack/runtime'
 
 import { normalizeSeedAdminPayload, resolveSeedAdminCredentials } from '../seed/credentials'
 import { ensureSeedAdmin, type SeedAdminEnv } from '../seed/seed-admin'
+import { logger } from '../utils/logger'
 
 async function getTaskEnv(context: { cloudflare?: { env?: SeedAdminEnv } }): Promise<SeedAdminEnv | undefined> {
   if (context.cloudflare?.env?.DB) {
@@ -44,11 +45,7 @@ export default defineTask({
         source: seedPayload ? 'payload' : 'default'
       }
     } catch (error) {
-      console.error(JSON.stringify({
-        level: 'error',
-        message: 'seed-admin task failed',
-        error: String(error)
-      }))
+      logger.error('seed-admin task failed', { error: String(error) })
       return { result: `error: ${error instanceof Error ? error.message : String(error)}` }
     }
   }

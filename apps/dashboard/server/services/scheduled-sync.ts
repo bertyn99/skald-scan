@@ -1,6 +1,7 @@
 import { mangaSources, SyncStatus } from '@skald-scan/shared'
 import { and, asc, eq, isNotNull, isNull, lt, or } from 'drizzle-orm'
 
+import { logger } from '../utils/logger'
 import type { SyncQueueMessage } from '../utils/storage'
 import { type D1Binding, useDrizzle } from '../utils/drizzle'
 
@@ -44,13 +45,25 @@ export async function handleScheduledSync(
       .set({ syncStatus: SyncStatus.Syncing })
       .where(eq(mangaSources.id, record.id))
 
-    await env.SYNC_QUEUE.send({
-      jobId: crypto.randomUUID(),
-      mangaId: record.mangaId,
-      type: 'sync-chapters',
-      sourceId: record.sourceId,
-      sourceMangaId: record.sourceMangaId
-    })
+    try {
+      await env.SYNC_QUEUE.send({
+        jobId: crypto.randomUUID(),
+        mangaId: record.mangaId,
+        type: 'sync-chapters',
+        sourceId: record.sourceId,
+        sourceMangaId: record.sourceMangaId
+      })
+    } catch (error) {
+      logger.error('Scheduled sync dispatch failed', {
+        mangaId: record.mangaId,
+        sourceId: record.sourceId,
+        error: error instanceof Error ? error.message : String(error)
+      })
+      await db.update(mangaSources)
+        .set({ syncStatus: SyncStatus.Idle })
+        .where(eq(mangaSources.id, record.id))
+      throw error
+    }
   }
 
   return { synced: due.length, queued: due.length }

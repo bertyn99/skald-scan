@@ -1,5 +1,5 @@
 import { chapters, manga, readingProgress } from '@skald-scan/shared'
-import { and, desc, eq, inArray } from 'drizzle-orm'
+import { desc, eq, inArray } from 'drizzle-orm'
 import { createError, defineEventHandler } from 'h3'
 
 import { useDrizzle, requireAuthenticatedSession } from '../../utils/storage'
@@ -13,6 +13,11 @@ export default defineEventHandler(async (event) => {
   }
 
   const db = useDrizzle(event)
+
+  // Per-user bookshelf. Cap to defend against power readers accumulating
+  // thousands of progress rows. Frontend deduplicates to latest-by-manga so
+  // a limit does not change the visible shelf for typical users.
+  const BOOKSHELF_LIMIT = 500
 
   const rows = await db.select({
     mangaId: readingProgress.mangaId,
@@ -28,6 +33,7 @@ export default defineEventHandler(async (event) => {
     .innerJoin(chapters, eq(readingProgress.chapterId, chapters.id))
     .where(eq(readingProgress.userId, userId))
     .orderBy(desc(readingProgress.lastReadAt))
+    .limit(BOOKSHELF_LIMIT)
     .all()
 
   const mangaIds = [...new Set(rows.map(r => r.mangaId))]

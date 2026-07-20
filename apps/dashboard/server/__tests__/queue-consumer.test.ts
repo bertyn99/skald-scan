@@ -104,17 +104,17 @@ describe('processQueueBatch', () => {
     expect(message.ack).not.toHaveBeenCalled()
   })
 
-  it('rethrows terminal failures without acking so CF can dead-letter', async () => {
+  it('acks terminal failures after recording exhausted retries', async () => {
     const error = new Error('terminal')
     mockHandleImportManga.mockRejectedValueOnce(error)
     const message = createMessage({ attempts: 4 })
 
-    await expect(processQueueBatch(
+    await processQueueBatch(
       { queue: 'skald-scan-bertyn-sync-control-queue', messages: [message] },
       createEnv()
-    )).rejects.toThrow('terminal')
+    )
 
-    expect(message.ack).not.toHaveBeenCalled()
+    expect(message.ack).toHaveBeenCalled()
     expect(message.retry).not.toHaveBeenCalled()
   })
 

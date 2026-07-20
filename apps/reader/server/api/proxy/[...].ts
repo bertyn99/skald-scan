@@ -76,6 +76,9 @@ export default defineEventHandler(async (event) => {
     method,
     headers: forwardHeaders,
     body,
+    // Hard ceiling so a hung dashboard Worker cannot pin the reader Worker for
+    // the full 30s CPU budget. Aborts with a TimeoutError past 15s.
+    signal: AbortSignal.timeout(15_000),
   })
 
   // Forward response headers, but:

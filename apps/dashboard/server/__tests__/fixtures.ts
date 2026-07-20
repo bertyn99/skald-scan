@@ -33,7 +33,6 @@ interface TestEnv {
   STORAGE?: R2Bucket
   SYNC_QUEUE?: { send: (message: unknown) => Promise<void> }
   SYNC_DOWNLOAD_QUEUE?: { send: (message: unknown) => Promise<void> }
-  SESSIONS?: { get: (key: string) => Promise<string | null>; put: (key: string, value: string) => Promise<void> }
 }
 
 interface TestEventConfig {

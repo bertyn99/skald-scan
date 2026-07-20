@@ -25,8 +25,12 @@ export const collections = sqliteTable('collections', {
   coverUrl: text('cover_url'),
   createdAt: integer('created_at', { mode: 'timestamp_ms' }).$defaultFn(now),
   updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).$defaultFn(now).$onUpdate(now)
-})
-
+},
+  (table) => [
+    // Hot path: WHERE user_id = ? (all per-user collection listings).
+    index('collections_user_id_idx').on(table.userId)
+  ]
+)
 export const collectionManga = sqliteTable(
   'collection_manga',
   {
@@ -66,7 +70,9 @@ export const readingProgress = sqliteTable(
   },
   (table) => [
     index('reading_progress_user_manga_idx').on(table.userId, table.mangaId),
-    uniqueIndex('reading_progress_user_chapter_idx').on(table.userId, table.chapterId)
+    uniqueIndex('reading_progress_user_chapter_idx').on(table.userId, table.chapterId),
+    // Bookshelf: WHERE user_id = ? ORDER BY last_read_at DESC.
+    index('reading_progress_last_read_idx').on(table.userId, table.lastReadAt)
   ]
 )
 

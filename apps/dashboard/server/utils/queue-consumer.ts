@@ -3,6 +3,7 @@ import { handleSyncChapters } from '../services/sync-chapters'
 import { handleDownloadPages } from '../services/download-pages'
 import { handleExtractZip } from '../services/extract-zip'
 import { handleResolveFallback } from '../services/resolve-fallback'
+import { logger } from './logger'
 import { isDownloadQueueMessage } from './queue-routing'
 import { failQueueJob, type CacheKvBinding, type D1Binding, type QueueBinding, type StorageBucketBinding, type SyncQueueMessage } from './storage'
 import { QueueRetryAfterError } from './queue-errors'
@@ -73,7 +74,7 @@ async function handleDlqMessage(
     queueMessageId: message.id,
     jobId: message.body.jobId,
     type: message.body.type,
-    attempts: message.attempts,
+    attempts: message.attempts
   }))
 
   const severity = isDownloadQueueMessage(message.body) ? 'low' : 'high'
@@ -99,7 +100,7 @@ async function handlePrimaryMessage(
         jobId: message.body.jobId,
         type: message.body.type,
         delaySeconds: error.delaySeconds,
-        error: error.message,
+        error: error.message
       }))
       message.retry({ delaySeconds: error.delaySeconds })
       return
@@ -117,7 +118,7 @@ async function handlePrimaryMessage(
       type: message.body.type,
       attempts,
       willRetry,
-      error: String(error),
+      error: String(error)
     }))
 
     if (willRetry) {
@@ -125,8 +126,26 @@ async function handlePrimaryMessage(
       message.retry({ delaySeconds })
       return
     }
-
-    throw error
+    // After retry exhaustion: permanently fail and stop delivery.
+    // The handler already called failQueueJob for the specific error;
+    // we call it again with exhausted-retries metadata as a safeguard.
+    // Ack removes the message from the primary queue to break the
+    // infinite retry loop that would otherwise occur from re-throwing.
+    try {
+      await failQueueJob(env.DB, message.body.jobId, error, {
+        exhaustedRetries: true,
+        maxRetries: MAX_RETRIES_BEFORE_DEAD_LETTER,
+        totalAttempts: attempts
+      })
+    } catch (markFailedError) {
+      // failQueueJob error is non-fatal — message must be acked regardless,
+      // but we log it so silent metadata-write failures are visible to operators.
+      logger.warn('failQueueJob threw while marking exhausted message', {
+        jobId: message.body.jobId,
+        error: String(markFailedError)
+      })
+    }
+    message.ack()
   }
 }
 

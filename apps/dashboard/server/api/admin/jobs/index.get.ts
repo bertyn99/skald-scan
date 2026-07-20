@@ -14,6 +14,9 @@ import { requireAdminRole, useDrizzle } from '../../../utils/storage'
 
 const SUMMARY_SAMPLE_LIMIT = 500
 const JOB_LIST_LIMIT = 100
+// Cap the syncErrors subquery so a wave of upstream failures cannot make the
+// admin jobs panel OOM the Worker.
+const SYNC_ERRORS_LIMIT = 200
 
 function isJobQueue(value: string | undefined): value is JobQueue {
   return value === 'control' || value === 'download'
@@ -68,6 +71,7 @@ export default defineEventHandler(async (event) => {
     .from(mangaSources)
     .where(isNotNull(mangaSources.lastError))
     .orderBy(desc(mangaSources.lastSyncedAt))
+    .limit(SYNC_ERRORS_LIMIT)
     .all()
 
   const enrichedJobs = jobs.map((job) => {

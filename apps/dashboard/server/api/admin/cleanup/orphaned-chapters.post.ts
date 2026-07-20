@@ -1,7 +1,8 @@
 import { defineEventHandler } from 'h3'
 
 import {
-  getCloudflareStorageEnv,
+  getDatabaseFromEvent,
+  getStorageFromEvent,
   reconcileOrphanedChaptersForDeletedManga,
   requireAdminRole
 } from '../../../utils/storage'
@@ -9,8 +10,9 @@ import {
 export default defineEventHandler(async (event) => {
   requireAdminRole(event)
 
-  const env = getCloudflareStorageEnv(event)
-  const result = await reconcileOrphanedChaptersForDeletedManga(env)
+  const storage = getStorageFromEvent(event)
+  const dbBinding = getDatabaseFromEvent(event)
+  const result = await reconcileOrphanedChaptersForDeletedManga({ STORAGE: storage, DB: dbBinding })
 
   return {
     mangaCount: result.mangaIds.length,

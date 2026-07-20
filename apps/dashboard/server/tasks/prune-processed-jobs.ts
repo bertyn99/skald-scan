@@ -1,6 +1,7 @@
 import { defineTask } from 'nitropack/runtime'
 
 import { pruneProcessedJobs } from '../services/prune-processed-jobs'
+import { logger } from '../utils/logger'
 
 interface CloudflareTaskContext {
   cloudflare?: {
@@ -37,25 +38,17 @@ export default defineTask({
         failedRetentionDays: parseRetentionDays(
           process.env.PROCESSED_JOBS_FAILED_RETENTION_DAYS,
           90
-        ),
+        )
       })
 
-      console.info(JSON.stringify({
-        level: 'info',
-        message: 'prune-processed-jobs completed',
-        ...result,
-      }))
+      logger.info('prune-processed-jobs completed', result)
 
       return {
-        result: `deleted ${result.deletedCompleted} completed, ${result.deletedFailed} failed`,
+        result: `deleted ${result.deletedCompleted} completed, ${result.deletedFailed} failed`
       }
     } catch (error) {
-      console.error(JSON.stringify({
-        level: 'error',
-        message: 'prune-processed-jobs failed',
-        error: String(error),
-      }))
+      logger.error('prune-processed-jobs failed', { error: String(error) })
       return { result: `error: ${String(error)}` }
     }
-  },
+  }
 })

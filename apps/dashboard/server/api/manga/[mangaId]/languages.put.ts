@@ -4,6 +4,7 @@ import { and, eq, isNull } from 'drizzle-orm'
 import { createError, defineEventHandler } from 'h3'
 
 import { getPrimarySourceRow, useDrizzle, readEventParam, readEventBody, requireAdminRole } from '../../../utils/storage'
+import { logger } from '../../../utils/logger'
 import { dispatchSyncQueueMessage, getSyncQueueRuntimeEnvFromEvent } from '../../../utils/sync-queue'
 
 export default defineEventHandler(async (event) => {
@@ -40,20 +41,32 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, statusMessage: 'No source linked to this manga' })
   }
 
+  const oldLanguages = sourceRow.languages
   await db.update(mangaSources)
     .set({ languages: languagesJson })
     .where(eq(mangaSources.id, sourceRow.id))
   if (target.mangaDexId) {
-    await dispatchSyncQueueMessage(
-      getSyncQueueRuntimeEnvFromEvent(event),
-      {
-        type: 'sync-chapters',
-        jobId: crypto.randomUUID(),
+    try {
+      await dispatchSyncQueueMessage(
+        getSyncQueueRuntimeEnvFromEvent(event),
+        {
+          type: 'sync-chapters',
+          jobId: crypto.randomUUID(),
+          mangaId,
+          sourceId: 'mangadex',
+          sourceMangaId: target.mangaDexId
+        }
+      )
+    } catch (error) {
+      logger.error('Language update sync dispatch failed', {
         mangaId,
-        sourceId: 'mangadex',
-        sourceMangaId: target.mangaDexId
-      }
-    )
+        error: error instanceof Error ? error.message : String(error)
+      })
+      await db.update(mangaSources)
+        .set({ languages: oldLanguages })
+        .where(eq(mangaSources.id, sourceRow.id))
+      throw createError({ statusCode: 500, statusMessage: 'Failed to queue sync job' })
+    }
   }
 
   return { mangaId, languages }

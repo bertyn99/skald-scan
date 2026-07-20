@@ -13,6 +13,7 @@ import { and, eq, isNotNull } from 'drizzle-orm'
 import { claimQueueJob, completeQueueJob, failQueueJob } from '../utils/storage'
 import type { ImportMangaQueueMessage } from '../utils/storage'
 import { canonicalCoverApiPath, isExternalCoverUrl, mirrorCoverToR2 } from '../utils/cover'
+import { logger } from '../utils/logger'
 import { dispatchSyncQueueMessage, type SyncQueueRuntimeEnv } from '../utils/sync-queue'
 import { useDrizzle } from '../utils/drizzle'
 import { refreshTranslationsFromSource } from '../utils/translations'
@@ -22,7 +23,6 @@ import { invalidateCatalogListCache } from '../utils/nitro-cache'
 import {
   ensureMangaReadyForImport,
   findMangaIdByCanonicalMatchKey,
-  findSourceRowByProviderId,
   findSourceRowOnManga,
   mergeImportStubIntoOwner,
   resolveImportMangaId
@@ -155,13 +155,11 @@ export async function handleImportManga(
             .where(eq(manga.id, mangaId))
         }
       } catch (error) {
-        console.warn(JSON.stringify({
-          level: 'warn',
-          message: 'Cover mirror failed during import',
+        logger.warn('Cover mirror failed during import', {
           mangaId,
           sourceId: message.sourceId,
           error: String(error)
-        }))
+        })
       }
     }
 
@@ -214,14 +212,12 @@ export async function handleImportManga(
         sourceMangaId: message.sourceMangaId
       })
     } catch (error) {
-      console.error(JSON.stringify({
-        level: 'error',
-        message: 'Chapter sync dispatch failed after manga import',
+      logger.error('Chapter sync dispatch failed after manga import', {
         mangaId,
         sourceId: message.sourceId,
         sourceMangaId: message.sourceMangaId,
         error: String(error)
-      }))
+      })
 
       await markMangaSourceImportError(db, mangaId, message.sourceId, error)
     }

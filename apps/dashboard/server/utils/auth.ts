@@ -35,6 +35,11 @@ const createDatabaseAdapter = (env?: AuthCloudflareEnv) => {
     })
   }
 
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('DB binding is required in production — cannot fall back to in-memory auth adapter')
+  }
+  console.warn('DB binding missing — falling back to in-memory auth adapter (dev/test only)')
+
   return memoryAdapter({
     users: [],
     sessions: [],
@@ -70,17 +75,16 @@ export const createAuth = (env?: AuthCloudflareEnv) => {
           defaultValue: UserRole.Reader,
           input: false
         },
+        disabled: {
+          type: 'boolean',
+          required: false,
+          input: false
+        },
+        // Declared so Better Auth includes it in session responses. Updated only via
+        // our PUT /api/users/me/preferences endpoint (validated against Language enum).
         preferredLanguage: {
           type: 'string',
           required: false,
-          // No defaultValue: leaving the column NULL is what we want for
-          // "user hasn't picked yet" — `null` would work but Better Auth's
-          // string-typed additionalField validates defaultValue against the
-          // string type, so omitting it avoids a runtime type mismatch.
-          // input: false — the field is updated only via our
-          // PUT /api/users/me/preferences endpoint (which validates against
-          // the Language enum). Allowing signUp to set it would let a
-          // malicious client store arbitrary strings.
           input: false
         }
       }

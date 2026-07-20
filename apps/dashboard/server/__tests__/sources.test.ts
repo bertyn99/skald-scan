@@ -86,7 +86,7 @@ describe('GET /api/manga/:mangaId/sources', () => {
         ]
       }
     }])
-    const event = createReaderEvent({
+    const event = createAdminEvent({
       env: { DB: db },
       params: { mangaId: 'manga-1' }
     })
@@ -113,7 +113,7 @@ describe('GET /api/manga/:mangaId/sources', () => {
 
   it('returns empty sources array when no sources linked', async () => {
     const db = createMockD1([{ allResult: { results: [] } }])
-    const event = createReaderEvent({
+    const event = createAdminEvent({
       env: { DB: db },
       params: { mangaId: 'manga-empty' }
     })
@@ -123,11 +123,11 @@ describe('GET /api/manga/:mangaId/sources', () => {
     expect(result.sources).toEqual([])
   })
 
-  it('requires authentication', async () => {
-    const event = createAnonymousEvent({
+  it('requires admin role', async () => {
+    const event = createReaderEvent({
       params: { mangaId: 'manga-1' }
     })
-    await expectThrowWithStatus(401)(() => sourcesListHandler(event))
+    await expectThrowWithStatus(403)(() => sourcesListHandler(event))
   })
 })
 

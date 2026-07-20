@@ -2,8 +2,9 @@ import type { ImportMangaRequest, ImportMangaResponse } from '@skald-scan/shared
 import { parseLanguageList } from '@skald-scan/shared'
 import { createError, defineEventHandler } from 'h3'
 
-import { prepareMangaImport } from '../../services/prepare-manga-import'
+import { markMangaSourceImportError, prepareMangaImport } from '../../services/prepare-manga-import'
 import { readEventBody, requireAdminRole, useDrizzle } from '../../utils/storage'
+import { logger } from '../../utils/logger'
 import { dispatchSyncQueueMessage, getSyncQueueRuntimeEnvFromEvent } from '../../utils/sync-queue'
 
 export default defineEventHandler(async (event): Promise<ImportMangaResponse> => {
@@ -47,13 +48,13 @@ export default defineEventHandler(async (event): Promise<ImportMangaResponse> =>
       }
     )
   } catch (error) {
-    console.error(JSON.stringify({
-      level: 'error',
-      message: 'Import side job failed',
+    logger.error('Import queue dispatch failed', {
       mangaId: libraryMangaId,
       sourceId: body.sourceId,
       error: error instanceof Error ? error.message : String(error)
-    }))
+    })
+    await markMangaSourceImportError(db, libraryMangaId, body.sourceId, error)
+    throw createError({ statusCode: 500, statusMessage: 'Failed to queue import job' })
   }
 
   return { jobId, mangaId: libraryMangaId, asyncImport: true }

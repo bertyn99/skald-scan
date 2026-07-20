@@ -3,6 +3,7 @@ import { chapters, ChapterStatus, pages, SourceId } from '@skald-scan/shared'
 import { eq } from 'drizzle-orm'
 
 import { type D1Binding, useDrizzle } from '../utils/drizzle'
+import { logger } from '../utils/logger'
 import { storePageVariants, type ImagesBinding } from '../utils/image-transform'
 import { buildPageR2Key, claimQueueJob, completeQueueJob, failQueueJob, type StorageBucketBinding } from '../utils/storage'
 
@@ -140,7 +141,7 @@ export async function handleExtractZip(
     }
 
     for (let i = 0; i < pageRows.length; i += INSERT_CHUNK_SIZE) {
-      await db.insert(pages).values(pageRows.slice(i, i + INSERT_CHUNK_SIZE))
+      await db.insert(pages).values(pageRows.slice(i, i + INSERT_CHUNK_SIZE)).onConflictDoNothing({ target: [pages.chapterId, pages.pageNumber] })
     }
 
     await db.update(chapters)
@@ -158,15 +159,13 @@ export async function handleExtractZip(
   } catch (error) {
     await failQueueJob(env.DB, message.jobId, error)
 
-    console.error(JSON.stringify({
-      level: 'error',
-      message: 'ZIP extraction job failed',
+    logger.error('ZIP extraction job failed', {
       jobId: message.jobId,
       mangaId: message.mangaId,
       chapterId: message.chapterId,
       tempR2Key: message.tempR2Key,
       error: String(error)
-    }))
+    })
 
     throw error
   }

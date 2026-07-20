@@ -72,6 +72,10 @@ export class KvSourceRateLimitStore implements SourceRateLimitStore {
     })
   }
 
+  // NOTE: read-modify-write is not atomic on KV. Concurrent workers may read the
+  // same count and all acquire the window. This is acceptable for source rate
+  // limiting — if the source returns 429, setCooldown() provides a hard block.
+  // A truly atomic counter would require Durable Objects, which is overkill here.
   async tryAcquireWindow(sourceId: string, limitPerMinute: number): Promise<boolean> {
     const bucket = Math.floor(Date.now() / 60_000)
     const key = windowKey(sourceId, bucket)

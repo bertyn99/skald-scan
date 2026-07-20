@@ -8,6 +8,7 @@ import {
   readEventParam,
   requireAdminRole
 } from '../../utils/storage'
+import { validateCoverUrlForWrite } from '../../utils/cover'
 
 type UpdateMangaBody = {
   title?: string
@@ -32,7 +33,7 @@ export default defineEventHandler(async (event) => {
   const changes = {
     title: body.title?.trim(),
     description: normalizeNullableText(body.description),
-    coverUrl: normalizeNullableText(body.coverUrl),
+    coverUrl: body.coverUrl !== undefined ? validateCoverUrlForWrite(body.coverUrl) : undefined,
     author: normalizeNullableText(body.author),
     artist: normalizeNullableText(body.artist),
     tags: normalizeNullableText(body.tags),
@@ -63,9 +64,9 @@ export default defineEventHandler(async (event) => {
     createdAt: manga.createdAt,
     updatedAt: manga.updatedAt
   })
-  .from(manga)
-  .where(eq(manga.id, mangaId))
-  .get()
+    .from(manga)
+    .where(eq(manga.id, mangaId))
+    .get()
 
   if (!item) {
     throw createError({ statusCode: 404, statusMessage: 'Manga not found' })

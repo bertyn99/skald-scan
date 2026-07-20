@@ -9,9 +9,10 @@ import { getSource } from '../utils/sources'
 import {
   assertSourceRequestAllowed,
   createSourceRateLimitStore,
-  handleSourceRateLimitResponse,
+  handleSourceRateLimitResponse
 } from '../utils/source-rate-limit'
 import { storePageVariants, type ImagesBinding } from '../utils/image-transform'
+import { logger } from '../utils/logger'
 import {
   buildPageR2Key,
   claimQueueJob,
@@ -19,7 +20,7 @@ import {
   failQueueJob,
   type CacheKvBinding,
   type DownloadPagesQueueMessage,
-  type StorageBucketBinding,
+  type StorageBucketBinding
 } from '../utils/storage'
 
 export type DownloadPagesEnv = {
@@ -97,10 +98,12 @@ export async function handleDownloadPages(
       })
     }
 
-    const CHUNK_SIZE = 10
+    // D1 hard limit is 100 bound parameters per statement. pages has 10 columns
+    // → 9 rows × 10 cols = 90 params (headroom for future column additions).
+    const CHUNK_SIZE = 9
     for (let i = 0; i < pageValues.length; i += CHUNK_SIZE) {
       const chunk = pageValues.slice(i, i + CHUNK_SIZE)
-      await db.insert(pages).values(chunk).onConflictDoNothing()
+      await db.insert(pages).values(chunk).onConflictDoNothing({ target: [pages.chapterId, pages.pageNumber] })
     }
 
     await db.update(chapters)
@@ -113,6 +116,12 @@ export async function handleDownloadPages(
     await completeQueueJob(env.DB, message.jobId, { pagesCount: pageValues.length })
   } catch (error) {
     if (error instanceof QueueRetryAfterError) {
+      // Release the job lock so claimQueueJob can re-claim on redelivery.
+      // Without this, the row stays 'processing' and the retry silently no-ops.
+      await failQueueJob(env.DB, message.jobId, error, {
+        retryAfterSeconds: error.delaySeconds,
+        retryReason: 'rate-limited'
+      })
       throw error
     }
 
@@ -121,15 +130,13 @@ export async function handleDownloadPages(
       .where(eq(chapters.id, message.chapterId))
 
     await failQueueJob(env.DB, message.jobId, error)
-    console.error(JSON.stringify({
-      level: 'error',
-      message: 'Page download job failed',
+    logger.error('Page download job failed', {
       jobId: message.jobId,
       chapterId: message.chapterId,
       sourceId: message.sourceId,
       sourceChapterId: message.sourceChapterId,
       error: formatJobError(error)
-    }))
+    })
     throw error
   }
 }

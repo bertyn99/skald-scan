@@ -12,6 +12,7 @@ import { claimQueueJob, completeQueueJob, failQueueJob } from '../utils/storage'
 import type { ResolveFallbackQueueMessage } from '../utils/storage'
 import { dispatchSyncQueueMessage, type SyncQueueRuntimeEnv } from '../utils/sync-queue'
 import { useDrizzle } from '../utils/drizzle'
+import { logger } from '../utils/logger'
 
 const MAX_DISCOVERIES_PER_INVOCATION = 3
 
@@ -114,34 +115,28 @@ export async function handleResolveFallback(
 
           discoveries++
 
-          console.log(JSON.stringify({
-            level: 'info',
-            message: 'Fallback source discovered',
+          logger.info('Fallback source discovered', {
             mangaId: message.mangaId,
             sourceId: matchSourceId,
             sourceMangaId: matchMangaId,
             title: match.title
-          }))
+          })
         } catch (error) {
-          console.warn(JSON.stringify({
-            level: 'warn',
-            message: 'Fallback source discovery failed',
+          logger.warn('Fallback source discovery failed', {
             mangaId: message.mangaId,
             sourceId: matchSourceId,
             sourceMangaId: matchMangaId,
             error: String(error)
-          }))
+          })
         }
       }
     }
 
     if (discoveries === 0) {
-      console.log(JSON.stringify({
-        level: 'info',
-        message: 'No fallback sources found',
+      logger.info('No fallback sources found', {
         mangaId: message.mangaId,
         title: searchTitle
-      }))
+      })
     }
 
     await completeQueueJob(env.DB, message.jobId, { sourcesDiscovered: discoveries })

@@ -3,13 +3,15 @@ import { eq, inArray } from 'drizzle-orm'
 import { createError, defineEventHandler } from 'h3'
 
 import {
-  getCloudflareStorageEnv,
+  getDatabaseFromEvent,
   getPrimarySourceRow,
+  getStorageFromEvent,
   readEventBody,
   requireAdminRole,
   softDeleteMangaChapters,
   useDrizzle
 } from '../../../utils/storage'
+import { logger } from '../../../utils/logger'
 import { dispatchSyncQueueMessage, getSyncQueueRuntimeEnvFromEvent } from '../../../utils/sync-queue'
 
 type BulkBody = {
@@ -38,8 +40,9 @@ export default defineEventHandler(async (event) => {
         .where(inArray(manga.id, chunk))
     }
 
-    const env = getCloudflareStorageEnv(event)
-    const { chapterIds } = await softDeleteMangaChapters(env, mangaIds)
+    const storage = getStorageFromEvent(event)
+    const dbBinding = getDatabaseFromEvent(event)
+    const { chapterIds } = await softDeleteMangaChapters({ STORAGE: storage, DB: dbBinding }, mangaIds)
 
     return { action, count: mangaIds.length, chaptersRemoved: chapterIds.length }
   }
@@ -53,19 +56,31 @@ export default defineEventHandler(async (event) => {
       }
 
       const jobId = crypto.randomUUID()
+      const oldSyncStatus = sourceRow.syncStatus
       await db.update(mangaSources)
         .set({ syncStatus: SyncStatus.Syncing })
         .where(eq(mangaSources.id, sourceRow.id))
-      await dispatchSyncQueueMessage(
-        getSyncQueueRuntimeEnvFromEvent(event),
-        {
-          type: 'sync-chapters',
-          jobId,
+      try {
+        await dispatchSyncQueueMessage(
+          getSyncQueueRuntimeEnvFromEvent(event),
+          {
+            type: 'sync-chapters',
+            jobId,
+            mangaId,
+            sourceId: sourceRow.sourceId,
+            sourceMangaId: sourceRow.sourceMangaId
+          }
+        )
+      } catch (error) {
+        logger.error('Bulk sync dispatch failed', {
           mangaId,
-          sourceId: sourceRow.sourceId,
-          sourceMangaId: sourceRow.sourceMangaId
-        }
-      )
+          error: error instanceof Error ? error.message : String(error)
+        })
+        await db.update(mangaSources)
+          .set({ syncStatus: oldSyncStatus })
+          .where(eq(mangaSources.id, sourceRow.id))
+        throw createError({ statusCode: 500, statusMessage: `Failed to queue sync for ${mangaId}` })
+      }
       queued++
     }
     return { action, queued }

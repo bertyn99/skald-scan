@@ -6,7 +6,7 @@ import {
   canonicalCoverApiPath,
   externalCoverResponseHeaders,
   fetchExternalCover,
-  isExternalCoverUrl,
+  isAllowedExternalCoverUrl,
   mirrorCoverToR2
 } from '../../../utils/cover'
 import { buildResizeOptions, buildVariantR2Key, imageResponseHeaders } from '../../../utils/image-optimization'
@@ -50,7 +50,7 @@ export default defineEventHandler(async (event) => {
       .where(eq(manga.id, mangaId))
       .get()
 
-    if (record?.coverUrl && isExternalCoverUrl(record.coverUrl)) {
+    if (record?.coverUrl && isAllowedExternalCoverUrl(record.coverUrl)) {
       const mirrored = await mirrorCoverToR2(storage, mangaId, record.coverUrl)
       if (mirrored) {
         await db.update(manga)

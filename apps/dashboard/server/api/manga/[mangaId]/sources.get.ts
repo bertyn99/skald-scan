@@ -3,7 +3,7 @@ import { BUILTIN_SOURCES, createDefaultRegistry } from '@skald-scan/sources'
 import { asc, eq } from 'drizzle-orm'
 import { createError, defineEventHandler } from 'h3'
 
-import { useDrizzle, readEventParam, requireAuthenticatedSession } from '../../../utils/storage'
+import { useDrizzle, readEventParam, requireAdminRole } from '../../../utils/storage'
 
 function safeJsonParse(raw: string | null | undefined): unknown {
   if (!raw) return null
@@ -21,7 +21,7 @@ function toEpochMs(val: unknown): number | null {
 }
 
 export default defineEventHandler(async (event) => {
-  requireAuthenticatedSession(event)
+  requireAdminRole(event)
 
   const mangaId = readEventParam(event, 'mangaId')
   if (!mangaId) {

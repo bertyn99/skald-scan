@@ -8,6 +8,10 @@ export default defineEventHandler(async (event) => {
 
   const db = useDrizzle(event)
 
+  // No pagination — we aggregate every row in JS below. Cap the scan to avoid
+  // unbounded memory growth on libraries with thousands of manga × sources.
+  const SOURCES_HEALTH_LIMIT = 5_000
+
   const rows = await db.select({
     sourceId: mangaSources.sourceId,
     syncPriority: mangaSources.syncPriority,
@@ -17,6 +21,7 @@ export default defineEventHandler(async (event) => {
     lastSyncedAt: mangaSources.lastSyncedAt
   })
     .from(mangaSources)
+    .limit(SOURCES_HEALTH_LIMIT)
     .all()
 
   const registry = createDefaultRegistry(BUILTIN_SOURCES)

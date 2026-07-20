@@ -147,7 +147,7 @@ describe('import API routes', () => {
       await expect(importPostHandler(event)).rejects.toThrow()
     })
 
-    it('returns library mangaId when side job dispatch fails', async () => {
+    it('returns 500 when queue dispatch fails', async () => {
       const uuid: `${string}-${string}-${string}-${string}-${string}`
         = '00000000-0000-4000-8000-000000000100'
       vi.spyOn(crypto, 'randomUUID').mockReturnValue(uuid)
@@ -166,12 +166,9 @@ describe('import API routes', () => {
         }
       })
 
-      const result = await importPostHandler(event)
-
-      expect(result).toEqual({
-        jobId: uuid,
-        mangaId: 'lib-manga-1',
-        asyncImport: true
+      await expect(importPostHandler(event)).rejects.toMatchObject({
+        statusCode: 500,
+        statusMessage: 'Failed to queue import job'
       })
     })
   })

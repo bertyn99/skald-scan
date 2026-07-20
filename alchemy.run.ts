@@ -31,9 +31,6 @@ export const cache = await KVNamespace("skald-cache", {
   title: `skald-scan-${app.stage}-cache`,
 });
 
-export const sessions = await KVNamespace("skald-sessions", {
-  title: `skald-scan-${app.stage}-sessions`,
-});
 
 export const syncDlq = await Queue("skald-sync-control-dlq", {
   name: `skald-scan-${app.stage}-sync-control-dlq`,

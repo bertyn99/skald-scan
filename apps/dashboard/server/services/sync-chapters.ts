@@ -9,11 +9,12 @@ import {
 import { and, eq, inArray } from 'drizzle-orm'
 
 import { getSource } from '../utils/sources'
+import { logger } from '../utils/logger'
 import { dispatchSyncQueueMessage, type SyncQueueRuntimeEnv } from '../utils/sync-queue'
 import { QueueRetryAfterError } from '../utils/queue-errors'
 import {
   assertSourceRequestAllowed,
-  createSourceRateLimitStore,
+  createSourceRateLimitStore
 } from '../utils/source-rate-limit'
 import {
   claimQueueJob,
@@ -136,13 +137,11 @@ export async function handleSyncChapters(
           sourceId: message.sourceId,
           sourceChapterId: ch.sourceChapterId!
         }).catch((error) => {
-          console.error(JSON.stringify({
-            level: 'warn',
-            message: 'Page download failed for chapter',
+          logger.warn('Page download dispatch failed for chapter', {
             chapterId: ch.id,
             sourceChapterId: ch.sourceChapterId,
             error: String(error)
-          }))
+          })
         })
       ))
 
@@ -178,6 +177,12 @@ export async function handleSyncChapters(
     await completeQueueJob(env.DB, message.jobId, { newChapters: chapterRecords.length })
   } catch (error) {
     if (error instanceof QueueRetryAfterError) {
+      // Release the job lock so claimQueueJob can re-claim on redelivery.
+      // Without this, the row stays 'processing' and the retry silently no-ops.
+      await failQueueJob(env.DB, message.jobId, error, {
+        retryAfterSeconds: error.delaySeconds,
+        retryReason: 'rate-limited'
+      })
       throw error
     }
 

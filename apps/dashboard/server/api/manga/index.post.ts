@@ -1,8 +1,8 @@
-import { manga } from '@skald-scan/shared'
-import { MangaStatus } from '@skald-scan/shared'
+import { manga, MangaStatus } from '@skald-scan/shared'
 import { createError, defineEventHandler } from 'h3'
 
 import { useDrizzle, readEventBody, requireAdminRole } from '../../utils/storage'
+import { validateCoverUrlForWrite } from '../../utils/cover'
 
 type CreateMangaBody = {
   title?: string
@@ -27,7 +27,7 @@ export default defineEventHandler(async (event) => {
     id: crypto.randomUUID(),
     title,
     description: body.description?.trim() || null,
-    coverUrl: body.coverUrl?.trim() || null,
+    coverUrl: validateCoverUrlForWrite(body.coverUrl),
     status: MangaStatus.Ongoing,
     author: body.author?.trim() || null,
     artist: body.artist?.trim() || null,

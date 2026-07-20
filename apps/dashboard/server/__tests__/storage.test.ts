@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { readMultipartFormData } from 'h3'
 
 vi.mock('../utils/nitro-cache', () => ({
   buildCatalogListCacheKey: (
@@ -11,6 +12,14 @@ vi.mock('../utils/nitro-cache', () => ({
   getCachedCatalogList: vi.fn().mockResolvedValue(null),
   setCachedCatalogList: vi.fn().mockResolvedValue(undefined),
 }))
+
+vi.mock('h3', async () => {
+  const actual = await vi.importActual('h3')
+  return {
+    ...actual,
+    readMultipartFormData: vi.fn()
+  }
+})
 
 import chapterIndexGetHandler from '../api/manga/[mangaId]/chapters/index.get'
 import chapterIndexPostHandler from '../api/manga/[mangaId]/chapters/index.post'
@@ -102,14 +111,14 @@ describe('storage + manga APIs', () => {
         SYNC_QUEUE: { send: queueSend },
         SYNC_DOWNLOAD_QUEUE: { send: downloadQueueSend }
       },
-      body: {
-        mangaId: 'manga-1',
-        chapterId: 'chapter-1',
-        fileName: 'chapter.cbz',
-        content: Buffer.from('zip-content').toString('base64')
-      }
     })
 
+    vi.mocked(readMultipartFormData).mockResolvedValue([
+      { name: 'mangaId', data: new TextEncoder().encode('manga-1') },
+      { name: 'chapterId', data: new TextEncoder().encode('chapter-1') },
+      { name: 'fileName', data: new TextEncoder().encode('chapter.cbz') },
+      { name: 'file', data: new Uint8Array(Buffer.from('zip-content')) }
+    ])
     await expect(uploadZipHandler(event)).resolves.toEqual({
       queued: true,
       jobId: uuid,

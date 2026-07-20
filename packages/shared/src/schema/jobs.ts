@@ -1,4 +1,4 @@
-import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 
 // Idempotency store for queue workers (import-manga, sync-chapters,
 // download-pages, extract-zip). Every worker must check this before doing work.
@@ -10,4 +10,12 @@ export const processedJobs = sqliteTable('processed_jobs', {
   // H1 fix: timestamp set by claimQueueJob so stuck 'processing' rows
   // can be reclaimed after STUCK_CUTOFF_MS (default 15 min).
   claimedAt: integer('claimed_at', { mode: 'timestamp_ms' })
-})
+},
+  (table) => [
+    // claimQueueJob: WHERE status = 'processing' AND claimed_at < ? (stuck reclamation).
+    // Composite with status so the planner can filter+scan in one pass.
+    index('processed_jobs_claim_idx').on(table.claimedAt, table.status),
+    // Admin jobs page + pruneProcessedJobs: WHERE status = ? ORDER BY processed_at DESC.
+    index('processed_jobs_status_processed_idx').on(table.status, table.processedAt)
+  ]
+  )

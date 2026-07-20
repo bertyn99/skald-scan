@@ -1,36 +1,48 @@
-import { createError, defineEventHandler } from 'h3'
+import { createError, defineEventHandler, readMultipartFormData } from 'h3'
 
 import {
   buildTempZipR2Key,
   isZipLikeFileName,
-  readEventBody,
   requireAdminRole,
   type ExtractZipQueueMessage
 } from '../../utils/storage'
 import { dispatchSyncQueueMessage, getSyncQueueRuntimeEnvFromEvent } from '../../utils/sync-queue'
 
-type UploadZipBody = {
-  mangaId?: string
-  chapterId?: string
-  fileName?: string
-  content?: string
-}
-
 const MAX_ZIP_BYTES = 100 * 1024 * 1024
+
+const textDecoder = new TextDecoder()
+
+/** Extracts a UTF-8 string field from multipart form data parts. */
+function getFormField(
+  parts: NonNullable<Awaited<ReturnType<typeof readMultipartFormData>>>,
+  name: string
+): string | undefined {
+  const part = parts.find(p => p.name === name)
+  if (!part?.data) return undefined
+  return textDecoder.decode(part.data).trim()
+}
 
 export default defineEventHandler(async (event) => {
   requireAdminRole(event)
 
-  const body = await readEventBody<UploadZipBody>(event)
-  const mangaId = body.mangaId?.trim()
-  const chapterId = body.chapterId?.trim()
-  const fileName = body.fileName?.trim() ?? 'archive.zip'
-  const content = body.content
-
-  if (!mangaId || !chapterId || typeof content !== 'string') {
+  const formData = await readMultipartFormData(event)
+  if (!formData) {
     throw createError({
       statusCode: 400,
-      statusMessage: 'mangaId, chapterId, and content are required'
+      statusMessage: 'multipart/form-data body required'
+    })
+  }
+
+  const mangaId = getFormField(formData, 'mangaId')
+  const chapterId = getFormField(formData, 'chapterId')
+  const fileName = getFormField(formData, 'fileName') ?? 'archive.zip'
+  const filePart = formData.find(part => part.name === 'file')
+  const fileData = filePart?.data
+
+  if (!mangaId || !chapterId || !fileData) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: 'mangaId, chapterId, and file are required'
     })
   }
 
@@ -41,14 +53,7 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  let fileBuffer: ArrayBuffer
-  try {
-    fileBuffer = Uint8Array.from(atob(content), (character) => character.charCodeAt(0)).buffer
-  } catch {
-    throw createError({ statusCode: 400, statusMessage: 'content must be valid base64' })
-  }
-
-  if (fileBuffer.byteLength > MAX_ZIP_BYTES) {
+  if (fileData.byteLength > MAX_ZIP_BYTES) {
     throw createError({
       statusCode: 413,
       statusMessage: `Archive exceeds maximum size of ${MAX_ZIP_BYTES} bytes`
@@ -59,7 +64,7 @@ export default defineEventHandler(async (event) => {
   const tempR2Key = buildTempZipR2Key(jobId)
   const queueEnv = getSyncQueueRuntimeEnvFromEvent(event)
 
-  await queueEnv.STORAGE.put(tempR2Key, fileBuffer, {
+  await queueEnv.STORAGE.put(tempR2Key, fileData, {
     httpMetadata: {
       contentType: 'application/zip',
       cacheControl: 'private, max-age=0, no-store'

@@ -76,7 +76,9 @@ export const chapters = sqliteTable(
     index('chapters_chapter_number_idx').on(table.chapterNumber),
     uniqueIndex('chapters_source_chapter_uniq').on(table.sourceId, table.sourceChapterId),
     index('chapters_source_idx').on(table.mangaId, table.sourceId),
-    index('chapters_published_idx').on(table.mangaId, table.published, table.sortOrder)
+    index('chapters_published_idx').on(table.mangaId, table.published, table.sortOrder),
+    // chapters/index.get.ts: WHERE manga_id = ? AND language = ? ORDER BY chapter_number.
+    index('chapters_manga_lang_num_idx').on(table.mangaId, table.language, table.chapterNumber)
   ]
 )
 
@@ -98,7 +100,8 @@ export const pages = sqliteTable(
   },
   (table) => [
     index('pages_chapter_id_idx').on(table.chapterId),
-    index('pages_page_number_idx').on(table.pageNumber)
+    index('pages_page_number_idx').on(table.pageNumber),
+    uniqueIndex('pages_chapter_id_page_number_uniq').on(table.chapterId, table.pageNumber)
   ]
 )
 

@@ -20,7 +20,7 @@ export function useChapterZipUpload(mangaId: Ref<string | null> | string | null)
   })
 
   const uploading = ref(false)
-  const status = ref<{ success: boolean; message: string } | null>(null)
+  const status = ref<{ success: boolean, message: string } | null>(null)
 
   async function uploadChapterZip(file: File, chapterNumber: number): Promise<string | null> {
     const id = resolvedMangaId.value
@@ -45,15 +45,15 @@ export function useChapterZipUpload(mangaId: Ref<string | null> | string | null)
 
       status.value = { success: false, message: 'Uploading archive...' }
 
-      const base64 = await readFileAsBase64(file)
+      const formData = new FormData()
+      formData.append('mangaId', id)
+      formData.append('chapterId', chapter.item.id)
+      formData.append('fileName', file.name)
+      formData.append('file', file)
+
       const result = await $fetch<UploadZipResponse>('/api/storage/upload-zip', {
         method: 'POST',
-        body: {
-          mangaId: id,
-          chapterId: chapter.item.id,
-          fileName: file.name,
-          content: base64
-        }
+        body: formData
       })
 
       status.value = {
@@ -74,21 +74,4 @@ export function useChapterZipUpload(mangaId: Ref<string | null> | string | null)
     status,
     uploadChapterZip
   }
-}
-
-function readFileAsBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = (e) => {
-      const result = e.target?.result as string
-      const base64 = result.split(',')[1]
-      if (!base64) {
-        reject(new Error('Failed to read file'))
-        return
-      }
-      resolve(base64)
-    }
-    reader.onerror = () => reject(reader.error ?? new Error('Failed to read file'))
-    reader.readAsDataURL(file)
-  })
 }

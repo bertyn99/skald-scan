@@ -83,6 +83,22 @@
       "when": 1783697649487,
       "tag": "0010_reading_preferences",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1784000000000,
+      "tag": "0011_pages_unique_index",
+      "breakpoints": true,
+      "manual": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1784100000000,
+      "tag": "0012_add_critical_indexes",
+      "breakpoints": true,
+      "manual": true
     }
   ]
 }

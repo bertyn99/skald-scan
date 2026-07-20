@@ -1,6 +1,7 @@
 import { defineTask } from 'nitropack/runtime'
 
 import { handleScheduledSync } from '../services/scheduled-sync'
+import { logger } from '../utils/logger'
 
 interface CloudflareTaskContext {
   cloudflare?: {
@@ -28,11 +29,7 @@ export default defineTask({
       })
       return { result: `synced ${result.synced} manga` }
     } catch (error) {
-      console.error(JSON.stringify({
-        level: 'error',
-        message: 'sync-chapters task failed',
-        error: String(error)
-      }))
+      logger.error('sync-chapters task failed', { error: String(error) })
       return { result: `error: ${String(error)}` }
     }
   }
