@@ -183,6 +183,22 @@ export function isAllowedExternalCoverUrl(coverUrl: string): boolean {
       return false
     }
 
+    // Block known cloud metadata endpoints (defense-in-depth; the IP blocklist
+    // already catches 169.254.169.254, but DNS names like 'metadata.google.internal'
+    // could resolve to that IP at fetch time on non-Workers runtimes).
+    if (host === 'metadata.google.internal' || host === 'metadata.azure.com') {
+      return false
+    }
+    if (host.startsWith('metadata.') || host.endsWith('.metadata')) {
+      return false
+    }
+
+    // Block Cloudflare-internal hostnames that could allow cover-proxy SSRF
+    // to reach account-internal R2 or Workers on the same Cloudflare account.
+    if (host.endsWith('.r2.dev') || host.endsWith('.cloudflarestorage.com')) {
+      return false
+    }
+
     // Check IPv4 literal (URL parser normalizes decimal/octal/hex encodings
     // to dotted-decimal, but we parse defensively)
     const ipv4 = parseIPv4ToUint32(host)

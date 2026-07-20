@@ -41,6 +41,13 @@ async function dispatchMessage(
   message: SyncQueueMessage,
   env: QueueHandlerEnv
 ): Promise<void> {
+  // Defense-in-depth: validate message shape before dispatching. Queue bindings
+  // accept any serializable value; a misconfigured producer or a malicious
+  // binding holder could craft malformed messages that crash handlers mid-work.
+  if (!isQueueMessageShape(message)) {
+    throw new Error(`Invalid queue message shape for type=${String((message as { type?: unknown }).type ?? '<missing>')}`)
+  }
+
   switch (message.type) {
     case 'import-manga':
       await handleImportManga(message, env)
@@ -61,6 +68,29 @@ async function dispatchMessage(
       const unknownType: never = message
       throw new Error(`Unknown queue message type: ${(unknownType as SyncQueueMessage).type}`)
     }
+  }
+}
+
+// Runtime type guard for queue messages. Verifies the common shape (type + jobId)
+// plus per-type required fields. Returns false on any malformed payload.
+function isQueueMessageShape(message: unknown): message is SyncQueueMessage {
+  if (typeof message !== 'object' || message === null) return false
+  const m = message as Record<string, unknown>
+  if (typeof m.type !== 'string' || typeof m.jobId !== 'string') return false
+  switch (m.type) {
+    case 'import-manga':
+      return typeof m.sourceId === 'string' && typeof m.sourceMangaId === 'string'
+    case 'sync-chapters':
+      return typeof m.mangaId === 'string' && typeof m.sourceId === 'string' && typeof m.sourceMangaId === 'string'
+    case 'download-pages':
+      return typeof m.mangaId === 'string' && typeof m.chapterId === 'string'
+        && typeof m.sourceId === 'string' && typeof m.sourceChapterId === 'string'
+    case 'extract-zip':
+      return typeof m.mangaId === 'string' && typeof m.chapterId === 'string' && typeof m.tempR2Key === 'string'
+    case 'resolve-fallback':
+      return typeof m.mangaId === 'string'
+    default:
+      return false
   }
 }
 

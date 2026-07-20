@@ -10,6 +10,13 @@ const ALLOWED_FORWARD_HEADERS = new Set([
   'accept',
   'accept-language',
   'user-agent',
+  // Forward Cloudflare request metadata so the dashboard can see the original
+  // client IP, country, and request ID for observability + geo-awareness.
+  // These are set by Cloudflare on the reader Worker's inbound request.
+  'cf-connecting-ip',
+  'cf-ipcountry',
+  'cf-ray',
+  'x-forwarded-proto'
 ])
 
 // Origins allowed to make authenticated cross-origin requests to the reader
@@ -22,7 +29,7 @@ function buildAllowedOrigins(config: ReturnType<typeof useRuntimeConfig>): strin
     readerUrl,
     dashboardUrl,
     // comma-separated env override for preview deploys
-    process.env.READER_CORS_ALLOW_ORIGINS,
+    process.env.READER_CORS_ALLOW_ORIGINS
   ]
     .filter((v): v is string => typeof v === 'string' && v.length > 0)
     .flatMap(v => v.split(',').map(s => s.trim()))
@@ -46,7 +53,7 @@ export default defineEventHandler(async (event) => {
     // Vary by Origin so caches don't serve one origin's CORS allow-list to another.
     'Vary': 'Origin',
     'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization, Accept-Language',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, Accept-Language'
   })
 
   if (getMethod(event) === 'OPTIONS') {
@@ -78,7 +85,7 @@ export default defineEventHandler(async (event) => {
     body,
     // Hard ceiling so a hung dashboard Worker cannot pin the reader Worker for
     // the full 30s CPU budget. Aborts with a TimeoutError past 15s.
-    signal: AbortSignal.timeout(15_000),
+    signal: AbortSignal.timeout(15_000)
   })
 
   // Forward response headers, but:

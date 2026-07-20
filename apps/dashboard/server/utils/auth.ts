@@ -15,6 +15,11 @@ import { type D1Binding, useDrizzle } from './drizzle'
 
 type AuthCloudflareEnv = {
   DB?: D1Binding
+  CACHE?: {
+    get: (key: string, typeOrOptions?: 'text' | { type?: 'text' | 'json' | 'arrayBuffer' | 'stream' }) => Promise<string | ArrayBuffer | ReadableStream | unknown | null>
+    put: (key: string, value: string, options?: { expirationTtl?: number }) => Promise<void>
+    delete: (key: string) => Promise<void>
+  }
   BETTER_AUTH_SECRET?: string
   BETTER_AUTH_URL?: string
   READER_URL?: string
@@ -57,6 +62,8 @@ export const createAuth = (env?: AuthCloudflareEnv) => {
     throw new Error('BETTER_AUTH_SECRET is required in production')
   }
 
+  const cache = env?.CACHE
+
   return betterAuth({
     secret: secret ?? 'dev-only-secret-change-me',
     baseURL: dashboardUrl,
@@ -66,6 +73,49 @@ export const createAuth = (env?: AuthCloudflareEnv) => {
       enabled: true
     },
     plugins: [bearer()],
+    // Explicit cookie security posture (Better Auth defaults, made visible).
+    // SameSite=Lax blocks cross-site POST CSRF; httpOnly prevents JS access;
+    // secure requires HTTPS in production.
+    advanced: {
+      defaultCookieAttributes: {
+        sameSite: 'lax',
+        secure: true,
+        httpOnly: true
+      }
+      // CSRF check is enabled by default (disableCSRFCheck: false).
+      // It validates the Origin header against trustedOrigins above.
+    },
+    // Rate limiting — KV-backed so it survives across Worker isolates.
+    // Without this, in-memory rate limiting is per-Worker-instance and useless
+    // on Cloudflare Workers where each request may hit a different isolate.
+    rateLimit: {
+      enabled: true,
+      // Secondary storage falls back gracefully when CACHE binding is absent
+      // (tests/dev without KV). Better Auth will use in-memory as a last resort.
+      storage: cache ? 'secondary-storage' : 'memory',
+      window: 10,
+      max: 100,
+      customRules: {
+        // Tighten brute-force-vulnerable endpoints.
+        '/sign-in/email': { window: 60, max: 10 }, // 10 sign-ins/min per IP
+        '/sign-up/email': { window: 300, max: 5 }, // 5 sign-ups/5min per IP
+        '/forget-password': { window: 60, max: 3 } // 3 resets/min per IP
+      }
+    },
+    ...(cache
+      ? {
+          secondaryStorage: {
+            get: async (key) => {
+              const v = await cache.get(`auth:rl:${key}`, 'text')
+              return typeof v === 'string' ? v : null
+            },
+            set: async (key, value, ttl) => {
+              await cache.put(`auth:rl:${key}`, value, ttl ? { expirationTtl: ttl } : undefined)
+            },
+            delete: async (key) => { await cache.delete(`auth:rl:${key}`) }
+          }
+        }
+      : {}),
     user: {
       modelName: 'users',
       additionalFields: {
