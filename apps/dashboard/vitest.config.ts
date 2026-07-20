@@ -10,6 +10,12 @@ export default defineConfig({
   test: {
     include: ['server/__tests__/**/*.test.ts'],
     environment: 'node',
-    setupFiles: ['server/__tests__/setup.ts']
+    setupFiles: ['server/__tests__/setup.ts'],
+    coverage: {
+      provider: 'v8',
+      reporter: ['text', 'lcov'],
+      include: ['server/**/*.ts'],
+      exclude: ['server/__tests__/**', 'server/types/**', 'server/seed/**']
+    }
   }
 })
