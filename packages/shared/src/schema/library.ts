@@ -19,7 +19,7 @@ export const collections = sqliteTable('collections', {
   id: text('id').primaryKey(),
   userId: text('user_id')
     .notNull()
-    .references(() => users.id),
+    .references(() => users.id, { onDelete: 'cascade' }),
   name: text('name').notNull(),
   description: text('description'),
   coverUrl: text('cover_url'),
@@ -52,7 +52,7 @@ export const readingProgress = sqliteTable(
     id: text('id').primaryKey(),
     userId: text('user_id')
       .notNull()
-      .references(() => users.id),
+      .references(() => users.id, { onDelete: 'cascade' }),
     mangaId: text('manga_id')
       .notNull()
       .references(() => manga.id, { onDelete: 'cascade' }),
@@ -84,7 +84,7 @@ export const readingPreferences = sqliteTable(
     id: text('id').primaryKey(),
     userId: text('user_id')
       .notNull()
-      .references(() => users.id),
+      .references(() => users.id, { onDelete: 'cascade' }),
     mangaId: text('manga_id')
       .references(() => manga.id, { onDelete: 'cascade' }),
     readingMode: text('reading_mode').notNull(),

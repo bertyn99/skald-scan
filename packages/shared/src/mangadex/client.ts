@@ -38,6 +38,8 @@ export interface MangaDexClientOptions {
   jitterMs?: number
   sleep?: (delayMs: number) => Promise<void>
   random?: () => number
+  /** Hard timeout per request in ms. 0 disables. @default 30000 */
+  timeoutMs?: number
 }
 
 export interface MangaSearchOptions {
@@ -77,6 +79,7 @@ export class MangaDexClient {
   private readonly jitterMs: number
   private readonly sleep: (delayMs: number) => Promise<void>
   private readonly random: () => number
+  private readonly timeoutMs: number
 
   private rateLimitRemaining: number | null = null
   private nextAllowedRequestAt = 0
@@ -93,6 +96,7 @@ export class MangaDexClient {
     this.baseBackoffMs = options.baseBackoffMs ?? 500
     this.jitterMs = options.jitterMs ?? 250
     this.sleep = options.sleep ?? ((delayMs) => new Promise((resolve) => setTimeout(resolve, delayMs)))
+    this.timeoutMs = options.timeoutMs ?? 30_000
     this.random = options.random ?? Math.random
   }
 
@@ -261,6 +265,7 @@ export class MangaDexClient {
           Accept: 'application/json',
           'User-Agent': this.userAgent,
         },
+        signal: this.timeoutMs > 0 ? AbortSignal.timeout(this.timeoutMs) : undefined,
       })
 
       this.captureRateLimitHeaders(response.headers)
