@@ -1,6 +1,22 @@
 # Image CDN (dashboard)
 
-The **dashboard** is the only image transform backend for the reader web app and future mobile clients. Clients request variants with an IPX-style query string; the dashboard applies jSquash and caches results in R2.
+The **dashboard** is the only image transform backend for the reader web app and future mobile clients. Clients request variants with an IPX-style query string; the dashboard applies jSquash and caches results in R2 and at the edge (Workers Cache API).
+
+## Caching layers (what is *not* zone CDN)
+
+skald-scan does **not** expose R2 via a public bucket URL or rely on **zone Cache Rules** (dashboard hostname Page Rules / Cache Rules) for page bytes. Images are served by a **Worker** that reads private R2.
+
+Cloudflare has three related ideas:
+
+| Mechanism | What it is | Used for media? |
+|-----------|------------|-----------------|
+| **Zone CDN** | Cache in front of a **zone origin** (nginx, R2 custom domain, etc.). Configured in the dashboard under **Caching → Cache Rules** for that hostname. | **No** for Worker-generated responses. Zone rules do not drive [Workers Caching](https://developers.cloudflare.com/workers/cache/) the way they drive a normal origin. |
+| **Workers Caching** (optional `cache.enabled` in Wrangler) | Automatic edge cache of **GET** responses from your Worker based on `Cache-Control`. Separate from zone rules. | **Not configured in IaC today** — behavior follows platform defaults. |
+| **Cache API** (`caches.default`) | **Explicit** `match` / `put` in Worker code. Per data center (no tiered cache). Every request still enters the Worker, but a hit skips R2 + jSquash. | **Yes** — `media-cdn-edge-cache.ts` for public page/cover GETs. |
+| **R2 variant objects** | Durable storage (`…_800w.webp`). | **Yes** — origin cache across all PoPs. |
+| **KV `CACHE`** | JSON / counters. | Rate limits + catalog list only — **not** image bytes. |
+
+**Simple mental model:** Zone CDN = “cache in front of my origin server.” Your origin for pages is **Worker + R2**, so you cache **inside the Worker** (Cache API + R2 keys), not via a zone rule on `*.workers.dev` alone.
 
 ## Client contract (IPX-style)
 
@@ -22,9 +38,14 @@ Reader routes (`/api/pages/...`) **always proxy** to the dashboard and forward o
 
 ## Pipeline
 
-1. Try R2 variant (`…_800w.webp`, or `…_800w_q90.webp` when `q ≠ 80`).
-2. On miss: rate-limit check → decode original → Sharp-style `resize` + `webp` via jSquash → write variant → respond.
-3. Ingest still pre-generates `400` / `800` at default quality for hot paths.
+1. **Cache API** (`caches.default`) — `match` on full URL (path + `w`/`q`/`f`/`fit`). Response header `X-Skald-Edge-Cache: HIT|MISS`.
+2. Try R2 variant (`…_800w.webp`, or `…_800w_q90.webp` when `q ≠ 80`).
+3. On miss: rate-limit check → decode original → Sharp-style `resize` + `webp` via jSquash → write variant → `put` edge cache → respond.
+4. Ingest still pre-generates `400` / `800` at default quality for hot paths.
+
+**Admin** `GET /api/storage/preview` skips the Cache API (`edgeCache: false`) because it is authenticated and arbitrary keys.
+
+**Stale edge entries:** If a page is re-synced at the same R2 key, `purgeChapterPageMediaEdgeCache` runs on ingest (best-effort per PoP). R2 variants update immediately; any missed purge entries expire via `Cache-Control` TTL.
 
 ## Security rules
 
@@ -35,6 +56,11 @@ Reader routes (`/api/pages/...`) **always proxy** to the dashboard and forward o
 | **No transform on the reader** | One security / WASM surface; mobile and web share the same API. |
 | **`X-Content-Type-Options: nosniff`** + **`Content-Disposition: inline`** | Reduce MIME sniffing / download-as-attachment tricks. |
 | **Immutable long cache** on variants | Safe because keys encode width (+ quality when non-default). |
+| **Cache API only for public GET** | Admin preview disabled; cache key is canonical URL (allowlisted query only). |
+| **Rate limit uses `CF-Connecting-IP`** | Ignores spoofable `X-Forwarded-For` for transform budget. |
+| **Decode limits** (`image-sharp.ts`) | Rejects inputs &gt; 20 MB and &gt; 32 MP (or side &gt; 8000px) before/after WASM decode → **413**. |
+| **Edge purge on re-ingest** | `download-pages` / `extract-zip` call `purgeChapterPageMediaEdgeCache` after `storePageVariants`. |
+| **Do not `put` non-immutable responses** | Only `public` + `immutable` responses are stored in `caches.default`. |
 | **Storage preview: admin + path sanitization** | Blocks `..` / absolute paths on arbitrary R2 keys. |
 | **Public catalog images stay public** | Same as today (guests can read). Auth is not a substitute for allowlists. |
 
@@ -42,7 +68,7 @@ Reader routes (`/api/pages/...`) **always proxy** to the dashboard and forward o
 
 - **HMAC-signed URLs** (`?s=…&e=…`) if you later expose open-ended sizes or fear URL scraping of high-res pages.
 - **CORS allowlist** already applied on the reader proxy; keep originals private to the Worker (no public R2 URLs).
-- **Separate edge cache** (`Cache-Control` + CF cache) in front of transform misses.
+- **Workers Caching** (`[cache] enabled = true` in Wrangler) for automatic edge cache without explicit `put` — complements Cache API; see [Workers Cache](https://developers.cloudflare.com/workers/cache/).
 
 ## Quality presets (reader UI)
 
@@ -65,6 +91,7 @@ Reader routes (`/api/pages/...`) **always proxy** to the dashboard and forward o
 | `server/utils/image-sharp.ts` | Sharp-style API over jSquash (ingest + on-demand) |
 | `server/utils/media-image.ts` | `serveMediaImageFromR2` — cache lookup, transform, R2 write-back |
 | `server/utils/media-cdn.ts` | H3 helpers: client IP, KV rate limit, error mapping |
+| `server/utils/media-cdn-edge-cache.ts` | Workers Cache API `match` / `put` for public media GETs |
 | `server/utils/media-cdn-rate-limit.ts` | Per-IP transform budget (CACHE KV) |
 | `server/utils/image-transform.ts` | Ingest: originals + pre-baked `400` / `800` WebP variants |
 

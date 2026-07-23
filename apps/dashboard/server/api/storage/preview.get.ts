@@ -42,5 +42,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const storage = getStorageFromEvent(event)
-  return serveMediaOrThrow(storage, key, query, event, 'Object not found in storage')
+  return serveMediaOrThrow(storage, key, query, event, 'Object not found in storage', {
+    edgeCache: false,
+  })
 })

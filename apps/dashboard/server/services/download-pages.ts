@@ -12,6 +12,10 @@ import {
   handleSourceRateLimitResponse
 } from '../utils/source-rate-limit'
 import { storePageVariants } from '../utils/image-transform'
+import {
+  getMediaCdnPublicOrigin,
+  purgeChapterPageMediaEdgeCache
+} from '../utils/media-cdn-edge-cache'
 import { logger } from '../utils/logger'
 import {
   buildPageR2Key,
@@ -27,6 +31,7 @@ export type DownloadPagesEnv = {
   DB: D1Binding
   STORAGE: StorageBucketBinding
   CACHE?: CacheKvBinding
+  BETTER_AUTH_URL?: string
 }
 
 export async function handleDownloadPages(
@@ -85,6 +90,13 @@ export async function handleDownloadPages(
       const contentType = imageResponse.headers.get('content-type') ?? 'image/webp'
 
       await storePageVariants(env, r2Key, imageBuffer, contentType)
+
+      await purgeChapterPageMediaEdgeCache(
+        getMediaCdnPublicOrigin(env),
+        message.mangaId,
+        message.chapterId,
+        pageNumber
+      )
 
       pageValues.push({
         id: crypto.randomUUID(),

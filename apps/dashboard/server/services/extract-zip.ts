@@ -5,11 +5,16 @@ import { eq } from 'drizzle-orm'
 import { type D1Binding, useDrizzle } from '../utils/drizzle'
 import { logger } from '../utils/logger'
 import { storePageVariants } from '../utils/image-transform'
+import {
+  getMediaCdnPublicOrigin,
+  purgeChapterPageMediaEdgeCache
+} from '../utils/media-cdn-edge-cache'
 import { buildPageR2Key, claimQueueJob, completeQueueJob, failQueueJob, type StorageBucketBinding } from '../utils/storage'
 
 export type ExtractZipEnv = {
   DB: D1Binding
   STORAGE: StorageBucketBinding
+  BETTER_AUTH_URL?: string
 }
 
 export type ExtractZipMessage = {
@@ -128,6 +133,13 @@ export async function handleExtractZip(
       const bytes = new Uint8Array(fileData).buffer
 
       await storePageVariants(env, r2Key, bytes, contentType)
+
+      await purgeChapterPageMediaEdgeCache(
+        getMediaCdnPublicOrigin(env),
+        message.mangaId,
+        message.chapterId,
+        pageNumber
+      )
 
       pageRows.push({
         id: crypto.randomUUID(),

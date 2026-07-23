@@ -5,6 +5,23 @@ import { decode as decodeWebp, encode as encodeWebp } from '@jsquash/webp'
 
 import { DEFAULT_QUALITY } from './image-optimization'
 
+/** Reject oversized downloads before WASM decode (Workers memory). */
+export const MAX_MEDIA_DECODE_BYTES = 20 * 1024 * 1024
+
+/** Max width × height after decode (≈32 MP). */
+export const MAX_MEDIA_DECODE_PIXELS = 32_000_000
+
+export const MAX_MEDIA_DECODE_DIMENSION = 8_000
+
+export class ImageDecodeLimitError extends Error {
+  readonly statusCode = 413
+
+  constructor(message: string) {
+    super(message)
+    this.name = 'ImageDecodeLimitError'
+  }
+}
+
 export type SharpFit = 'inside' | 'cover' | 'fill'
 
 export type SharpResizeOptions = {
@@ -55,6 +72,121 @@ export const sniffImageContentType = (bytes: ArrayBuffer): string | null => {
     return 'image/webp'
   }
   return null
+}
+
+type RasterDimensions = { width: number, height: number }
+
+const assertRasterDimensions = (width: number, height: number): void => {
+  if (
+    width <= 0
+    || height <= 0
+    || width > MAX_MEDIA_DECODE_DIMENSION
+    || height > MAX_MEDIA_DECODE_DIMENSION
+    || width * height > MAX_MEDIA_DECODE_PIXELS
+  ) {
+    throw new ImageDecodeLimitError(
+      `Image dimensions ${width}×${height} exceed decode limits`
+    )
+  }
+}
+
+const readPngDimensions = (view: Uint8Array): RasterDimensions | null => {
+  if (view.length < 24) return null
+  if (view[0] !== 0x89 || view[1] !== 0x50 || view[2] !== 0x4e || view[3] !== 0x47) {
+    return null
+  }
+  const width = (view[16]! << 24) | (view[17]! << 16) | (view[18]! << 8) | view[19]!
+  const height = (view[20]! << 24) | (view[21]! << 16) | (view[22]! << 8) | view[23]!
+  return { width, height }
+}
+
+const readJpegDimensions = (view: Uint8Array): RasterDimensions | null => {
+  if (view.length < 4 || view[0] !== 0xff || view[1] !== 0xd8) {
+    return null
+  }
+  let offset = 2
+  while (offset + 9 < view.length) {
+    if (view[offset] !== 0xff) {
+      offset += 1
+      continue
+    }
+    const marker = view[offset + 1]!
+    if (marker === 0xd8 || marker === 0xd9) {
+      offset += 2
+      continue
+    }
+    const segmentLength = (view[offset + 2]! << 8) | view[offset + 3]!
+    if (segmentLength < 2) {
+      return null
+    }
+    const isSof = marker === 0xc0 || marker === 0xc1 || marker === 0xc2
+      || marker === 0xc3 || marker === 0xc5 || marker === 0xc6
+      || marker === 0xc7 || marker === 0xc9 || marker === 0xca || marker === 0xcb
+    if (isSof && offset + 7 < view.length) {
+      const height = (view[offset + 5]! << 8) | view[offset + 6]!
+      const width = (view[offset + 7]! << 8) | view[offset + 8]!
+      return { width, height }
+    }
+    offset += 2 + segmentLength
+  }
+  return null
+}
+
+const readWebpDimensions = (view: Uint8Array): RasterDimensions | null => {
+  if (view.length < 30) return null
+  if (view[0] !== 0x52 || view[1] !== 0x49 || view[2] !== 0x46 || view[3] !== 0x46) {
+    return null
+  }
+  if (view[8] !== 0x57 || view[9] !== 0x45 || view[10] !== 0x42 || view[11] !== 0x50) {
+    return null
+  }
+  const chunk = String.fromCharCode(view[12]!, view[13]!, view[14]!, view[15]!)
+  if (chunk === 'VP8 ') {
+    const width = view[26]! | (view[27]! << 8)
+    const height = view[28]! | (view[29]! << 8)
+    return { width: width & 0x3fff, height: height & 0x3fff }
+  }
+  if (chunk === 'VP8L') {
+    const bits = view[21]! | (view[22]! << 8) | (view[23]! << 16) | (view[24]! << 24)
+    const width = (bits & 0x3fff) + 1
+    const height = ((bits >> 14) & 0x3fff) + 1
+    return { width, height }
+  }
+  if (chunk === 'VP8X' && view.length >= 30) {
+    const width = 1 + (view[24]! | (view[25]! << 8) | (view[26]! << 16))
+    const height = 1 + (view[27]! | (view[28]! << 8) | (view[29]! << 16))
+    return { width, height }
+  }
+  return null
+}
+
+export const readRasterDimensions = (
+  bytes: ArrayBuffer,
+  contentType: string
+): RasterDimensions | null => {
+  const view = new Uint8Array(bytes)
+  switch (contentType) {
+    case 'image/png':
+      return readPngDimensions(view)
+    case 'image/jpeg':
+      return readJpegDimensions(view)
+    case 'image/webp':
+      return readWebpDimensions(view)
+    default:
+      return null
+  }
+}
+
+export const assertDecodableRasterBytes = (bytes: ArrayBuffer, contentType: string): void => {
+  if (bytes.byteLength > MAX_MEDIA_DECODE_BYTES) {
+    throw new ImageDecodeLimitError(
+      `Image exceeds maximum size of ${MAX_MEDIA_DECODE_BYTES} bytes`
+    )
+  }
+  const dims = readRasterDimensions(bytes, contentType)
+  if (dims) {
+    assertRasterDimensions(dims.width, dims.height)
+  }
 }
 
 async function decodeRasterImage(bytes: ArrayBuffer, contentType: string): Promise<ImageData> {
@@ -149,7 +281,9 @@ class SharpPipeline {
 
   async toBuffer(): Promise<ArrayBuffer> {
     const contentType = resolveContentType(this.input, this.inputOptions?.contentType)
+    assertDecodableRasterBytes(this.input, contentType)
     let image = await decodeRasterImage(this.input, contentType)
+    assertRasterDimensions(image.width, image.height)
 
     const target = computeTargetSize(
       image.width,

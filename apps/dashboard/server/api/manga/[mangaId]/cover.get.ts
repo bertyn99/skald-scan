@@ -12,6 +12,7 @@ import {
 import { MediaCdnQueryError } from '../../../utils/image-optimization'
 import { serveMediaImageFromR2 } from '../../../utils/media-image'
 import { mediaCdnServeOptions } from '../../../utils/media-cdn'
+import { withMediaEdgeCache } from '../../../utils/media-cdn-edge-cache'
 import {
   buildCoverR2Key,
   getStorageFromEvent,
@@ -30,7 +31,7 @@ export default defineEventHandler(async (event) => {
   const coverKey = buildCoverR2Key(mangaId)
   const serveOpts = mediaCdnServeOptions(event)
 
-  const tryServe = async () => {
+  const tryServe = async (): Promise<Response | null> => {
     try {
       return await serveMediaImageFromR2(storage, coverKey, query, serveOpts)
     } catch (error) {
@@ -52,7 +53,7 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  let served = await tryServe()
+  let served = await withMediaEdgeCache(event, () => tryServe())
   if (served) {
     return served
   }
@@ -69,7 +70,7 @@ export default defineEventHandler(async (event) => {
       await db.update(manga)
         .set({ coverUrl: canonicalCoverApiPath(mangaId) })
         .where(eq(manga.id, mangaId))
-      served = await tryServe()
+      served = await withMediaEdgeCache(event, () => tryServe())
       if (served) {
         return served
       }
