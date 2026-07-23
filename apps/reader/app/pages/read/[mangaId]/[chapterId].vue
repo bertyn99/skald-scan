@@ -1,5 +1,5 @@
 <template>
-  <div class="fixed inset-0 bg-black z-50 flex flex-col">
+  <div class="fixed inset-0 bg-black z-50 flex flex-col min-h-[100dvh]">
     <ReaderOfflineBanner />
     <ReaderConflictBanner
       :current-page="currentPage"
@@ -11,7 +11,7 @@
       class="absolute top-0 left-0 right-0 z-10 transition-opacity duration-300"
       :class="showOverlay ? 'opacity-100' : 'opacity-0 pointer-events-none'"
     >
-      <div class="flex items-center justify-between px-4 py-3 bg-gradient-to-b from-black/80 to-transparent corners">
+      <div class="flex items-center justify-between px-4 py-3 bg-gradient-to-b from-black/90 to-transparent">
         <ReaderRavenButton
           variant="ghost"
           color="neutral"
@@ -19,11 +19,11 @@
           icon="i-lucide-arrow-left"
           @click="navigateTo(`/manga/${mangaId}`)"
         />
-        <div class="text-center text-white text-sm truncate mx-4">
-          <p class="font-medium">
+        <div class="text-center text-white text-sm truncate mx-4 font-display">
+          <p class="font-semibold tracking-tight">
             {{ chapterTitle }}
           </p>
-          <p class="text-white/60 text-xs">
+          <p class="text-primary/80 font-mono text-[11px] uppercase tracking-widest">
             Ch. {{ chapterNumber }}
           </p>
         </div>
@@ -31,6 +31,7 @@
           <ReaderDownloadButton
             :manga-id="mangaId"
             :chapter-id="chapterId"
+            on-dark
           />
           <ReaderRavenButton
             variant="ghost"
@@ -48,7 +49,7 @@
       class="absolute bottom-0 left-0 right-0 z-10 transition-opacity duration-300"
       :class="showOverlay ? 'opacity-100' : 'opacity-0 pointer-events-none'"
     >
-      <div class="flex items-center justify-between px-4 py-3 bg-gradient-to-t from-black/80 to-transparent corners">
+      <div class="flex items-center justify-between px-4 py-3 bg-gradient-to-t from-black/90 to-transparent">
         <ReaderRavenButton
           v-if="prevChapterId"
           variant="ghost"
@@ -61,7 +62,7 @@
         </ReaderRavenButton>
         <span v-else />
 
-        <span class="text-white text-sm font-mono">
+        <span class="text-white/90 text-sm font-mono tracking-wider tabular-nums">
           {{ currentPage }} / {{ totalPages }}
         </span>
 
@@ -86,10 +87,44 @@
       @close="showSettings = false"
     />
 
+    <div
+      v-if="mangaPending"
+      class="flex-1 flex items-center justify-center text-muted font-mono text-sm"
+    >
+      Loading chapter...
+    </div>
+
+    <div
+      v-else-if="readerBlocked"
+      class="flex-1 flex flex-col items-center justify-center gap-4 px-6 text-center"
+    >
+      <UIcon
+        name="i-lucide-book-x"
+        class="size-12 text-muted"
+      />
+      <p class="text-muted max-w-sm">
+        <template v-if="mangaError">
+          Could not load this chapter from the archive.
+        </template>
+        <template v-else>
+          This chapter has no pages yet, or it is not in the catalog.
+        </template>
+      </p>
+      <ReaderRavenButton
+        variant="outline"
+        color="neutral"
+        class="text-white ring-white/30"
+        :to="`/manga/${mangaId}`"
+      >
+        Back to manga
+      </ReaderRavenButton>
+    </div>
+
     <!-- Page images -->
     <div
+      v-else
       ref="scrollContainer"
-      class="flex-1"
+      class="flex-1 min-h-0 w-full"
       :style="readingMode.containerStyle.value"
       @click="showOverlay = !showOverlay"
       @scroll="onScroll"
@@ -157,28 +192,6 @@ const progressSync = useProgressSync(
 
 const { currentPrefs, fetch: fetchPrefs } = useReadingPreferences(() => mangaId.value)
 
-const { data: response } = await useFetch<{ manga: MangaFull, chapters: ChapterSummary[] }>(
-  () => dashboardApi(`/manga/${mangaId.value}`)
-)
-
-// Reactive on chapterId — re-runs on cross-chapter navigation
-watchEffect(() => {
-  const chapters = response.value?.chapters
-  if (!chapters) return
-  const sorted = [...chapters].sort((a, b) => a.chapterNumber - b.chapterNumber)
-  const idx = sorted.findIndex(c => c.id === chapterId.value)
-  if (idx === -1) return
-
-  const chapter = sorted[idx]
-  if (!chapter) return
-
-  chapterNumber.value = chapter.chapterNumber
-  chapterTitle.value = chapter.title
-  totalPages.value = chapter.pagesCount
-  prevChapterId.value = idx > 0 ? sorted[idx - 1]?.id ?? null : null
-  nextChapterId.value = idx < sorted.length - 1 ? sorted[idx + 1]?.id ?? null : null
-})
-
 const readingMode = useReadingMode(
   computed(() => currentPrefs.value.readingMode),
   scrollContainer
@@ -197,6 +210,43 @@ useSmartPreload(
   nextChapterId,
   computed(() => currentPrefs.value.precacheEnabled)
 )
+
+const { language, init: initLanguage } = useReaderLanguage()
+await initLanguage()
+
+const { data: response, pending: mangaPending, error: mangaError } = await useFetch<{
+  manga: MangaFull
+  chapters: ChapterSummary[]
+}>(
+  () => dashboardApi(`/manga/${mangaId.value}`),
+  { query: computed(() => ({ lang: language.value })) }
+)
+
+// Reactive on chapterId — re-runs on cross-chapter navigation
+watchEffect(() => {
+  const chapters = response.value?.chapters
+  if (!chapters?.length) {
+    totalPages.value = 0
+    return
+  }
+  const sorted = [...chapters].sort((a, b) => a.chapterNumber - b.chapterNumber)
+  const idx = sorted.findIndex(c => c.id === chapterId.value)
+  if (idx === -1) {
+    totalPages.value = 0
+    return
+  }
+
+  const chapter = sorted[idx]
+  if (!chapter) return
+
+  chapterNumber.value = chapter.chapterNumber
+  chapterTitle.value = chapter.title
+  totalPages.value = Math.max(0, chapter.pagesCount)
+  prevChapterId.value = idx > 0 ? sorted[idx - 1]?.id ?? null : null
+  nextChapterId.value = idx < sorted.length - 1 ? sorted[idx + 1]?.id ?? null : null
+})
+
+const readerBlocked = computed(() => !mangaPending.value && (mangaError.value || totalPages.value === 0))
 
 function pageUrl(page: number): string {
   const qualityWidth: Record<string, number> = { low: 400, standard: 800, high: 1200 }

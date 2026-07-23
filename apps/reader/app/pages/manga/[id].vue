@@ -1,103 +1,128 @@
 <template>
-  <UContainer class="py-8 space-y-6">
-    <div class="flex items-center gap-2 text-sm text-muted">
+  <UContainer class="py-8 space-y-8">
+    <nav class="flex items-center gap-2 font-mono text-xs uppercase tracking-wide text-muted">
       <NuxtLink
-        to="/library"
-        class="hover:text-default transition-colors"
-      >Library</NuxtLink>
+        to="/browse"
+        class="hover:text-primary transition-colors"
+      >
+        Catalog
+      </NuxtLink>
       <UIcon
         name="i-lucide-chevron-right"
-        class="w-4 h-4"
+        class="w-3.5 h-3.5"
       />
-      <span class="text-default">{{ mangaData?.title ?? 'Loading...' }}</span>
-    </div>
+      <span class="text-default truncate">{{ mangaData?.title ?? 'Loading...' }}</span>
+    </nav>
 
     <div
       v-if="pending"
       class="space-y-6"
     >
-      <USkeleton class="h-8 w-64" />
-      <USkeleton class="h-64 w-full" />
+      <div class="flex gap-6 flex-col md:flex-row">
+        <USkeleton class="w-48 h-72 rounded-sm shrink-0 mx-auto md:mx-0" />
+        <div class="flex-1 space-y-3">
+          <USkeleton class="h-8 w-2/3" />
+          <USkeleton class="h-4 w-1/3" />
+          <USkeleton class="h-24 w-full" />
+        </div>
+      </div>
     </div>
 
-    <div
+    <UEmpty
       v-else-if="error"
-      class="text-center py-16 text-muted"
-    >
-      <UIcon
-        name="i-lucide-alert-circle"
-        class="w-12 h-12 mx-auto mb-4 text-error"
-      />
-      <p>Failed to load manga.</p>
-      <UButton
-        variant="outline"
-        class="mt-4"
-        @click="() => refresh()"
-      >
-        Retry
-      </UButton>
-    </div>
+      icon="i-lucide-alert-circle"
+      title="Failed to load manga"
+      description="This title could not be fetched from the archive."
+      :actions="[{ label: 'Retry', icon: 'i-lucide-refresh-cw', onClick: () => refresh() }]"
+    />
 
     <template v-else-if="mangaData">
-      <div class="flex gap-6 flex-col md:flex-row">
-        <div class="w-48 h-64 rounded-sm overflow-hidden bg-elevated flex-shrink-0 mx-auto md:mx-0 corners scanline">
-          <img
-            v-if="displayCoverUrl"
-            :src="displayCoverUrl"
-            :alt="mangaData.title"
-            class="w-full h-full object-cover"
-          >
-          <div
-            v-else
-            class="w-full h-full flex items-center justify-center"
-          >
-            <UIcon
-              name="i-lucide-image"
-              class="w-10 h-10 text-muted"
-            />
+      <div class="flex flex-col md:flex-row gap-8 md:gap-10">
+        <div class="shrink-0 mx-auto md:mx-0">
+          <div class="corners scanline relative w-[11rem] sm:w-[13rem] md:w-[14rem] max-w-[45vw] overflow-hidden bg-hud aspect-[2/3]">
+            <span class="corner-tr" />
+            <span class="corner-bl" />
+            <img
+              v-if="displayCoverUrl"
+              :src="displayCoverUrl"
+              :alt="mangaData.title"
+              class="absolute inset-0 w-full h-full object-cover"
+            >
+            <div
+              v-else
+              class="absolute inset-0 flex items-center justify-center dot-grid text-primary/20"
+            >
+              <UIcon
+                name="i-lucide-image"
+                class="w-10 h-10"
+              />
+            </div>
+            <div class="cover-grid" />
           </div>
         </div>
 
-        <div class="flex-1 space-y-3">
-          <div class="flex items-start justify-between gap-4">
-            <h1 class="text-2xl font-bold">
-              {{ mangaData.title }}
-            </h1>
-            <ReaderStatusBadge
-              :status="mangaData.status"
-              size="md"
-            />
-          </div>
-
-          <div
-            v-if="mangaData.author"
-            class="text-sm text-muted"
-          >
-            <UIcon
-              name="i-lucide-user"
-              class="w-4 h-4 inline mr-1"
-            />
-            {{ mangaData.author }}
-            <span v-if="mangaData.artist && mangaData.artist !== mangaData.author">
-              &middot; Art: {{ mangaData.artist }}
-            </span>
+        <div class="flex-1 min-w-0 space-y-5">
+          <div class="flex items-start justify-between gap-4 flex-wrap">
+            <div class="space-y-2 min-w-0">
+              <h1 class="font-display text-3xl md:text-4xl font-bold tracking-tight text-highlighted">
+                {{ mangaData.title }}
+              </h1>
+              <div
+                v-if="mangaData.author"
+                class="text-sm text-muted"
+              >
+                <UIcon
+                  name="i-lucide-user"
+                  class="w-4 h-4 inline mr-1"
+                />
+                {{ mangaData.author }}
+                <span v-if="mangaData.artist && mangaData.artist !== mangaData.author">
+                  · Art: {{ mangaData.artist }}
+                </span>
+              </div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <UButton
+                v-if="loggedIn"
+                icon="i-lucide-star"
+                :color="savedInLibrary ? 'primary' : 'neutral'"
+                :variant="savedInLibrary ? 'solid' : 'outline'"
+                square
+                :loading="savingLibrary"
+                :aria-label="savedInLibrary ? 'Remove from my library' : 'Add to my library'"
+                @click="toggleLibrary"
+              />
+              <UButton
+                v-else
+                icon="i-lucide-star"
+                variant="outline"
+                color="neutral"
+                square
+                aria-label="Sign in to save to my library"
+                :to="`/auth/sign-in?redirect=${encodeURIComponent(route.fullPath)}`"
+              />
+              <ReaderStatusBadge
+                :status="mangaData.status"
+                size="md"
+              />
+            </div>
           </div>
 
           <p
             v-if="mangaData.description"
-            class="text-sm text-muted leading-relaxed"
+            class="text-sm text-muted leading-relaxed max-w-[65ch]"
           >
             {{ mangaData.description }}
           </p>
 
-          <div class="flex items-center gap-4 text-xs text-muted">
+          <div class="flex flex-wrap items-center gap-4 font-mono text-xs uppercase tracking-wide text-muted">
             <span>{{ mangaData.chapterCount }} chapters</span>
             <span>Updated {{ formatDate(mangaData.updatedAt) }}</span>
           </div>
 
           <div
             v-if="mangaData.tags"
-            class="flex flex-wrap gap-1"
+            class="flex flex-wrap gap-1.5"
           >
             <UBadge
               v-for="tag in parseTags(mangaData.tags)"
@@ -109,22 +134,40 @@
               {{ tag }}
             </UBadge>
           </div>
+
+          <div
+            v-if="filteredChapters[0]"
+            class="pt-2"
+          >
+            <ReaderRavenButton
+              :to="`/read/${mangaData.id}/${filteredChapters[0].id}`"
+              color="primary"
+              icon="i-lucide-book-open"
+              glow
+            >
+              Start reading
+            </ReaderRavenButton>
+          </div>
         </div>
       </div>
 
       <USeparator />
 
-      <div class="space-y-3">
+      <div class="space-y-4">
         <div class="flex items-center justify-between gap-3 flex-wrap">
           <div class="flex items-center gap-3">
-            <div class="w-1 h-5 bg-primary clip-cut-sm" />
-            <h2 class="text-lg font-semibold font-display">
+            <div
+              class="section-accent"
+              aria-hidden="true"
+            />
+            <h2 class="font-display text-xl font-semibold text-highlighted">
               Chapters
             </h2>
+            <span class="font-mono text-xs text-muted">{{ filteredChapters.length }}</span>
           </div>
 
           <div class="flex items-center gap-2">
-            <span class="text-xs text-muted">Language</span>
+            <span class="font-mono text-[10px] uppercase tracking-widest text-muted">Language</span>
             <USelect
               :model-value="selectedLanguage"
               :items="languageOptions"
@@ -141,51 +184,56 @@
           variant="subtle"
           icon="i-lucide-languages"
           title="Translation unavailable"
-          description="No metadata for this language yet — showing English."
+          description="No metadata for this language yet - showing English."
+        />
+
+        <UEmpty
+          v-if="filteredChapters.length === 0"
+          icon="i-lucide-list"
+          title="No chapters"
+          :description="`No chapters available in ${selectedLanguage.toUpperCase()} yet.`"
+          size="md"
         />
 
         <div
-          v-if="filteredChapters.length === 0"
-          class="text-center py-8 text-muted"
-        >
-          <UIcon
-            name="i-lucide-list"
-            class="w-8 h-8 mx-auto mb-2"
-          />
-          <p>No chapters available in {{ selectedLanguage.toUpperCase() }} yet.</p>
-        </div>
-
-        <div
           v-else
-          class="space-y-1"
+          class="divide-y divide-default ring ring-default bg-elevated/40 clip-cut-sm overflow-hidden"
         >
-          <NuxtLink
+          <div
             v-for="chapter in filteredChapters"
             :key="chapter.id"
-            :to="`/read/${mangaData.id}/${chapter.id}`"
-            class="flex items-center justify-between px-4 py-3 rounded-sm hover:bg-elevated/50 transition-colors group border-l-2 border-transparent hover:border-primary"
+            class="flex items-center justify-between gap-3 px-4 py-3 hover:bg-muted/60 transition-colors border-l-2 border-transparent hover:border-primary"
           >
-            <div class="flex items-center gap-3">
-              <span class="text-sm font-mono text-muted w-8">Ch. {{ chapter.chapterNumber }}</span>
-              <span class="text-sm font-medium group-hover:text-primary transition-colors">{{ chapter.title }}</span>
-            </div>
-            <div class="flex items-center gap-3">
+            <NuxtLink
+              :to="`/read/${mangaData.id}/${chapter.id}`"
+              class="flex flex-1 items-center gap-3 min-w-0 group"
+            >
+              <span class="font-mono text-sm text-muted w-10 shrink-0">{{ chapter.chapterNumber }}</span>
+              <span class="text-sm font-medium truncate group-hover:text-primary transition-colors">{{ chapter.title }}</span>
+            </NuxtLink>
+            <div
+              class="flex items-center gap-2 sm:gap-3 shrink-0"
+              @click.stop
+            >
               <ReaderOfflineBadge
                 :manga-id="mangaData.id"
                 :chapter-id="chapter.id"
               />
-              <span class="text-xs text-muted">{{ chapter.pagesCount }} pages</span>
+              <span class="hidden sm:inline font-mono text-xs text-muted">{{ chapter.pagesCount }} pg</span>
               <UBadge
                 color="neutral"
                 variant="subtle"
                 size="xs"
-              >{{ chapter.language.toUpperCase() }}</UBadge>
+              >
+                {{ chapter.language.toUpperCase() }}
+              </UBadge>
               <ReaderDownloadButton
                 :manga-id="mangaData.id"
                 :chapter-id="chapter.id"
+                show-label
               />
             </div>
-          </NuxtLink>
+          </div>
         </div>
       </div>
     </template>
@@ -200,13 +248,52 @@ import { mangaCoverUrl } from '~/utils/mangaCover'
 const route = useRoute()
 const mangaId = route.params.id as string
 
-useHead({ title: 'Manga — Skald Scan' })
+useHead({ title: 'Manga - Skald Scan' })
 
-// Reader language resolution. init() runs on mount and may fetch /api/users/me.
+const { loggedIn } = useAuthSession()
+const { fetchSavedStatus, setSaved } = useMyLibrary()
+const savedInLibrary = ref(false)
+const savingLibrary = ref(false)
+
+async function refreshSavedStatus() {
+  if (!loggedIn.value) {
+    savedInLibrary.value = false
+    return
+  }
+  try {
+    savedInLibrary.value = await fetchSavedStatus(mangaId)
+  } catch {
+    savedInLibrary.value = false
+  }
+}
+
+async function toggleLibrary() {
+  if (!loggedIn.value || savingLibrary.value) {
+    return
+  }
+  savingLibrary.value = true
+  const next = !savedInLibrary.value
+  try {
+    await setSaved(mangaId, next)
+    savedInLibrary.value = next
+  } catch {
+    // keep prior state
+  } finally {
+    savingLibrary.value = false
+  }
+}
+
+onMounted(() => {
+  refreshSavedStatus()
+})
+
+watch(loggedIn, () => {
+  refreshSavedStatus()
+})
+
 const { language: readerLanguage, init: initLanguage, setLanguage } = useReaderLanguage()
 await initLanguage()
 
-// Reactive URL ?lang= override; lets users deep-link to a specific language.
 const routeLang = computed(() => {
   const v = route.query.lang
   return typeof v === 'string' ? v : null
@@ -214,7 +301,6 @@ const routeLang = computed(() => {
 
 const selectedLanguage = computed<string>(() => routeLang.value ?? readerLanguage.value ?? Language.En)
 
-// Re-fetch when the language changes so the title/description localizes.
 const { data: response, pending, error, refresh } = await useFetch<{ manga: MangaFull, chapters: ChapterSummary[] }>(
   () => `/api/proxy/manga/${mangaId}`,
   { query: { lang: selectedLanguage } }
@@ -227,24 +313,26 @@ const displayCoverUrl = computed(() =>
 const chapters = computed(() => response.value?.chapters ?? [])
 const languageFallback = computed(() => Boolean(mangaData.value?.languageFallback))
 
-// Show chapters for the selected language when available; otherwise show all.
 const filteredChapters = computed(() => {
   const list = [...chapters.value].sort((a, b) => a.chapterNumber - b.chapterNumber)
   const inLang = list.filter(c => c.language === selectedLanguage.value)
   return inLang.length > 0 ? inLang : list
 })
 
+watch(mangaData, (m) => {
+  if (m?.title) {
+    useHead({ title: `${m.title} - Skald Scan` })
+  }
+})
+
 const languageOptions = computed(() => {
   const available = new Set<string>(mangaData.value?.availableLanguages ?? [])
-  // Always offer the currently-selected language even if no metadata exists yet,
-  // plus EN as the canonical fallback.
   available.add(selectedLanguage.value)
   available.add(Language.En)
   return [...available].map(code => ({ label: code.toUpperCase(), value: code }))
 })
 
 async function onLanguageChange(next: string): Promise<void> {
-  // Persist across sessions (cookie + user profile) and refresh the page data.
   await setLanguage(next)
   await refresh()
 }

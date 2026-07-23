@@ -1,43 +1,40 @@
 <template>
-  <UContainer class="py-8 space-y-6">
-    <div class="flex items-center gap-3">
-      <div class="w-1 h-6 bg-primary clip-cut-sm" />
-      <h1 class="text-2xl font-bold font-display">
-        Discover manga
-      </h1>
-    </div>
+  <UContainer class="py-8 space-y-8">
+    <ReaderPageHeader
+      title="Discover"
+      description="Search titles hosted on this Skald instance"
+    />
 
     <form
-      class="flex gap-2"
+      class="flex flex-col sm:flex-row gap-2 max-w-2xl"
       @submit.prevent="doSearch"
     >
       <UInput
         v-model="query"
         icon="i-lucide-search"
         placeholder="Search the Skald catalog..."
-        class="flex-1 max-w-lg"
+        class="flex-1"
         size="lg"
+        aria-label="Search manga"
       />
-      <UButton
+      <ReaderRavenButton
         type="submit"
         color="primary"
+        size="lg"
         :loading="searching"
         :disabled="!query.trim()"
+        glow
       >
         Search
-      </UButton>
+      </ReaderRavenButton>
     </form>
 
-    <div
+    <UEmpty
       v-if="!hasSearched"
-      class="text-center py-16 text-muted"
-    >
-      <UIcon
-        name="i-lucide-search"
-        class="w-12 h-12 mx-auto mb-4"
-      />
-      <p>Search titles hosted on this Skald instance.</p>
-    </div>
+      icon="i-lucide-search"
+      title="Ready when you are"
+      description="Type a title, author, or keyword to scan the local archive."
+    />
 
     <div
       v-else-if="searching"
@@ -46,31 +43,23 @@
       <USkeleton
         v-for="i in 10"
         :key="i"
-        class="aspect-[3/4] rounded-sm"
+        class="aspect-[2/3] rounded-sm"
       />
     </div>
 
-    <div
+    <UEmpty
       v-else-if="error"
-      class="text-center py-16 text-muted"
-    >
-      <UIcon
-        name="i-lucide-alert-circle"
-        class="w-12 h-12 mx-auto mb-4 text-error"
-      />
-      <p>Search failed. Please try again.</p>
-    </div>
+      icon="i-lucide-alert-circle"
+      title="Search failed"
+      description="Something went wrong. Please try again."
+    />
 
-    <div
+    <UEmpty
       v-else-if="results.length === 0"
-      class="text-center py-16 text-muted"
-    >
-      <UIcon
-        name="i-lucide-search-x"
-        class="w-12 h-12 mx-auto mb-4"
-      />
-      <p>No results found for "{{ lastQuery }}".</p>
-    </div>
+      icon="i-lucide-search-x"
+      title="No results"
+      :description="`Nothing matched “${lastQuery}”.`"
+    />
 
     <div
       v-else
@@ -88,7 +77,7 @@
 <script setup lang="ts">
 import type { MangaListItem } from '@skald-scan/shared'
 
-useHead({ title: 'Discover — Skald Scan' })
+useHead({ title: 'Discover - Skald Scan' })
 
 const { language, init } = useReaderLanguage()
 await init()

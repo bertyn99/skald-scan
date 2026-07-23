@@ -4,7 +4,7 @@
       v-if="!isOnline"
       class="fixed top-0 left-0 right-0 z-[100] bg-warning text-inverted text-center text-sm py-2 px-4 clip-cut-sm rounded-none"
     >
-      You are offline — cached pages are still available
+      You are offline - cached pages are still available
     </div>
   </Transition>
 </template>

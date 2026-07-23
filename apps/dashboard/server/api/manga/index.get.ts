@@ -1,7 +1,13 @@
 import { chapters, manga, mangaTranslations } from '@skald-scan/shared'
-import { and, count, desc, eq, isNull, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, isNull, sql, type SQL } from 'drizzle-orm'
 import { createError, defineEventHandler, setResponseHeader, type H3Event } from 'h3'
 
+import {
+  catalogGenreFilter,
+  parseCatalogGenre,
+  parseCatalogListSort,
+  type CatalogListSort
+} from '../../utils/catalog-list'
 import { useDrizzle, readEventQuery } from '../../utils/storage'
 import { resolveResponseLanguage } from '../../utils/language'
 import {
@@ -30,6 +36,8 @@ export default defineEventHandler(async (event) => {
   const offset = parseIntegerQuery(query.offset, 0)
   const search = typeof query.q === 'string' ? query.q.trim() : ''
   const status = typeof query.status === 'string' ? query.status.trim() : ''
+  const genre = parseCatalogGenre(query.genre)
+  const sort = parseCatalogListSort(query.sort)
 
   if (limit < 1 || limit > DEFAULT_LIMIT) {
     throw createError({ statusCode: 400, statusMessage: `limit must be between 1 and ${DEFAULT_LIMIT}` })
@@ -51,6 +59,11 @@ export default defineEventHandler(async (event) => {
   if (status) {
     baseFilters.push(eq(manga.status, status))
   }
+  if (genre) {
+    baseFilters.push(catalogGenreFilter(genre))
+  }
+
+  const orderBy = catalogListOrderBy(sort, resolvedTitle)
 
   const translationsJoin = and(
     eq(mangaTranslations.mangaId, manga.id),
@@ -106,7 +119,7 @@ export default defineEventHandler(async (event) => {
   }
 
   // Non-search path: LEFT JOIN translations for the resolved language only.
-  const cacheKey = buildCatalogListCacheKey(resolvedLang, status, limit, offset)
+  const cacheKey = buildCatalogListCacheKey(resolvedLang, status, genre, sort, limit, offset)
   const cached = await getCachedCatalogList<ReturnType<typeof buildListResponse>>(cacheKey)
   if (cached) {
     applyCacheHeaders(event, resolvedLang)
@@ -127,7 +140,7 @@ export default defineEventHandler(async (event) => {
     .leftJoin(chapters, eq(chapters.mangaId, manga.id))
     .where(and(...baseFilters))
     .groupBy(manga.id)
-    .orderBy(desc(manga.updatedAt), desc(manga.createdAt))
+    .orderBy(...orderBy)
     .limit(limit)
     .offset(offset)
     .all()
@@ -183,4 +196,22 @@ const parseIntegerQuery = (value: unknown, fallback: number): number => {
   const parsed = Number.parseInt(String(normalized), 10)
 
   return Number.isFinite(parsed) ? parsed : fallback
+}
+
+function catalogListOrderBy(
+  sort: CatalogListSort,
+  resolvedTitle: SQL
+) {
+  switch (sort) {
+    case 'title_asc':
+      return [asc(resolvedTitle), asc(manga.title), asc(manga.id)]
+    case 'title_desc':
+      return [desc(resolvedTitle), desc(manga.title), desc(manga.id)]
+    case 'updated':
+      return [desc(manga.updatedAt), desc(manga.createdAt)]
+    default: {
+      const _exhaustive: never = sort
+      return _exhaustive
+    }
+  }
 }

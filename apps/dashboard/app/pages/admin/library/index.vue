@@ -4,7 +4,14 @@
       title="Manga library"
       description="Search and filter titles in your local collection."
       :links="headerLinks"
-    />
+      :ui="{ title: 'font-display tracking-wide' }"
+    >
+      <template #headline>
+        <span class="font-mono text-[10px] uppercase tracking-[0.22em] text-primary">
+          Catalog
+        </span>
+      </template>
+    </UPageHeader>
 
     <UPageBody class="space-y-6">
       <div class="flex flex-col sm:flex-row sm:items-center gap-3">
@@ -28,7 +35,11 @@
         v-if="pending"
         class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4"
       >
-        <USkeleton v-for="i in 10" :key="i" class="aspect-[3/4] rounded-lg" />
+        <USkeleton
+          v-for="i in 10"
+          :key="i"
+          class="aspect-[3/4] rounded-sm"
+        />
       </div>
 
       <UAlert

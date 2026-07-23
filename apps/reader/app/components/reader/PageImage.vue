@@ -2,18 +2,29 @@
   <div
     ref="container"
     class="w-full"
-    :style="{ aspectRatio: loaded ? undefined : '3/4' }"
+    :style="{ aspectRatio: loaded && !failed ? undefined : '3/4' }"
   >
     <img
-      v-if="inViewport"
-      :src="src"
+      v-if="inViewport && !failed"
+      :key="activeSrc"
+      :src="activeSrc"
       :alt="`Page ${pageNumber}`"
       class="w-full h-auto block"
       loading="lazy"
       decoding="async"
-      @load="loaded = true"
-      @error="loaded = true"
+      @load="onLoad"
+      @error="onError"
     >
+    <div
+      v-else-if="failed"
+      class="w-full min-h-48 flex flex-col items-center justify-center gap-2 bg-elevated text-muted"
+    >
+      <UIcon
+        name="i-lucide-image-off"
+        class="size-8"
+      />
+      <span class="font-mono text-xs">Page {{ pageNumber }} failed to load</span>
+    </div>
     <div
       v-else
       class="w-full h-full flex items-center justify-center bg-elevated"
@@ -35,9 +46,49 @@ const emit = defineEmits<{
 
 const container = ref<HTMLElement | null>(null)
 const loaded = ref(false)
+const failed = ref(false)
 const inViewport = ref(false)
+const useOriginal = ref(false)
+
+const activeSrc = computed(() => {
+  if (!useOriginal.value) {
+    return props.src
+  }
+  if (import.meta.client) {
+    try {
+      const url = new URL(props.src, window.location.origin)
+      url.search = ''
+      return `${url.pathname}${url.hash}`
+    } catch {
+      // fall through
+    }
+  }
+  const base = props.src.split('?')[0]
+  return base ?? props.src
+})
 
 let observer: IntersectionObserver | null = null
+
+function onLoad() {
+  loaded.value = true
+  failed.value = false
+}
+
+function onError() {
+  if (!useOriginal.value && props.src.includes('?')) {
+    useOriginal.value = true
+    loaded.value = false
+    return
+  }
+  loaded.value = true
+  failed.value = true
+}
+
+watch(() => props.src, () => {
+  loaded.value = false
+  failed.value = false
+  useOriginal.value = false
+})
 
 onMounted(() => {
   if (!container.value) return
@@ -49,7 +100,6 @@ onMounted(() => {
           inViewport.value = true
           emit('visible', props.pageNumber)
         } else if (!entry.isIntersecting && Math.abs(entry.boundingClientRect.top) > window.innerHeight * 3) {
-          // Unload distant images to save memory (A25: cap at ~50 concurrent)
           inViewport.value = false
         }
       }

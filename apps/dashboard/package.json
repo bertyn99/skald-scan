@@ -25,6 +25,7 @@
     "@nuxt/ui": "4.8.2",
     "@skald-scan/shared": "workspace:*",
     "@skald-scan/sources": "workspace:*",
+    "@vueuse/core": "^14.3.0",
     "better-auth": "1.4.16",
     "drizzle-orm": "0.45.1",
     "evlog": "^2.19.1",

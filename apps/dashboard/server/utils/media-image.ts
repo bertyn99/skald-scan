@@ -6,7 +6,7 @@ import {
   type MediaCdnQuery,
   type ResizeOptions
 } from './image-optimization'
-import { sharp, type SharpResizeOptions } from './image-sharp'
+import { sharp, ImageDecodeLimitError, type SharpResizeOptions } from './image-sharp'
 import type { CacheKvBinding, StorageBucketBinding } from './storage'
 import {
   assertMediaTransformAllowed,
@@ -130,11 +130,19 @@ export async function serveMediaImageFromR2(
   const rateLimitStore = createMediaTransformRateLimitStore(options.cacheKv)
   await assertMediaTransformAllowed(rateLimitStore, options.clientKey ?? 'anonymous')
 
-  const transformed = await renderMediaResize(
-    originalBytes,
-    object.httpMetadata?.contentType,
-    resizeOpts
-  )
+  let transformed: ArrayBuffer
+  try {
+    transformed = await renderMediaResize(
+      originalBytes,
+      object.httpMetadata?.contentType,
+      resizeOpts
+    )
+  } catch (error) {
+    if (error instanceof ImageDecodeLimitError) {
+      return originalImageResponse(object, originalBytes)
+    }
+    throw error
+  }
 
   if (cacheVariant) {
     await storage.put(

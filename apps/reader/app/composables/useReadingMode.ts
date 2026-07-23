@@ -36,6 +36,10 @@ export function useReadingMode(
           overflowY: 'auto',
           scrollSnapType: 'y proximity'
         }
+      default: {
+        const _exhaustive: never = mode.value
+        return _exhaustive
+      }
     }
   })
 

@@ -11,17 +11,28 @@ export default defineAppConfig({
     },
     button: {
       slots: {
-        base: ['clip-cut-sm', 'rounded-none']
+        base: [
+          'rounded-none clip-cut-sm font-display font-medium',
+          'transition-colors'
+        ]
+      },
+      defaultVariants: {
+        color: 'primary',
+        variant: 'solid',
+        size: 'md'
       }
     },
     card: {
       slots: {
-        root: 'rounded-sm'
+        root: 'rounded-sm bg-elevated ring ring-default divide-y divide-default',
+        header: 'p-4 sm:px-6',
+        body: 'p-4 sm:p-6',
+        footer: 'p-4 sm:px-6'
       }
     },
     badge: {
       slots: {
-        base: 'rounded-sm'
+        base: 'rounded-sm font-mono uppercase tracking-wide'
       }
     },
     input: {
@@ -29,8 +40,59 @@ export default defineAppConfig({
         base: 'rounded-sm'
       }
     },
+    select: {
+      slots: {
+        base: 'rounded-sm'
+      }
+    },
+    selectMenu: {
+      slots: {
+        base: 'rounded-sm',
+        content: 'rounded-sm'
+      }
+    },
+    textarea: {
+      slots: {
+        base: 'rounded-sm'
+      }
+    },
     skeleton: {
       base: 'rounded-sm'
+    },
+    empty: {
+      slots: {
+        root: 'rounded-sm clip-cut-sm'
+      },
+      defaultVariants: {
+        variant: 'naked',
+        size: 'lg'
+      }
+    },
+    header: {
+      slots: {
+        root: 'bg-default/80 backdrop-blur-md border-b border-default h-(--ui-header-height) sticky top-0 z-50'
+      }
+    },
+    navigationMenu: {
+      slots: {
+        link: 'rounded-none'
+      }
+    },
+    dropdownMenu: {
+      slots: {
+        content: 'rounded-sm',
+        item: 'rounded-none'
+      }
+    },
+    alert: {
+      slots: {
+        root: 'rounded-sm'
+      }
+    },
+    separator: {
+      slots: {
+        root: 'border-default'
+      }
     }
   }
 })

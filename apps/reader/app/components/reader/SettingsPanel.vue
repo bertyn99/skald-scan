@@ -2,10 +2,10 @@
   <Transition name="slide-right">
     <div
       v-if="open"
-      class="fixed top-0 right-0 bottom-0 z-[101] w-80 bg-surface border-l border-white/10 flex flex-col"
+      class="fixed top-0 right-0 bottom-0 z-[101] w-80 bg-elevated border-l border-default flex flex-col clip-cut-sm"
     >
       <!-- Header -->
-      <div class="flex items-center justify-between px-4 py-3 border-b border-white/10">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-default">
         <h2 class="font-display text-sm text-primary uppercase tracking-wider">
           Reader Settings
         </h2>
@@ -14,7 +14,7 @@
           color="neutral"
           size="sm"
           icon="i-lucide-x"
-          class="text-white hover:bg-white/10"
+          class="hover:bg-muted"
           @click="emit('close')"
         />
       </div>

@@ -58,11 +58,11 @@
           />
           <UButton
             v-if="hasPreviewableChapters"
-            icon="i-lucide-folder-open"
+            icon="i-lucide-images"
             variant="outline"
             color="neutral"
-            label="Scan browser"
-            @click="showPreviewScan = true"
+            label="Browse pages"
+            @click="openScanBrowser()"
           />
           <UButton
             v-if="!editing"
@@ -134,15 +134,29 @@
         />
 
         <section class="space-y-4">
-          <div>
-            <h2 class="text-base font-semibold text-highlighted">
-              Chapters
-            </h2>
-            <p class="text-sm text-muted mt-0.5">
-              {{ chapters.length }} chapter{{ chapters.length === 1 ? '' : 's' }} in this title
-            </p>
+          <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <h2 class="text-base font-semibold text-highlighted">
+                Chapters
+              </h2>
+              <p class="text-sm text-muted mt-0.5">
+                {{ chapters.length }} chapter{{ chapters.length === 1 ? '' : 's' }} in this title
+              </p>
+            </div>
+            <UButton
+              v-if="hasPreviewableChapters"
+              icon="i-lucide-images"
+              variant="outline"
+              color="primary"
+              label="Browse page files"
+              class="shrink-0"
+              @click="openScanBrowser()"
+            />
           </div>
-          <AdminChapterList :chapters="chapters" />
+          <AdminChapterList
+            :chapters="chapters"
+            @preview="openScanBrowser"
+          />
         </section>
       </UPageBody>
     </template>
@@ -165,6 +179,7 @@
       v-model:open="showPreviewScan"
       :manga-id="mangaId"
       :chapters="chapters"
+      :initial-chapter-id="scanInitialChapterId"
     />
   </UPage>
 </template>
@@ -234,6 +249,12 @@ const deleting = ref(false)
 const showZipUpload = ref(false)
 const showDeleteModal = ref(false)
 const showPreviewScan = ref(false)
+const scanInitialChapterId = ref<string | undefined>(undefined)
+
+function openScanBrowser(chapterId?: string) {
+  scanInitialChapterId.value = chapterId
+  showPreviewScan.value = true
+}
 
 const mangaIdRef = computed(() => mangaId)
 const { uploading: zipUploading, status: zipStatus, uploadChapterZip } = useChapterZipUpload(mangaIdRef)

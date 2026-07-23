@@ -1,0 +1,195 @@
+<svg viewBox="0 0 240 240" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Skald Scan — Ember Raven logo">
+  <title>Skald Scan — Ember Raven</title>
+  <desc>Angular geometric raven perched on an open book. Neo-Norse amber-on-dark design.</desc>
+
+  <defs>
+    <!-- Amber gradient for raven -->
+    <linearGradient id="raven-grad" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#FCD34D"/>
+      <stop offset="35%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#B45309"/>
+    </linearGradient>
+
+    <!-- Darker amber for book -->
+    <linearGradient id="book-grad" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#D97706"/>
+      <stop offset="100%" stop-color="#451A03"/>
+    </linearGradient>
+
+    <!-- Page gradient (lighter amber for page surfaces) -->
+    <linearGradient id="page-grad" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#FEF3C7"/>
+      <stop offset="100%" stop-color="#FBBF24"/>
+    </linearGradient>
+
+    <!-- Eye glow -->
+    <radialGradient id="eye-glow">
+      <stop offset="0%" stop-color="#FEF3C7"/>
+      <stop offset="100%" stop-color="#F59E0B"/>
+    </radialGradient>
+  </defs>
+
+  <!-- ============================================================
+       BOOK (bottom layer — open book viewed from front/slightly above)
+       ============================================================ -->
+
+  <!-- Left page -->
+  <polygon
+    points="120,148 42,158 26,200 120,192"
+    fill="url(#page-grad)"
+    opacity="0.18"
+    stroke="#92400E"
+    stroke-width="1.5"
+    stroke-linejoin="round"
+  />
+
+  <!-- Right page -->
+  <polygon
+    points="120,148 198,158 214,200 120,192"
+    fill="url(#page-grad)"
+    opacity="0.18"
+    stroke="#92400E"
+    stroke-width="1.5"
+    stroke-linejoin="round"
+  />
+
+  <!-- Page text lines — left -->
+  <line x1="52" y1="170" x2="108" y2="165" stroke="#D97706" stroke-width="0.8" opacity="0.4"/>
+  <line x1="48" y1="180" x2="110" y2="174" stroke="#D97706" stroke-width="0.8" opacity="0.35"/>
+  <line x1="44" y1="190" x2="112" y2="183" stroke="#D97706" stroke-width="0.8" opacity="0.3"/>
+
+  <!-- Page text lines — right -->
+  <line x1="132" y1="165" x2="188" y2="170" stroke="#D97706" stroke-width="0.8" opacity="0.4"/>
+  <line x1="130" y1="174" x2="192" y2="180" stroke="#D97706" stroke-width="0.8" opacity="0.35"/>
+  <line x1="128" y1="183" x2="196" y2="190" stroke="#D97706" stroke-width="0.8" opacity="0.3"/>
+
+  <!-- Book spine (center) -->
+  <polygon
+    points="116,148 124,148 124,192 116,192"
+    fill="url(#book-grad)"
+    opacity="0.5"
+  />
+
+  <!-- Book outer outline -->
+  <polyline
+    points="26,200 42,158 120,148 198,158 214,200"
+    fill="none"
+    stroke="#D97706"
+    stroke-width="2"
+    stroke-linejoin="round"
+    opacity="0.6"
+  />
+
+  <!-- ============================================================
+       RAVEN (top layer — angular origami-style bird perched on book)
+       ============================================================ -->
+
+  <!-- ===== LEFT WING (spread) ===== -->
+  <polygon
+    points="100,102 30,82 18,118 52,128 95,148"
+    fill="url(#raven-grad)"
+    opacity="0.95"
+    stroke="#92400E"
+    stroke-width="0.5"
+    stroke-linejoin="round"
+  />
+
+  <!-- Wing feather lines (suggesting pages) -->
+  <line x1="40" y1="93" x2="80" y2="108" stroke="#FEF3C7" stroke-width="0.7" opacity="0.5"/>
+  <line x1="35" y1="103" x2="75" y2="118" stroke="#FEF3C7" stroke-width="0.7" opacity="0.4"/>
+  <line x1="30" y1="113" x2="65" y2="128" stroke="#FEF3C7" stroke-width="0.7" opacity="0.3"/>
+
+  <!-- Wing division (creating layered feather look) -->
+  <polygon
+    points="52,128 18,118 30,82 100,102"
+    fill="none"
+    stroke="#B45309"
+    stroke-width="0.5"
+    opacity="0.4"
+  />
+
+  <!-- ===== RIGHT WING (spread — mirror) ===== -->
+  <polygon
+    points="140,102 210,82 222,118 188,128 145,148"
+    fill="url(#raven-grad)"
+    opacity="0.95"
+    stroke="#92400E"
+    stroke-width="0.5"
+    stroke-linejoin="round"
+  />
+
+  <!-- Wing feather lines -->
+  <line x1="160" y1="108" x2="200" y2="93" stroke="#FEF3C7" stroke-width="0.7" opacity="0.5"/>
+  <line x1="165" y1="118" x2="205" y2="103" stroke="#FEF3C7" stroke-width="0.7" opacity="0.4"/>
+  <line x1="175" y1="128" x2="210" y2="113" stroke="#FEF3C7" stroke-width="0.7" opacity="0.3"/>
+
+  <!-- Wing division -->
+  <polygon
+    points="188,128 222,118 210,82 140,102"
+    fill="none"
+    stroke="#B45309"
+    stroke-width="0.5"
+    opacity="0.4"
+  />
+
+  <!-- ===== BODY (sitting on book) ===== -->
+  <polygon
+    points="120,72 102,100 96,142 120,156 144,142 138,100"
+    fill="url(#raven-grad)"
+    stroke="#92400E"
+    stroke-width="0.5"
+    stroke-linejoin="round"
+  />
+
+  <!-- Body detail line (center ridge) -->
+  <line x1="120" y1="72" x2="120" y2="156" stroke="#B45309" stroke-width="0.5" opacity="0.3"/>
+
+  <!-- Breastplate detail (angular chevron) -->
+  <polygon
+    points="120,110 110,125 120,140 130,125"
+    fill="#F59E0B"
+    opacity="0.3"
+  />
+
+  <!-- ===== HEAD (angular diamond) ===== -->
+  <polygon
+    points="120,50 106,68 120,82 134,68"
+    fill="url(#raven-grad)"
+    stroke="#92400E"
+    stroke-width="0.5"
+    stroke-linejoin="round"
+  />
+
+  <!-- ===== BEAK (sharp triangle pointing up) ===== -->
+  <polygon
+    points="120,35 114,52 126,52"
+    fill="#F59E0B"
+    stroke="#B45309"
+    stroke-width="0.3"
+  />
+
+  <!-- ===== EYE (glowing accent) ===== -->
+  <polygon
+    points="120,62 117,67 120,72 123,67"
+    fill="url(#eye-glow)"
+  />
+
+  <!-- Eye sparkle -->
+  <circle cx="121" cy="65" r="0.8" fill="#FFFBEB"/>
+
+  <!-- ===== TAIL FEATHERS (visible behind body, above book) ===== -->
+  <polygon
+    points="112,150 108,165 120,162 120,156"
+    fill="#B45309"
+    opacity="0.7"
+  />
+  <polygon
+    points="128,150 132,165 120,162 120,156"
+    fill="#B45309"
+    opacity="0.7"
+  />
+
+  <!-- ===== TALONS (gripping book spine) ===== -->
+  <polygon points="112,155 108,162 116,160" fill="#92400E"/>
+  <polygon points="128,155 132,162 124,160" fill="#92400E"/>
+</svg>

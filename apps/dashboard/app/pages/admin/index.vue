@@ -3,18 +3,28 @@
     <UPageHeader
       title="Dashboard"
       description="Library overview and shortcuts for common admin tasks."
-    />
+      :ui="{
+        title: 'font-display tracking-wide',
+        description: 'text-muted'
+      }"
+    >
+      <template #headline>
+        <span class="font-mono text-[10px] uppercase tracking-[0.22em] text-primary">
+          Overview
+        </span>
+      </template>
+    </UPageHeader>
 
     <UPageBody class="space-y-8">
       <div
         v-if="pending"
-        class="rounded-lg ring ring-default bg-elevated/30 p-1"
+        class="border border-default bg-elevated/30 clip-cut-sm p-1"
       >
         <div class="grid grid-cols-1 sm:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-default">
           <USkeleton
             v-for="i in 5"
             :key="i"
-            class="h-16 rounded-md"
+            class="h-16 rounded-sm"
           />
         </div>
       </div>
@@ -29,10 +39,9 @@
         :actions="[{ label: 'Retry', color: 'error', variant: 'outline', onClick: () => refresh() }]"
       />
 
-      <UCard
+      <div
         v-else-if="stats"
-        variant="subtle"
-        :ui="{ body: 'p-0 sm:p-0' }"
+        class="corners border border-default bg-elevated/60 clip-cut-sm overflow-hidden"
       >
         <div class="grid grid-cols-1 sm:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-default">
           <div
@@ -40,25 +49,27 @@
             :key="item.label"
             class="flex items-center gap-3 px-5 py-4"
           >
-            <div class="flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/10">
+            <div class="flex size-9 shrink-0 items-center justify-center bg-primary/10 clip-cut-sm">
               <UIcon
                 :name="item.icon"
                 class="size-4 text-primary"
               />
             </div>
             <div class="min-w-0">
-              <p class="text-sm text-muted tabular-nums">
+              <p class="font-mono text-lg font-semibold tabular-nums text-highlighted leading-none">
                 {{ item.value }}
-                <span class="text-toned font-medium">{{ item.label }}</span>
+              </p>
+              <p class="mt-1 font-mono text-[10px] uppercase tracking-[0.16em] text-toned">
+                {{ item.label }}
               </p>
             </div>
           </div>
         </div>
-      </UCard>
+      </div>
 
       <section class="space-y-4">
         <div>
-          <h2 class="text-base font-semibold text-highlighted">
+          <h2 class="font-display text-base font-semibold tracking-wide text-highlighted">
             Quick actions
           </h2>
           <p class="text-sm text-muted mt-0.5">
@@ -67,39 +78,25 @@
         </div>
         <UPageGrid class="lg:grid-cols-3">
           <UPageCard
+            v-for="action in quickActions"
+            :key="action.to"
             variant="subtle"
-            title="Upload manga"
-            description="Add a title manually with cover art and chapter archives."
-            icon="i-lucide-upload"
-            to="/admin/upload"
-          />
-          <UPageCard
-            variant="subtle"
-            title="Import from MangaDex"
-            description="Pull metadata and chapters from MangaDex or other sources."
-            icon="i-lucide-download"
-            to="/admin/import"
-          />
-          <UPageCard
-            variant="subtle"
-            title="Sources"
-            description="Monitor source health, errors, and ban status across all providers."
-            icon="i-lucide-globe"
-            to="/admin/sources"
-          />
-          <UPageCard
-            variant="subtle"
-            title="Manage users"
-            description="Review accounts and adjust reader or admin roles."
-            icon="i-lucide-users"
-            to="/admin/users"
+            :title="action.title"
+            :description="action.description"
+            :icon="action.icon"
+            :to="action.to"
+            class="corners transition-all duration-200 hover:border-primary hover:shadow-[0_0_24px_rgba(217,119,6,0.12)]"
+            :ui="{
+              title: 'font-display tracking-wide',
+              description: 'text-muted'
+            }"
           />
         </UPageGrid>
       </section>
 
       <section class="space-y-4">
         <div>
-          <h2 class="text-base font-semibold text-highlighted">
+          <h2 class="font-display text-base font-semibold tracking-wide text-highlighted">
             Library
           </h2>
           <p class="text-sm text-muted mt-0.5">
@@ -112,7 +109,11 @@
           description="Search, filter, and open manga to manage chapters."
           icon="i-lucide-library"
           to="/admin/library"
-          class="max-w-md"
+          class="max-w-md corners transition-all duration-200 hover:border-primary hover:shadow-[0_0_24px_rgba(217,119,6,0.12)]"
+          :ui="{
+            title: 'font-display tracking-wide',
+            description: 'text-muted'
+          }"
         />
       </section>
     </UPageBody>
@@ -132,6 +133,33 @@ const { data: stats, pending, error, refresh } = await useFetch<{
   totalStorageBytes: number
 }>('/api/admin/stats')
 
+const quickActions = [
+  {
+    title: 'Upload manga',
+    description: 'Add a title manually with cover art and chapter archives.',
+    icon: 'i-lucide-upload',
+    to: '/admin/upload'
+  },
+  {
+    title: 'Import from MangaDex',
+    description: 'Pull metadata and chapters from MangaDex or other sources.',
+    icon: 'i-lucide-download',
+    to: '/admin/import'
+  },
+  {
+    title: 'Sources',
+    description: 'Monitor source health, errors, and ban status across all providers.',
+    icon: 'i-lucide-globe',
+    to: '/admin/sources'
+  },
+  {
+    title: 'Manage users',
+    description: 'Review accounts and adjust reader or admin roles.',
+    icon: 'i-lucide-users',
+    to: '/admin/users'
+  }
+] as const
+
 const statItems = computed(() => {
   if (!stats.value) return []
   const bytes = stats.value.totalStorageBytes
@@ -142,8 +170,8 @@ const statItems = computed(() => {
     { label: 'manga', value: stats.value.totalManga, icon: 'i-lucide-book-open' },
     { label: 'chapters', value: stats.value.totalChapters, icon: 'i-lucide-list' },
     { label: 'users', value: stats.value.totalUsers, icon: 'i-lucide-users' },
-    { label: 'Active Users (7d)', value: stats.value.activeUsers, icon: 'i-lucide-activity' },
-    { label: 'Storage Used', value: storageFormatted, icon: 'i-lucide-hard-drive' }
+    { label: 'active 7d', value: stats.value.activeUsers, icon: 'i-lucide-activity' },
+    { label: 'storage', value: storageFormatted, icon: 'i-lucide-hard-drive' }
   ]
 })
 </script>

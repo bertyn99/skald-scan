@@ -3,53 +3,75 @@
     <UPageHeader
       title="Sources"
       description="Health and status of all manga sources across your library."
-    />
+      :ui="{ title: 'font-display tracking-wide' }"
+    >
+      <template #headline>
+        <span class="font-mono text-[10px] uppercase tracking-[0.22em] text-primary">
+          Providers
+        </span>
+      </template>
+    </UPageHeader>
 
     <UPageBody class="space-y-6">
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <UCard variant="subtle">
+        <UCard
+          variant="subtle"
+          class="corners"
+        >
           <div class="flex items-center gap-3">
-            <UIcon
-              name="i-lucide-globe"
-              class="size-8 text-primary"
-            />
+            <div class="flex size-10 items-center justify-center bg-primary/10 clip-cut-sm">
+              <UIcon
+                name="i-lucide-globe"
+                class="size-5 text-primary"
+              />
+            </div>
             <div>
-              <p class="text-2xl font-bold tabular-nums">
-                {{ healthData?.totalSources ?? '—' }}
+              <p class="font-mono text-2xl font-bold tabular-nums text-highlighted">
+                {{ healthData?.totalSources ?? '-' }}
               </p>
-              <p class="text-xs text-muted">
+              <p class="font-mono text-[10px] uppercase tracking-[0.16em] text-toned">
                 Total sources
               </p>
             </div>
           </div>
         </UCard>
-        <UCard variant="subtle">
+        <UCard
+          variant="subtle"
+          class="corners"
+        >
           <div class="flex items-center gap-3">
-            <UIcon
-              name="i-lucide-alert-triangle"
-              class="size-8 text-error"
-            />
+            <div class="flex size-10 items-center justify-center bg-error/10 clip-cut-sm">
+              <UIcon
+                name="i-lucide-alert-triangle"
+                class="size-5 text-error"
+              />
+            </div>
             <div>
-              <p class="text-2xl font-bold tabular-nums">
-                {{ healthData?.totalErrors ?? '—' }}
+              <p class="font-mono text-2xl font-bold tabular-nums text-highlighted">
+                {{ healthData?.totalErrors ?? '-' }}
               </p>
-              <p class="text-xs text-muted">
+              <p class="font-mono text-[10px] uppercase tracking-[0.16em] text-toned">
                 Sources with errors
               </p>
             </div>
           </div>
         </UCard>
-        <UCard variant="subtle">
+        <UCard
+          variant="subtle"
+          class="corners"
+        >
           <div class="flex items-center gap-3">
-            <UIcon
-              name="i-lucide-book-open"
-              class="size-8 text-success"
-            />
+            <div class="flex size-10 items-center justify-center bg-success/10 clip-cut-sm">
+              <UIcon
+                name="i-lucide-book-open"
+                class="size-5 text-success"
+              />
+            </div>
             <div>
-              <p class="text-2xl font-bold tabular-nums">
+              <p class="font-mono text-2xl font-bold tabular-nums text-highlighted">
                 {{ totalManga }}
               </p>
-              <p class="text-xs text-muted">
+              <p class="font-mono text-[10px] uppercase tracking-[0.16em] text-toned">
                 Manga tracked
               </p>
             </div>

@@ -13,6 +13,9 @@ import type { H3Event } from 'h3'
 
 import { type D1Binding, useDrizzle } from './drizzle'
 
+/** Cloudflare KV minimum `expirationTtl` (seconds). */
+const KV_MIN_EXPIRATION_TTL_SECONDS = 60
+
 type AuthCloudflareEnv = {
   DB?: D1Binding
   CACHE?: {
@@ -57,6 +60,7 @@ export const createAuth = (env?: AuthCloudflareEnv) => {
   const readerUrl = env?.READER_URL ?? process.env.READER_URL ?? 'http://localhost:3001'
   const dashboardUrl = env?.BETTER_AUTH_URL ?? process.env.BETTER_AUTH_URL ?? 'http://localhost:3000'
   const secret = env?.BETTER_AUTH_SECRET ?? process.env.BETTER_AUTH_SECRET
+  const useSecureCookies = dashboardUrl.startsWith('https://')
 
   if (!secret && process.env.NODE_ENV === 'production') {
     throw new Error('BETTER_AUTH_SECRET is required in production')
@@ -79,7 +83,7 @@ export const createAuth = (env?: AuthCloudflareEnv) => {
     advanced: {
       defaultCookieAttributes: {
         sameSite: 'lax',
-        secure: true,
+        secure: useSecureCookies,
         httpOnly: true
       }
       // CSRF check is enabled by default (disableCSRFCheck: false).
@@ -93,7 +97,7 @@ export const createAuth = (env?: AuthCloudflareEnv) => {
       // Secondary storage falls back gracefully when CACHE binding is absent
       // (tests/dev without KV). Better Auth will use in-memory as a last resort.
       storage: cache ? 'secondary-storage' : 'memory',
-      window: 10,
+      window: 60,
       max: 100,
       customRules: {
         // Tighten brute-force-vulnerable endpoints.
@@ -110,7 +114,10 @@ export const createAuth = (env?: AuthCloudflareEnv) => {
               return typeof v === 'string' ? v : null
             },
             set: async (key, value, ttl) => {
-              await cache.put(`auth:rl:${key}`, value, ttl ? { expirationTtl: ttl } : undefined)
+              const options = ttl
+                ? { expirationTtl: Math.max(ttl, KV_MIN_EXPIRATION_TTL_SECONDS) }
+                : undefined
+              await cache.put(`auth:rl:${key}`, value, options)
             },
             delete: async (key) => { await cache.delete(`auth:rl:${key}`) }
           }

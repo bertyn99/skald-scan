@@ -8,13 +8,21 @@
     size="sm"
   />
 
-  <UCard v-else variant="subtle" :ui="{ body: 'p-0 sm:p-0' }">
-    <UTable :data="sortedChapters" :columns="columns" />
+  <UCard
+    v-else
+    variant="subtle"
+    :ui="{ body: 'p-0 sm:p-0' }"
+  >
+    <UTable
+      :data="sortedChapters"
+      :columns="columns"
+    />
   </UCard>
 </template>
 
 <script setup lang="ts">
 import type { ChapterSummary } from '@skald-scan/shared'
+import { ChapterStatus } from '@skald-scan/shared'
 import type { TableColumn } from '@nuxt/ui'
 import { h, resolveComponent } from 'vue'
 
@@ -22,11 +30,20 @@ const props = defineProps<{
   chapters: ChapterSummary[]
 }>()
 
+const emit = defineEmits<{
+  preview: [chapterId: string]
+}>()
+
 const UBadge = resolveComponent('UBadge')
+const UButton = resolveComponent('UButton')
 
 const sortedChapters = computed(() =>
   [...props.chapters].sort((a, b) => a.chapterNumber - b.chapterNumber)
 )
+
+function isPreviewable(chapter: ChapterSummary): boolean {
+  return chapter.status === ChapterStatus.Available && chapter.pagesCount > 0
+}
 
 const columns: TableColumn<ChapterSummary>[] = [
   {
@@ -57,6 +74,23 @@ const columns: TableColumn<ChapterSummary>[] = [
       variant: 'subtle',
       size: 'xs'
     }, () => row.original.status)
+  },
+  {
+    id: 'actions',
+    header: '',
+    cell: ({ row }) => {
+      if (!isPreviewable(row.original)) {
+        return h('span', { class: 'text-xs text-toned' }, '-')
+      }
+      return h(UButton, {
+        icon: 'i-lucide-eye',
+        label: 'Preview',
+        color: 'primary',
+        variant: 'ghost',
+        size: 'xs',
+        onClick: () => emit('preview', row.original.id)
+      })
+    }
   }
 ]
 

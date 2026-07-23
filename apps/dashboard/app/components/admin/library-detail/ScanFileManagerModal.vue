@@ -2,13 +2,12 @@
   <UModal
     v-model:open="open"
     title="Scan File Manager"
-    :ui="{ content: 'sm:max-w-5xl' }"
+    :ui="{ content: 'sm:max-w-6xl' }"
   >
     <template #body>
-      <div class="flex gap-4 h-[72vh]">
-        <!-- Chapter sidebar -->
-        <div class="w-52 shrink-0 overflow-y-auto border-r border-default pr-2">
-          <p class="text-xs font-semibold uppercase tracking-wide text-muted mb-2 px-1">
+      <div class="flex gap-4 h-[min(80vh,820px)] min-h-[480px]">
+        <div class="w-48 shrink-0 overflow-y-auto border-r border-default pr-2">
+          <p class="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-toned mb-2 px-1">
             Chapters ({{ props.chapters.length }})
           </p>
           <div class="space-y-0.5">
@@ -16,7 +15,7 @@
               v-for="ch in props.chapters"
               :key="ch.id"
               type="button"
-              class="flex items-center gap-2 w-full px-2 py-1.5 rounded text-left text-sm transition-colors"
+              class="flex items-center gap-2 w-full px-2 py-1.5 rounded-sm text-left text-sm transition-colors"
               :class="selectedChapterId === ch.id
                 ? 'bg-primary/10 text-highlighted font-medium'
                 : 'hover:bg-elevated/50 text-toned'"
@@ -37,23 +36,19 @@
           </div>
         </div>
 
-        <!-- Main content -->
-        <div class="flex-1 overflow-y-auto min-w-0">
-          <!-- Grid view -->
+        <div class="flex-1 flex flex-col min-w-0 min-h-0">
           <template v-if="viewMode === 'grid'">
-            <!-- Loading -->
             <div
               v-if="loading"
-              class="grid grid-cols-3 sm:grid-cols-4 gap-3"
+              class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 overflow-y-auto pr-1"
             >
               <USkeleton
                 v-for="i in 8"
                 :key="i"
-                class="aspect-[2/3] rounded-lg"
+                class="aspect-[2/3] rounded-sm"
               />
             </div>
 
-            <!-- Error -->
             <UAlert
               v-else-if="error"
               color="error"
@@ -63,16 +58,14 @@
               :description="error"
             />
 
-            <!-- Chapter data -->
             <template v-else-if="pageData">
-              <!-- Header + verification banner -->
-              <div class="flex items-center gap-3 flex-wrap mb-4">
-                <h3 class="text-base font-semibold text-highlighted">
+              <div class="flex items-center gap-3 flex-wrap mb-3 shrink-0">
+                <h3 class="font-display text-base font-semibold text-highlighted">
                   Ch.{{ pageData.chapter.chapterNumber }}
                   <span
                     v-if="pageData.chapter.title"
                     class="text-muted font-normal"
-                  >— {{ pageData.chapter.title }}</span>
+                  >: {{ pageData.chapter.title }}</span>
                 </h3>
                 <UBadge
                   :color="verificationColor"
@@ -82,88 +75,81 @@
                   {{ verificationLabel }}
                 </UBadge>
                 <span class="text-xs text-muted tabular-nums ml-auto">
-                  {{ pageData.stats.actualCount }}/{{ pageData.stats.expectedCount }} pages · {{ formatSize(pageData.stats.totalSize) }}
+                  {{ pageData.stats.actualCount }}/{{ pageData.stats.expectedCount }} pages
+                  <span class="text-toned">·</span>
+                  {{ formatSize(pageData.stats.totalSize) }}
                 </span>
               </div>
 
-              <!-- Missing pages warning -->
               <UAlert
                 v-if="pageData.stats.missingCount > 0"
                 color="warning"
                 variant="subtle"
                 icon="i-lucide-triangle-alert"
-                class="mb-4"
+                class="mb-3 shrink-0"
                 :title="`${pageData.stats.missingCount} page${pageData.stats.missingCount === 1 ? '' : 's'} missing`"
                 :description="`Expected ${pageData.stats.expectedCount} pages, found ${pageData.stats.actualCount} in storage.`"
               />
 
-              <!-- Page grid -->
               <div
                 v-if="pageData.pages.length > 0"
-                class="grid grid-cols-3 sm:grid-cols-4 gap-3"
+                class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 overflow-y-auto pr-1 flex-1 min-h-0"
               >
                 <button
                   v-for="page in pageData.pages"
                   :key="page.pageNumber"
                   type="button"
-                  class="group relative rounded-lg overflow-hidden border border-default bg-elevated/30 cursor-pointer transition-all hover:border-primary hover:ring-2 hover:ring-primary/20"
+                  class="group relative rounded-sm overflow-hidden border border-default bg-muted/30 cursor-pointer transition-all hover:border-primary hover:ring-2 hover:ring-primary/25 text-left"
                   @click="openDetail(page.pageNumber)"
                 >
-                  <div class="aspect-[2/3] flex items-center justify-center bg-muted/20">
+                  <div class="relative aspect-[2/3] w-full overflow-hidden bg-elevated/50">
                     <img
                       :src="thumbnailUrl(page.pageNumber)"
                       :alt="`Page ${page.pageNumber}`"
                       loading="lazy"
-                      class="max-h-full max-w-full object-contain transition-transform group-hover:scale-[1.02]"
+                      class="absolute inset-0 size-full object-cover object-top transition-transform duration-200 group-hover:scale-[1.03]"
                       @error="onImgError($event, page.pageNumber)"
                     >
-                  </div>
-                  <!-- Metadata overlay -->
-                  <div class="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent px-1.5 py-1 text-white text-xs">
-                    <div class="flex items-center justify-between">
-                      <span class="font-semibold tabular-nums">#{{ page.pageNumber }}</span>
-                      <span class="tabular-nums opacity-80">{{ formatSize(page.fileSize) }}</span>
-                    </div>
                     <div
+                      v-if="brokenPages.has(page.pageNumber)"
+                      class="absolute inset-0 flex items-center justify-center bg-error/10"
+                    >
+                      <UIcon
+                        name="i-lucide-image-off"
+                        class="size-6 text-error/60"
+                      />
+                    </div>
+                  </div>
+                  <div class="px-2 py-1.5 bg-elevated/80 border-t border-default">
+                    <div class="flex items-center justify-between text-xs">
+                      <span class="font-mono font-semibold tabular-nums text-highlighted">#{{ page.pageNumber }}</span>
+                      <span class="text-toned tabular-nums">{{ formatSize(page.fileSize) }}</span>
+                    </div>
+                    <p
                       v-if="page.width && page.height"
-                      class="text-[10px] opacity-60 tabular-nums"
+                      class="font-mono text-[10px] text-toned tabular-nums mt-0.5"
                     >
                       {{ page.width }}×{{ page.height }}
-                    </div>
-                  </div>
-                  <!-- Broken indicator -->
-                  <div
-                    v-if="brokenPages.has(page.pageNumber)"
-                    class="absolute inset-0 flex items-center justify-center bg-error/10"
-                  >
-                    <UIcon
-                      name="i-lucide-image-off"
-                      class="size-6 text-error/60"
-                    />
+                    </p>
                   </div>
                 </button>
               </div>
 
-              <!-- Empty: no pages -->
               <div
                 v-else
-                class="py-12 text-center text-muted"
+                class="py-12 text-center text-muted flex-1"
               >
                 <UIcon
                   name="i-lucide-package-open"
                   class="size-8 mx-auto mb-2 opacity-50"
                 />
                 <p>No page files found for this chapter.</p>
-                <p class="text-xs mt-1">
-                  The chapter may not have been downloaded yet.
-                </p>
               </div>
             </template>
 
-            <!-- No chapter selected -->
             <div
               v-else
-              class="py-12 text-center text-muted"
+              class="py-12 text-center text-muted flex-1"
             >
               <UIcon
                 name="i-lucide-mouse-pointer-click"
@@ -173,10 +159,9 @@
             </div>
           </template>
 
-          <!-- Detail view -->
           <template v-else>
-            <div class="h-full flex flex-col gap-3">
-              <div class="flex items-center justify-between">
+            <div class="flex flex-col gap-3 min-h-0 flex-1">
+              <div class="flex flex-wrap items-center gap-2 shrink-0">
                 <UButton
                   icon="i-lucide-layout-grid"
                   color="neutral"
@@ -185,44 +170,99 @@
                   label="Back to grid"
                   @click="viewMode = 'grid'"
                 />
-                <span class="text-sm text-muted tabular-nums">
-                  Page {{ detailPageNumber }} of {{ pageData?.pages.length ?? 0 }}
+                <span class="font-mono text-xs text-muted tabular-nums">
+                  Page {{ detailPageNumber }} / {{ pageData?.pages.length ?? 0 }}
                 </span>
+                <div class="ml-auto flex items-center gap-1">
+                  <UButton
+                    icon="i-lucide-minus"
+                    color="neutral"
+                    variant="outline"
+                    size="xs"
+                    square
+                    aria-label="Zoom out"
+                    :disabled="detailZoom <= ZOOM_MIN"
+                    @click="adjustZoom(-ZOOM_STEP)"
+                  />
+                  <span class="font-mono text-[10px] uppercase tracking-wider text-toned w-12 text-center tabular-nums">
+                    {{ detailZoom }}%
+                  </span>
+                  <UButton
+                    icon="i-lucide-plus"
+                    color="neutral"
+                    variant="outline"
+                    size="xs"
+                    square
+                    aria-label="Zoom in"
+                    :disabled="detailZoom >= ZOOM_MAX"
+                    @click="adjustZoom(ZOOM_STEP)"
+                  />
+                  <UButton
+                    label="Fit width"
+                    color="neutral"
+                    variant="soft"
+                    size="xs"
+                    @click="detailZoom = ZOOM_FIT_WIDTH"
+                  />
+                  <UButton
+                    label="Fit page"
+                    color="neutral"
+                    variant="ghost"
+                    size="xs"
+                    @click="fitPageInView"
+                  />
+                </div>
               </div>
-              <div class="flex-1 flex items-center justify-center min-h-0 relative bg-muted/20 rounded-lg overflow-hidden">
+
+              <div
+                ref="detailScrollRef"
+                class="flex-1 min-h-0 overflow-auto rounded-sm bg-muted/25 ring-1 ring-default p-3"
+              >
+                <div
+                  class="mx-auto"
+                  :style="{ width: `${detailZoom}%` }"
+                >
+                  <img
+                    :key="`${selectedChapterId}-${detailPageNumber}`"
+                    :src="fullSizeUrl(detailPageNumber)"
+                    :alt="`Page ${detailPageNumber}`"
+                    class="block w-full h-auto shadow-md ring-1 ring-default/50 bg-default"
+                    @error="onFullImgError"
+                  >
+                </div>
+              </div>
+
+              <div class="flex items-center justify-between gap-2 shrink-0">
                 <UButton
                   icon="i-lucide-chevron-left"
                   color="neutral"
-                  variant="ghost"
-                  size="lg"
-                  class="absolute left-1 z-10"
+                  variant="outline"
+                  size="sm"
+                  label="Previous"
                   :disabled="detailPageNumber <= 1"
                   @click="navigateDetail(-1)"
                 />
-                <img
-                  :src="fullSizeUrl(detailPageNumber)"
-                  :alt="`Page ${detailPageNumber}`"
-                  class="max-h-full max-w-full object-contain"
-                  @error="onFullImgError"
+                <div
+                  v-if="detailPageMeta"
+                  class="flex items-center justify-center gap-3 text-xs text-muted tabular-nums font-mono"
                 >
+                  <span>{{ formatSize(detailPageMeta.fileSize) }}</span>
+                  <span
+                    v-if="detailPageMeta.width && detailPageMeta.height"
+                  >
+                    {{ detailPageMeta.width }}×{{ detailPageMeta.height }}
+                  </span>
+                </div>
                 <UButton
                   icon="i-lucide-chevron-right"
                   color="neutral"
-                  variant="ghost"
-                  size="lg"
-                  class="absolute right-1 z-10"
+                  variant="outline"
+                  size="sm"
+                  label="Next"
+                  trailing
                   :disabled="!pageData || detailPageNumber >= pageData.pages.length"
                   @click="navigateDetail(1)"
                 />
-              </div>
-              <div
-                v-if="detailPageMeta"
-                class="flex items-center justify-center gap-4 text-xs text-muted tabular-nums"
-              >
-                <span>{{ formatSize(detailPageMeta.fileSize) }}</span>
-                <span v-if="detailPageMeta.width && detailPageMeta.height">
-                  {{ detailPageMeta.width }}×{{ detailPageMeta.height }}
-                </span>
               </div>
             </div>
           </template>
@@ -235,12 +275,14 @@
 <script setup lang="ts">
 import type { ChapterSummary } from '@skald-scan/shared'
 import { ChapterStatus } from '@skald-scan/shared'
+import { defaultWindow, useEventListener } from '@vueuse/core'
 
 const open = defineModel<boolean>('open', { required: true })
 
 const props = defineProps<{
   mangaId: string
   chapters: ChapterSummary[]
+  initialChapterId?: string
 }>()
 
 type PageRecord = {
@@ -271,9 +313,17 @@ type PageListResponse = {
   }
 }
 
+const ZOOM_MIN = 10
+const ZOOM_MAX = 200
+const ZOOM_STEP = 10
+const ZOOM_DEFAULT = 90
+const ZOOM_FIT_WIDTH = 100
+
 const selectedChapterId = ref<string | undefined>(undefined)
 const viewMode = ref<'grid' | 'detail'>('grid')
 const detailPageNumber = ref(1)
+const detailZoom = ref(ZOOM_DEFAULT)
+const detailScrollRef = ref<HTMLElement | null>(null)
 const loading = ref(false)
 const error = ref<string | null>(null)
 const pageData = ref<PageListResponse | null>(null)
@@ -282,8 +332,15 @@ const brokenPages = ref<Set<number>>(new Set())
 watch(open, (isOpen) => {
   if (isOpen) {
     viewMode.value = 'grid'
+    detailZoom.value = ZOOM_DEFAULT
     brokenPages.value = new Set()
-    if (!selectedChapterId.value && props.chapters.length > 0) {
+    const fromProp = props.initialChapterId
+      && props.chapters.some(c => c.id === props.initialChapterId)
+      ? props.initialChapterId
+      : undefined
+    if (fromProp) {
+      selectedChapterId.value = fromProp
+    } else if (!selectedChapterId.value && props.chapters.length > 0) {
       const firstAvailable = props.chapters.find(
         c => c.status === ChapterStatus.Available && c.pagesCount > 0
       )
@@ -292,11 +349,50 @@ watch(open, (isOpen) => {
   }
 })
 
+watch(() => props.initialChapterId, (chapterId) => {
+  if (!open.value || !chapterId) {
+    return
+  }
+  if (props.chapters.some(c => c.id === chapterId)) {
+    selectedChapterId.value = chapterId
+  }
+})
+
 watch(selectedChapterId, () => {
   viewMode.value = 'grid'
+  detailZoom.value = ZOOM_DEFAULT
   brokenPages.value = new Set()
   loadPages()
 })
+
+watch(detailPageNumber, () => {
+  detailScrollRef.value?.scrollTo({ top: 0, left: 0 })
+})
+
+function onDetailKeydown(event: KeyboardEvent) {
+  if (!open.value || viewMode.value !== 'detail') {
+    return
+  }
+  if (event.key === 'ArrowLeft') {
+    event.preventDefault()
+    navigateDetail(-1)
+  } else if (event.key === 'ArrowRight') {
+    event.preventDefault()
+    navigateDetail(1)
+  } else if (event.key === '+' || event.key === '=') {
+    event.preventDefault()
+    adjustZoom(ZOOM_STEP)
+  } else if (event.key === '-') {
+    event.preventDefault()
+    adjustZoom(-ZOOM_STEP)
+  }
+}
+
+const detailKeydownTarget = computed(() =>
+  open.value && viewMode.value === 'detail' ? defaultWindow : null
+)
+
+useEventListener(detailKeydownTarget, 'keydown', onDetailKeydown, { passive: false })
 
 async function loadPages() {
   if (!selectedChapterId.value) {
@@ -325,6 +421,7 @@ function selectChapter(chapterId: string) {
 
 function openDetail(pageNumber: number) {
   detailPageNumber.value = pageNumber
+  detailZoom.value = ZOOM_DEFAULT
   viewMode.value = 'detail'
 }
 
@@ -336,12 +433,40 @@ function navigateDetail(delta: number) {
   }
 }
 
+function adjustZoom(delta: number) {
+  detailZoom.value = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, detailZoom.value + delta))
+}
+
+function fitPageInView() {
+  const scroll = detailScrollRef.value
+  if (!scroll) {
+    detailZoom.value = ZOOM_DEFAULT
+    return
+  }
+  const img = scroll.querySelector('img')
+  if (!(img instanceof HTMLImageElement) || !img.naturalWidth || !img.naturalHeight) {
+    detailZoom.value = ZOOM_DEFAULT
+    return
+  }
+
+  const padding = 24
+  const availW = Math.max(scroll.clientWidth - padding, 1)
+  const availH = Math.max(scroll.clientHeight - padding, 1)
+  const aspect = img.naturalHeight / img.naturalWidth
+
+  const fitWidthZoom = ZOOM_FIT_WIDTH
+  const fitHeightZoom = (availH / (availW * aspect)) * 100
+  const next = Math.min(fitWidthZoom, fitHeightZoom)
+
+  detailZoom.value = Math.round(Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, next)))
+}
+
 function thumbnailUrl(pageNumber: number): string {
-  return `/api/manga/${props.mangaId}/chapters/${selectedChapterId.value}/pages/${pageNumber}?w=300`
+  return `/api/manga/${props.mangaId}/chapters/${selectedChapterId.value}/pages/${pageNumber}?w=400`
 }
 
 function fullSizeUrl(pageNumber: number): string {
-  return `/api/manga/${props.mangaId}/chapters/${selectedChapterId.value}/pages/${pageNumber}?w=1200`
+  return `/api/manga/${props.mangaId}/chapters/${selectedChapterId.value}/pages/${pageNumber}?w=800`
 }
 
 function onImgError(_e: Event, pageNumber: number) {
@@ -350,7 +475,8 @@ function onImgError(_e: Event, pageNumber: number) {
 
 function onFullImgError(e: Event) {
   const img = e.target as HTMLImageElement
-  img.style.display = 'none'
+  img.alt = 'Failed to load page image'
+  img.classList.add('opacity-40')
 }
 
 const detailPageMeta = computed(() =>
@@ -396,7 +522,7 @@ function chapterIconClass(ch: ChapterSummary): string {
 }
 
 function formatSize(bytes: number | null | undefined): string {
-  if (!bytes || bytes <= 0) return '—'
+  if (!bytes || bytes <= 0) return '-'
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`

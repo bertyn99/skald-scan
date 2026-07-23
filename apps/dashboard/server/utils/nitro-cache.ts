@@ -4,10 +4,12 @@ import type { StorageValue } from 'unstorage'
 export function buildCatalogListCacheKey(
   lang: string,
   status: string,
+  genre: string,
+  sort: string,
   limit: number,
   offset: number
 ): string {
-  return `catalog:list:${lang}:${status}:${limit}:${offset}`
+  return `catalog:list:${lang}:${status}:${genre}:${sort}:${limit}:${offset}`
 }
 
 export const CATALOG_LIST_CACHE_TTL_SECONDS = 120

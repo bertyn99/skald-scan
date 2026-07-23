@@ -1,11 +1,12 @@
 <template>
   <NuxtLink
     :to="`/read/${mangaId}/${chapterId}`"
-    class="group block"
+    class="group block focus-visible:outline-none"
   >
-    <div class="flex gap-4 p-4 bg-surface border border-primary/20 hover:border-primary/40 transition-colors clip-cut-sm">
-      <!-- Cover -->
-      <div class="w-16 h-24 shrink-0 overflow-hidden rounded-sm bg-muted">
+    <div class="flex gap-4 p-4 bg-elevated ring ring-primary/25 hover:ring-primary/50 transition-all duration-200 clip-cut-sm group-hover:shadow-[0_4px_16px_rgba(0,0,0,0.4)]">
+      <div class="corners w-16 h-24 shrink-0 overflow-hidden bg-hud">
+        <span class="corner-tr" />
+        <span class="corner-bl" />
         <img
           v-if="displayCoverUrl"
           :src="displayCoverUrl"
@@ -19,27 +20,28 @@
         >
           <UIcon
             name="i-lucide-book-open"
-            class="w-6 h-6 text-primary/20"
+            class="w-6 h-6 text-primary/30"
           />
         </div>
       </div>
 
-      <!-- Info -->
-      <div class="flex-1 min-w-0 flex flex-col justify-center">
-        <h3 class="font-display font-semibold truncate group-hover:text-primary transition-colors">
+      <div class="flex-1 min-w-0 flex flex-col justify-center gap-1">
+        <p class="font-mono text-[10px] uppercase tracking-[0.14em] text-primary">
+          Resume
+        </p>
+        <h3 class="font-display font-semibold truncate text-highlighted group-hover:text-primary transition-colors">
           {{ title }}
         </h3>
-        <p class="text-sm text-muted">
-          Chapter {{ chapterNumber }} · Page {{ lastPageRead + 1 }}
+        <p class="font-mono text-xs text-muted">
+          Ch. {{ chapterNumber }} · Page {{ lastPageRead + 1 }}
         </p>
       </div>
 
-      <!-- CTA -->
-      <div class="flex items-center shrink-0">
-        <span class="text-sm text-primary font-medium mr-1">Continue</span>
+      <div class="flex items-center shrink-0 gap-1 text-primary">
+        <span class="hidden sm:inline font-display text-sm font-semibold">Continue</span>
         <UIcon
           name="i-lucide-chevron-right"
-          class="size-5 text-primary group-hover:translate-x-1 transition-transform"
+          class="size-5 group-hover:translate-x-1 transition-transform motion-reduce:transition-none motion-reduce:group-hover:translate-x-0"
         />
       </div>
     </div>

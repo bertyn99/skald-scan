@@ -1,30 +1,51 @@
 <template>
   <ReaderRavenButton
+    v-bind="$attrs"
     variant="ghost"
-    color="neutral"
-    class="text-white hover:bg-white/10"
+    :color="onDark ? 'neutral' : 'neutral'"
+    :class="buttonClass"
     :icon="caching ? 'i-lucide-loader-circle' : 'i-lucide-download'"
     size="sm"
     :loading="downloading || caching"
-    @click="download"
-  />
+    :aria-label="cached ? 'Chapter available offline' : 'Download chapter'"
+    @click.stop="download"
+  >
+    <span
+      v-if="showLabel"
+      class="hidden sm:inline"
+    >{{ cached ? 'Offline' : 'Download' }}</span>
+  </ReaderRavenButton>
 </template>
 
 <script setup lang="ts">
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   mangaId: string
   chapterId: string
-}>()
+  /** Reader fullscreen overlay (white icon on black) */
+  onDark?: boolean
+  showLabel?: boolean
+}>(), {
+  onDark: false,
+  showLabel: false
+})
 
 const { cacheChapter, isCached } = useOfflineCache()
 
 const downloading = ref(false)
 const caching = ref(false)
 
+const cached = computed(() => isCached(props.mangaId, props.chapterId))
+
+const buttonClass = computed(() => {
+  if (props.onDark) {
+    return 'text-white hover:bg-white/10'
+  }
+  return 'text-default hover:bg-muted ring-1 ring-inset ring-default'
+})
+
 async function download() {
   downloading.value = true
   try {
-    // 1. Download CBZ file
     const response = await fetch(`/api/proxy/manga/${props.mangaId}/chapters/${props.chapterId}/download`)
     if (!response.ok) throw new Error('Download failed')
 
@@ -38,7 +59,6 @@ async function download() {
     document.body.removeChild(a)
     URL.revokeObjectURL(url)
 
-    // 2. Also cache pages in-app for offline reading (non-blocking)
     if (!isCached(props.mangaId, props.chapterId)) {
       caching.value = true
       cacheChapter(props.mangaId, props.chapterId).finally(() => {
@@ -53,6 +73,7 @@ async function download() {
       color: 'error',
       icon: 'i-lucide-alert-circle'
     })
+  } finally {
     downloading.value = false
   }
 }

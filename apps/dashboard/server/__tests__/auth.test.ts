@@ -36,6 +36,14 @@ describe('auth scaffold', () => {
     expect(typeof authInstance.options.database).toBe('function')
   })
 
+  it('uses secure cookies only when base URL is https', () => {
+    const httpAuth = createAuth({ BETTER_AUTH_URL: 'http://localhost:3000' })
+    const httpsAuth = createAuth({ BETTER_AUTH_URL: 'https://dashboard.example.com' })
+
+    expect(httpAuth.options.advanced?.defaultCookieAttributes?.secure).toBe(false)
+    expect(httpsAuth.options.advanced?.defaultCookieAttributes?.secure).toBe(true)
+  })
+
   it('exports auth catch-all route handler as event handler function', () => {
     expect(typeof authHandler).toBe('function')
   })

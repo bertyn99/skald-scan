@@ -1,30 +1,26 @@
 /* ============================================================
    Ember Raven Design System — Tailwind v4 + Nuxt UI v4
+   Source: docs/DESIGN.md + output/brand-showcase.html
    ============================================================ */
 
-/* Custom fonts — Chakra Petch (display) + JetBrains Mono (data) */
 @import url('https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
 
 @import "tailwindcss";
 @import "@nuxt/ui";
 
 /* ============================================================
-   Design Tokens
+   Design Tokens (@theme = Tailwind utilities)
    ============================================================ */
 @theme {
-  /* Typography */
   --font-display: "Chakra Petch", sans-serif;
   --font-mono: "JetBrains Mono", monospace;
 
-  /* Radius — max 4px per Ember Raven spec */
   --radius-raven: 4px;
 
-  /* Exact surface shades (zinc is close but not exact) */
   --color-surface: #131316;
   --color-surface-2: #1C1C21;
   --color-surface-3: #25252C;
 
-  /* Spacing — 4px base unit */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -39,46 +35,212 @@
 }
 
 /* ============================================================
-   Custom Utilities — Angular cuts and Neo-Norse effects
-   Use with variants: hover:clip-cut-sm, md:clip-cut, etc.
+   Nuxt UI semantic CSS variables — Ember Raven surfaces
+   Four themes via data-theme; .dark keeps Nuxt UI dark variants.
    ============================================================ */
+:root {
+  --ui-radius: 0.25rem;
+  --ui-container: 80rem;
+  --ui-header-height: 4rem;
 
-/* Signature angular corner cut (12px) */
+  /* Light defaults (data-theme=light) */
+  --ui-bg: #FAFAF9;
+  --ui-bg-muted: #F5F5F4;
+  --ui-bg-elevated: #FFFFFF;
+  --ui-bg-accented: #E7E5E4;
+  --ui-bg-inverted: #0A0A0B;
+
+  --ui-text-dimmed: #A1A1AA;
+  --ui-text-muted: #52525B;
+  --ui-text-toned: #3F3F46;
+  --ui-text: #0A0A0B;
+  --ui-text-highlighted: #0A0A0B;
+  --ui-text-inverted: #FAFAF9;
+
+  --ui-border: #E4E4E7;
+  --ui-border-muted: #F4F4F5;
+  --ui-border-accented: #D4D4D8;
+  --ui-border-inverted: #0A0A0B;
+
+  --ui-primary: var(--ui-color-primary-600);
+
+  --raven-glow: rgba(217, 119, 6, 0.25);
+  --raven-glow-strong: rgba(217, 119, 6, 0.4);
+  --raven-border-hud: rgba(217, 119, 6, 0.4);
+  --raven-hud: #F0F0EF;
+}
+
+.dark,
+[data-theme="dark"] {
+  --ui-bg: #0A0A0B;
+  --ui-bg-muted: #1C1C21;
+  --ui-bg-elevated: #131316;
+  --ui-bg-accented: #25252C;
+  --ui-bg-inverted: #FAFAF9;
+
+  --ui-text-dimmed: #71717A;
+  --ui-text-muted: #A1A1AA;
+  --ui-text-toned: #D4D4D8;
+  --ui-text: #FAFAF9;
+  --ui-text-highlighted: #FAFAF9;
+  --ui-text-inverted: #0A0A0B;
+
+  --ui-border: #27272A;
+  --ui-border-muted: #1C1C21;
+  --ui-border-accented: #3F3F46;
+  --ui-border-inverted: #FAFAF9;
+
+  --ui-primary: var(--ui-color-primary-500);
+
+  --raven-glow: rgba(217, 119, 6, 0.4);
+  --raven-glow-strong: rgba(217, 119, 6, 0.55);
+  --raven-border-hud: rgba(217, 119, 6, 0.3);
+  --raven-hud: #0F0F12;
+
+  --color-surface: #131316;
+  --color-surface-2: #1C1C21;
+  --color-surface-3: #25252C;
+}
+
+[data-theme="light"] {
+  --ui-bg: #FAFAF9;
+  --ui-bg-muted: #F5F5F4;
+  --ui-bg-elevated: #FFFFFF;
+  --ui-bg-accented: #E7E5E4;
+  --ui-bg-inverted: #0A0A0B;
+
+  --ui-text-dimmed: #A1A1AA;
+  --ui-text-muted: #52525B;
+  --ui-text-toned: #3F3F46;
+  --ui-text: #0A0A0B;
+  --ui-text-highlighted: #0A0A0B;
+  --ui-text-inverted: #FAFAF9;
+
+  --ui-border: #E4E4E7;
+  --ui-border-muted: #F4F4F5;
+  --ui-border-accented: #D4D4D8;
+  --ui-border-inverted: #0A0A0B;
+
+  --ui-primary: var(--ui-color-primary-600);
+
+  --raven-glow: rgba(217, 119, 6, 0.25);
+  --raven-glow-strong: rgba(217, 119, 6, 0.4);
+  --raven-border-hud: rgba(217, 119, 6, 0.4);
+  --raven-hud: #F0F0EF;
+
+  --color-surface: #FFFFFF;
+  --color-surface-2: #F5F5F4;
+  --color-surface-3: #E7E5E4;
+}
+
+[data-theme="amber"] {
+  --ui-bg: #1A0F00;
+  --ui-bg-muted: #2D1E00;
+  --ui-bg-elevated: #241700;
+  --ui-bg-accented: #3D2A10;
+  --ui-bg-inverted: #FEF3C7;
+
+  --ui-text-dimmed: #8B6F47;
+  --ui-text-muted: #D4A574;
+  --ui-text-toned: #FDE68A;
+  --ui-text: #FEF3C7;
+  --ui-text-highlighted: #FFFBEB;
+  --ui-text-inverted: #1A0F00;
+
+  --ui-border: #3D2A10;
+  --ui-border-muted: #2D1E00;
+  --ui-border-accented: #5C4015;
+  --ui-border-inverted: #FEF3C7;
+
+  --ui-primary: var(--ui-color-primary-400);
+
+  --raven-glow: rgba(245, 158, 11, 0.5);
+  --raven-glow-strong: rgba(245, 158, 11, 0.65);
+  --raven-border-hud: rgba(245, 158, 11, 0.5);
+  --raven-hud: #1A1000;
+
+  --color-surface: #241700;
+  --color-surface-2: #2D1E00;
+  --color-surface-3: #3D2A10;
+}
+
+[data-theme="contrast"] {
+  --ui-bg: #000000;
+  --ui-bg-muted: #141414;
+  --ui-bg-elevated: #0A0A0A;
+  --ui-bg-accented: #1E1E1E;
+  --ui-bg-inverted: #FFFFFF;
+
+  --ui-text-dimmed: #999999;
+  --ui-text-muted: #CCCCCC;
+  --ui-text-toned: #E5E5E5;
+  --ui-text: #FFFFFF;
+  --ui-text-highlighted: #FFFFFF;
+  --ui-text-inverted: #000000;
+
+  --ui-border: #333333;
+  --ui-border-muted: #1E1E1E;
+  --ui-border-accented: #555555;
+  --ui-border-inverted: #FFFFFF;
+
+  --ui-primary: #FFCC00;
+
+  --raven-glow: rgba(255, 204, 0, 0.5);
+  --raven-glow-strong: rgba(255, 204, 0, 0.7);
+  --raven-border-hud: rgba(255, 200, 0, 0.5);
+  --raven-hud: #050505;
+
+  --color-surface: #0A0A0A;
+  --color-surface-2: #141414;
+  --color-surface-3: #1E1E1E;
+}
+
+/* ============================================================
+   Custom utilities
+   ============================================================ */
 @utility clip-cut {
   clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px));
 }
 
-/* Smaller angular cut (8px) — for buttons, badges */
 @utility clip-cut-sm {
   clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 8px 100%, 0 calc(100% - 8px));
 }
 
-/* Chevron cut (left side) — for status badges */
 @utility clip-chevron {
   clip-path: polygon(6px 0, 100% 0, 100% 100%, 6px 100%, 0 50%);
 }
 
-/* Dot-grid background pattern */
 @utility dot-grid {
   background-image: radial-gradient(circle at 1px 1px, currentColor 1px, transparent 0);
   background-size: 40px 40px;
 }
 
-/* Gradient text — amber primary */
 @utility text-gradient-primary {
-  background: linear-gradient(135deg, var(--ui-text) 0%, var(--color-primary-500) 100%);
+  background: linear-gradient(135deg, var(--ui-text-highlighted) 0%, var(--color-primary-500) 100%);
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
 }
 
-/* ============================================================
-   Complex Utilities (pseudo-elements — can't use @utility)
-   Apply as plain class names alongside Tailwind utilities.
-   ============================================================ */
+@utility bg-surface {
+  background-color: var(--color-surface);
+}
 
-/* Corner brackets — decorative L-shaped marks */
-.corners { position: relative; }
+@utility bg-surface-2 {
+  background-color: var(--color-surface-2);
+}
+
+@utility bg-hud {
+  background-color: var(--raven-hud);
+}
+
+/* ============================================================
+   HUD chrome (pseudo-elements)
+   ============================================================ */
+.corners {
+  position: relative;
+}
+
 .corners::before,
 .corners::after {
   content: '';
@@ -86,55 +248,65 @@
   width: 14px;
   height: 14px;
   pointer-events: none;
+  z-index: 3;
   border-color: var(--color-primary-500);
   transition: border-color 200ms cubic-bezier(0.4, 0, 0.2, 1);
 }
+
 .corners::before {
   top: -1px;
   left: -1px;
   border-top: 2px solid;
   border-left: 2px solid;
 }
+
 .corners::after {
   bottom: -1px;
   right: -1px;
   border-bottom: 2px solid;
   border-right: 2px solid;
 }
+
 .corners:hover::before,
 .corners:hover::after {
   border-color: var(--color-primary-400);
 }
 
-/* Additional corner brackets (TR + BL) — used by MangaCard for 4-corner HUD */
-.corner-tr, .corner-bl {
-  content: '';
+.corner-tr,
+.corner-bl {
   position: absolute;
   width: 14px;
   height: 14px;
   pointer-events: none;
+  z-index: 3;
   border-color: var(--color-primary-500);
   transition: border-color 200ms cubic-bezier(0.4, 0, 0.2, 1);
 }
+
 .corner-tr {
   top: -1px;
   right: -1px;
   border-top: 2px solid;
   border-right: 2px solid;
 }
+
 .corner-bl {
   bottom: -1px;
   left: -1px;
   border-bottom: 2px solid;
   border-left: 2px solid;
 }
+
 .corners:hover .corner-tr,
 .corners:hover .corner-bl {
   border-color: var(--color-primary-400);
 }
 
-/* Glow sweep — diagonal shine on hover (buttons) */
-.glow-sweep { position: relative; overflow: hidden; }
+.glow-sweep {
+  position: relative;
+  overflow: hidden;
+}
+
 .glow-sweep::before {
   content: '';
   position: absolute;
@@ -146,28 +318,33 @@
   background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--color-primary-500) 40%, transparent), transparent);
   transition: transform 500ms cubic-bezier(0.4, 0, 0.2, 1);
 }
+
 .glow-sweep:hover::before {
   transform: translateX(200%);
 }
 
-/* Scanline — hover-only scan effect (covers, cards) */
-.scanline { position: relative; overflow: hidden; }
+.scanline {
+  position: relative;
+  overflow: hidden;
+}
+
 .scanline::after {
   content: '';
   position: absolute;
   inset: 0;
   pointer-events: none;
   opacity: 0;
+  z-index: 2;
   background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--color-primary-500) 30%, transparent), transparent);
   transform: translateY(-100%);
   transition: opacity 200ms cubic-bezier(0.4, 0, 0.2, 1);
 }
+
 .scanline:hover::after {
   opacity: 1;
   animation: scan-sweep 1.5s ease-in-out;
 }
 
-/* Cover grid overlay — HUD-style grid on manga covers */
 .cover-grid {
   position: absolute;
   inset: 0;
@@ -180,39 +357,60 @@
     linear-gradient(90deg, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
   background-size: 20px 20px;
 }
-.group:hover .cover-grid { opacity: 1; }
 
-/* ============================================================
-   Keyframes
-   ============================================================ */
+.group:hover .cover-grid {
+  opacity: 1;
+}
+
+.section-accent {
+  width: 4px;
+  height: 24px;
+  flex-shrink: 0;
+  background: var(--color-primary-500);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%);
+}
+
 @keyframes scan-sweep {
-  0%   { transform: translateY(-100%); }
-  100% { transform: translateY(100%); }
+  0% {
+    transform: translateY(-100%);
+  }
+
+  100% {
+    transform: translateY(100%);
+  }
 }
 
 /* ============================================================
-   Base Styles
+   Base
    ============================================================ */
 body {
   font-family: var(--font-display), system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
-/* WCAG focus rings */
 *:focus-visible {
   outline: 2px solid var(--color-primary-400);
   outline-offset: 2px;
 }
 
-/* Scrollbar */
-::-webkit-scrollbar { width: 8px; height: 8px; }
-::-webkit-scrollbar-track { background: var(--color-surface); }
-::-webkit-scrollbar-thumb { background: var(--color-surface-3); border-radius: 4px; }
-::-webkit-scrollbar-thumb:hover { background: var(--color-primary-500); }
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
 
-/* ============================================================
-   Reduced Motion
-   ============================================================ */
+::-webkit-scrollbar-track {
+  background: var(--ui-bg-elevated);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--ui-bg-accented);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-primary-500);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .corners::before,
   .corners::after,
@@ -220,15 +418,19 @@ body {
   .corner-bl {
     transition: none;
   }
+
   .glow-sweep::before {
     transition: none;
   }
+
   .glow-sweep:hover::before {
     transform: none;
   }
+
   .scanline::after {
     transition: none;
   }
+
   .scanline:hover::after {
     opacity: 0;
     animation: none;

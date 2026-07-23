@@ -8,7 +8,7 @@ interface EffectivePrefs {
 }
 
 const DEFAULT_PREFS: EffectivePrefs = {
-  readingMode: ReadingMode.RtlPaged,
+  readingMode: ReadingMode.ContinuousVertical,
   quality: ImageQuality.Standard,
   precacheEnabled: true
 }
@@ -61,15 +61,26 @@ export function useReadingPreferences(mangaId?: () => string) {
         const stored = localStorage.getItem(GUEST_KEY)
         if (stored) {
           const data = JSON.parse(stored) as Partial<EffectivePrefs>
+          let readingMode = (data.readingMode ?? DEFAULT_PREFS.readingMode) as ReadingMode
+          if (readingMode === ReadingMode.RtlPaged) {
+            readingMode = ReadingMode.ContinuousVertical
+          }
           globalPrefs.value = {
             id: 'guest',
             userId: 'guest',
             mangaId: null,
-            readingMode: data.readingMode ?? DEFAULT_PREFS.readingMode,
+            readingMode,
             quality: data.quality ?? DEFAULT_PREFS.quality,
             precacheEnabled: data.precacheEnabled ?? DEFAULT_PREFS.precacheEnabled,
             createdAt: new Date(0),
             updatedAt: new Date(0)
+          }
+          if (readingMode !== data.readingMode) {
+            localStorage.setItem(GUEST_KEY, JSON.stringify({
+              readingMode,
+              quality: data.quality ?? DEFAULT_PREFS.quality,
+              precacheEnabled: data.precacheEnabled ?? DEFAULT_PREFS.precacheEnabled
+            }))
           }
         }
       } catch {

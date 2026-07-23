@@ -6,7 +6,8 @@ Public reader for end users. Server-side: stateless BFF proxy only. Client-side:
 
 | Feature | Guest (no account) | Authenticated user |
 |---|---|---|
-| Browse catalog (`/library`, `/search`) | ✅ Public | ✅ Public |
+| Browse catalog (`/browse`, `/search`) | ✅ Public | ✅ Public |
+| My library (`/library`) | Sign-in CTA | ✅ Starred titles |
 | Read chapters (`/read/:mangaId/:chapterId`) | ✅ Public | ✅ Public |
 | Download for offline (`useOfflineCache`, CBZ) | ✅ Client-side only | ✅ Client-side only |
 | Reading progress sync (server PUT) | ❌ Skipped silently | ✅ Debounced 500ms |
@@ -27,7 +28,8 @@ Guests can read everything freely. The only auth-gated features are **server-sid
 
 | Route | Notes |
 |-------|-------|
-| `/library` | Local catalog browse (public, no auth) |
+| `/browse` | Full catalog browse with genre filter + sort (public) |
+| `/library` | Personal starred manga (**auth** for list; guests see sign-in CTA) |
 | `/search` | Library search (public, no auth) |
 | `/manga/:id` | Detail + chapters + offline badges (public) |
 | `/read/:mangaId/:chapterId` | Fullscreen reader. Guests read freely; authenticated users get progress sync + resume. |

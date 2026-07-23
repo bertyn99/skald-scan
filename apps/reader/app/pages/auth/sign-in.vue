@@ -1,59 +1,82 @@
 <template>
-  <UContainer class="py-16 max-w-md mx-auto">
-    <UCard class="clip-cut-sm">
-      <template #header>
-        <h1 class="font-display text-xl font-semibold tracking-tight">
+  <div class="relative flex-1 flex items-center justify-center py-16 px-4">
+    <div class="absolute inset-0 dot-grid opacity-[0.06] text-primary pointer-events-none" />
+    <UContainer class="relative max-w-md w-full">
+      <div class="mb-8 text-center space-y-3">
+        <img
+          src="/ember-raven-logo-v6.svg"
+          alt=""
+          class="size-14 mx-auto"
+          width="56"
+          height="56"
+        >
+        <h1 class="font-display text-2xl font-bold tracking-tight">
           Sign in
         </h1>
-      </template>
-      <form
-        class="space-y-4"
-        @submit.prevent="submit"
-      >
-        <UFormField
-          label="Email"
-          required
-        >
-          <UInput
-            v-model="email"
-            type="email"
-          />
-        </UFormField>
-        <UFormField
-          label="Password"
-          required
-        >
-          <UInput
-            v-model="password"
-            type="password"
-          />
-        </UFormField>
-        <UAlert
-          v-if="errorMessage"
-          color="error"
-          variant="subtle"
-          :title="errorMessage"
-        />
-        <ReaderRavenButton
-          type="submit"
-          block
-          :loading="loading"
-        >
-          Sign in
-        </ReaderRavenButton>
-        <p class="text-sm text-center text-muted">
-          No account?
-          <NuxtLink
-            to="/auth/sign-up"
-            class="text-primary"
-          >Sign up</NuxtLink>
+        <p class="text-sm text-muted">
+          Sync progress and build your shelf.
         </p>
-      </form>
-    </UCard>
-  </UContainer>
+      </div>
+
+      <UCard class="clip-cut-sm">
+        <form
+          class="space-y-4"
+          @submit.prevent="submit"
+        >
+          <UFormField
+            label="Email"
+            required
+          >
+            <UInput
+              v-model="email"
+              type="email"
+              autocomplete="email"
+              class="w-full"
+            />
+          </UFormField>
+          <UFormField
+            label="Password"
+            required
+          >
+            <UInput
+              v-model="password"
+              type="password"
+              autocomplete="current-password"
+              class="w-full"
+            />
+          </UFormField>
+          <UAlert
+            v-if="errorMessage"
+            color="error"
+            variant="subtle"
+            :title="errorMessage"
+          />
+          <ReaderRavenButton
+            type="submit"
+            block
+            :loading="loading"
+            glow
+          >
+            Sign in
+          </ReaderRavenButton>
+          <p class="text-sm text-center text-muted">
+            No account?
+            <NuxtLink
+              to="/auth/sign-up"
+              class="text-primary hover:underline"
+            >
+              Sign up
+            </NuxtLink>
+          </p>
+        </form>
+      </UCard>
+    </UContainer>
+  </div>
 </template>
 
 <script setup lang="ts">
+useHead({ title: 'Sign in - Skald Scan' })
+
 const { signIn } = useAuthSession()
 const route = useRoute()
 const email = ref('')

@@ -132,3 +132,6 @@ export enum ImageQuality {
   Standard = 'standard',
   High = 'high'
 }
+
+/** Per-user collection auto-created for starred manga in the reader. */
+export const FAVORITES_COLLECTION_NAME = 'Favorites' as const

@@ -3,7 +3,25 @@ import type { MangaStatus, ChapterStatus, Language, SyncStatus } from './constan
 // GET /api/manga
 export interface MangaListResponse {
   manga: MangaListItem[];
+  total?: number;
+  limit?: number;
+  offset?: number;
+  resolvedLanguage?: string;
   cursor?: string;
+}
+
+export interface MangaGenresResponse {
+  genres: string[];
+}
+
+export interface MyLibraryResponse {
+  manga: MangaListItem[];
+  total: number;
+  resolvedLanguage?: string;
+}
+
+export interface MyLibraryMangaStatusResponse {
+  saved: boolean;
 }
 
 export interface MangaListItem {

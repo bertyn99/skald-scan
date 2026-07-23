@@ -3,7 +3,7 @@
     :color="config.color"
     :variant="variant"
     :size="size"
-    :class="chevron ? 'clip-chevron font-mono' : 'font-mono'"
+    :class="useChevron ? 'clip-chevron font-mono' : 'font-mono'"
     :aria-label="config.label"
   >
     {{ config.label }}
@@ -35,6 +35,10 @@ const statusConfig: Record<StatusValue, { color: BadgeColor, label: string }> = 
   downloaded: { color: 'primary', label: 'DL' },
   new: { color: 'secondary', label: 'New' }
 }
+
+const useChevron = computed(() =>
+  props.chevron || ['read', 'reading', 'downloaded', 'new'].includes(props.status)
+)
 
 const config = computed(() =>
   statusConfig[props.status] ?? { color: 'neutral' as BadgeColor, label: props.status }
