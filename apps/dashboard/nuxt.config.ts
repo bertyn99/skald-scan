@@ -56,7 +56,32 @@ export default defineNuxtConfig({
 
   css: ["~/assets/css/main.css"],
 
+  colorMode: {
+    preference: "dark",
+    fallback: "dark",
+  },
+
   compatibilityDate: "2026-04-24",
+
+  build: {
+    transpile: [
+      "@jsquash/jpeg",
+      "@jsquash/png",
+      "@jsquash/resize",
+      "@jsquash/webp",
+    ],
+  },
+
+  vite: {
+    optimizeDeps: {
+      exclude: [
+        "@jsquash/jpeg",
+        "@jsquash/png",
+        "@jsquash/resize",
+        "@jsquash/webp",
+      ],
+    },
+  },
 
   eslint: {
     config: {

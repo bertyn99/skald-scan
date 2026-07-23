@@ -28,6 +28,16 @@ vi.mock('../utils/sources', () => ({
   }))
 }))
 
+const mockTransformImageWidth = vi.hoisted(() =>
+  vi.fn(async () => new Uint8Array([9, 9, 9]).buffer)
+)
+
+vi.mock('../utils/image-sharp', () => ({
+  sharp: vi.fn(),
+  transformImageWidth: mockTransformImageWidth,
+  sniffImageContentType: vi.fn(),
+}))
+
 // ─── helpers ─────────────────────────────────────────────
 
 function createMockR2Object(bytes: number[]): {
@@ -100,7 +110,7 @@ describe('handleExtractZip', () => {
       { DB: db, STORAGE: storage }
     )
 
-    expect(storage.put).toHaveBeenCalledTimes(3)
+    expect(storage.put).toHaveBeenCalledTimes(9)
     expect(storage.put).toHaveBeenCalledWith(
       'manga/m-1/chapters/c-1/pages/1.webp',
       expect.any(ArrayBuffer),
@@ -226,10 +236,13 @@ describe('handleExtractZip', () => {
     )
 
     const putCalls = vi.mocked(storage.put).mock.calls
-    expect(putCalls).toHaveLength(3)
-    expect(putCalls[0][0]).toBe('manga/m-4/chapters/c-4/pages/1.webp')
-    expect(putCalls[1][0]).toBe('manga/m-4/chapters/c-4/pages/2.webp')
-    expect(putCalls[2][0]).toBe('manga/m-4/chapters/c-4/pages/3.webp')
+    const basePageKeys = putCalls
+      .map(call => call[0])
+      .filter((key): key is string => typeof key === 'string' && /pages\/\d+\.webp$/.test(key))
+    expect(basePageKeys).toHaveLength(3)
+    expect(basePageKeys[0]).toBe('manga/m-4/chapters/c-4/pages/1.webp')
+    expect(basePageKeys[1]).toBe('manga/m-4/chapters/c-4/pages/2.webp')
+    expect(basePageKeys[2]).toBe('manga/m-4/chapters/c-4/pages/3.webp')
   })
 })
 
@@ -273,7 +286,7 @@ describe('handleDownloadPages', () => {
       { DB: db, STORAGE: storage }
     )
 
-    expect(storage.put).toHaveBeenCalledTimes(2)
+    expect(storage.put).toHaveBeenCalledTimes(6)
     expect(storage.put).toHaveBeenCalledWith(
       'manga/m-1/chapters/c-1/pages/1.webp',
       expect.any(ArrayBuffer),

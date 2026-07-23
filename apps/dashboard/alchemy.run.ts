@@ -1,12 +1,10 @@
 import alchemy from "alchemy";
-import { Nuxt, Images } from "alchemy/cloudflare";
+import { Nuxt } from "alchemy/cloudflare";
 import { db, storage, cache, syncQueue, syncDlq, syncDownloadQueue, syncDownloadDlq } from "../../alchemy.run.ts";
 
 const app = await alchemy("dashboard", {
   password: process.env.ALCHEMY_PASSWORD ?? "dev-only-alchemy-password",
 });
-
-const images = Images();
 
 export const dashboard = await Nuxt("dashboard", {
   name: `skald-scan-${app.stage}-dashboard`,
@@ -15,7 +13,6 @@ export const dashboard = await Nuxt("dashboard", {
     DB: db,
     STORAGE: storage,
     CACHE: cache,
-    IMAGES: images,
     SYNC_QUEUE: syncQueue,
     SYNC_DOWNLOAD_QUEUE: syncDownloadQueue,
     BETTER_AUTH_SECRET: alchemy.secret(

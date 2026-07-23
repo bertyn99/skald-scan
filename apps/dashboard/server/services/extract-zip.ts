@@ -4,13 +4,12 @@ import { eq } from 'drizzle-orm'
 
 import { type D1Binding, useDrizzle } from '../utils/drizzle'
 import { logger } from '../utils/logger'
-import { storePageVariants, type ImagesBinding } from '../utils/image-transform'
+import { storePageVariants } from '../utils/image-transform'
 import { buildPageR2Key, claimQueueJob, completeQueueJob, failQueueJob, type StorageBucketBinding } from '../utils/storage'
 
 export type ExtractZipEnv = {
   DB: D1Binding
   STORAGE: StorageBucketBinding
-  IMAGES?: ImagesBinding
 }
 
 export type ExtractZipMessage = {

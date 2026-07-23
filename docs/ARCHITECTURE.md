@@ -140,6 +140,7 @@ Stateless BFF (backend-for-frontend) proxy. No database of its own, no auth stor
 ```
 Browser → Reader server
            ├─ /api/proxy/[...]       Generic catch-all proxy → dashboard
+           ├─ /api/pages/[...]       Page images → dashboard media CDN (`w`/`q`/`f`/`fit`)
            ├─ /api/mangadex/search   Server-side MangaDex search (calls dashboard)
            └─ /api/sources/import   Multi-source import trigger (admin; reader proxies with Bearer)
 ```
@@ -152,7 +153,7 @@ The proxy (`server/api/proxy/[...].ts`):
 
 Client URL helper (`app/utils/dashboardApi.ts`): `dashboardApi('/manga')` → `/api/proxy/api/manga`.
 
-**Cloudflare bindings**: `DB` and `STORAGE` are provisioned in `alchemy.run.ts` but unused by current server code — reserved for possible future edge page serving.
+**Cloudflare bindings**: `DB` and `STORAGE` are provisioned in `alchemy.run.ts` but unused for page delivery — chapter images go through the dashboard media CDN. See [IMAGE-CDN.md](./IMAGE-CDN.md).
 
 #### Auth flow
 
@@ -379,6 +380,7 @@ CI (`.github/workflows/ci.yml`) runs `lint`, `typecheck`, and `test`. Node 22, p
 
 | Document | Contents |
 |----------|----------|
+| [IMAGE-CDN.md](./IMAGE-CDN.md) | Media CDN query contract, jSquash pipeline, security rules |
 | [DATA-ARCHITECTURE.md](./DATA-ARCHITECTURE.md) | Schema, ER model, data flows, FTS5, R2 keys, scaling limits |
 | [D1-DEEP-DIVE.md](./D1-DEEP-DIVE.md) | D1 limits, write/read audits, growth projections, hardening |
 | [QUEUE-DEEP-DIVE.md](./QUEUE-DEEP-DIVE.md) | Queue pipeline, fan-out, DLQ gap, tuning roadmap |

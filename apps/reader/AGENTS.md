@@ -19,6 +19,7 @@ Guests can read everything freely. The only auth-gated features are **server-sid
 ## Architecture
 
 - `server/api/proxy/[...].ts` — strips `/api/proxy`, normalizes to dashboard `/api/*`, forwards safelisted headers (including `Authorization`), sets per-origin CORS. Forwards HTTP status codes via `new Response(body, { status })`.
+- `server/api/pages/[mangaId]/[chapterId]/[pageNum].get.ts` — **always** proxies to dashboard `GET /api/manga/.../pages/:n` with allowlisted transform query params only. No image transforms on the reader Worker. See repo `docs/IMAGE-CDN.md`.
 - `lib/auth.ts` + `useAuthSession` — Better Auth client against dashboard `/api/auth` with Bearer token in `localStorage('skald-auth-token')`. Hydrates `user` via `GET /api/proxy/users/me` after sign-in.
 - Catalog/pages are public via proxy; progress/bookshelf routes require sign-in + Bearer.
 
@@ -56,7 +57,7 @@ CORS is **not** global `*` — `nuxt.config.ts` sets `cors: false` on `/api/**` 
 
 - `.nuxtrc` pins `@nuxt/test-utils` setup.
 - Reader `vitest` uses `globals: true`. Only smoke test in `server/__tests__/setup.test.ts`.
-- `DB` + `STORAGE` bindings exist in `alchemy.run.ts` for optional future edge page serving — unused today.
+- `DB` + `STORAGE` bindings exist in `alchemy.run.ts` but are not used for page delivery — use `/api/pages` → dashboard media CDN.
 - Service worker pre-caches `/offline` but no `/offline` page exists yet.
 - Footer links to `/about` which has no page.
 - Collections API exists on dashboard but reader has no collections UI.

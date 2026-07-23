@@ -43,6 +43,7 @@ alchemy.run.ts     Root IaC: D1, R2, KV, Queue.
 
 ## Documentation
 
+- **[Image CDN](docs/IMAGE-CDN.md)** — dashboard media transforms (IPX-style `?w=` / `?q=`), jSquash, security
 - **[Architecture](docs/ARCHITECTURE.md)** — full monorepo architecture, data flow, API tiers, auth, sync pipeline
 - **[Data architecture](docs/DATA-ARCHITECTURE.md)** — schema, ER model, data flows, FTS5, idempotency, scaling limits
 - **[D1 deep dive](docs/D1-DEEP-DIVE.md)** — D1 write/read patterns, growth projections, migration safety, hardening
@@ -57,7 +58,7 @@ alchemy.run.ts     Root IaC: D1, R2, KV, Queue.
 |-------|------|
 | Framework | Nuxt 4 + Nitro |
 | Database | Cloudflare D1 (SQLite) + Drizzle ORM |
-| Storage | Cloudflare R2 |
+| Storage | Cloudflare R2 (+ dashboard jSquash variants at ingest / on demand) |
 | Sessions | D1 via Better Auth (KV bound but unused) |
 | Queue | Cloudflare Queues |
 | Auth | Better Auth (email/password + Bearer) |

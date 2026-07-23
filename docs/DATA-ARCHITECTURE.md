@@ -686,9 +686,12 @@ flowchart TD
 Page images: `GET /api/manga/:mangaId/chapters/:chapterId/pages/:pageNumber`
 
 1. Load `pages.r2_key` from D1 (or derive via `buildPageR2Key`).
-2. Optional `?w=` resize → check/store variant key in R2.
-3. `STORAGE.get(r2_key)` → stream response.
-4. Fallback: 302 redirect to `pages.image_url` if R2 miss.
+2. Optional IPX-style `?w=` / `?q=` / `f` / `fit` — allowlisted values only; see [IMAGE-CDN.md](./IMAGE-CDN.md).
+3. Try R2 variant (`…_{width}w.webp`, or `…_{width}w_q{quality}.webp` when `q ≠ 80`).
+4. On miss: rate-limit → jSquash resize/WebP → optional write-back to R2 → stream response.
+5. Fallback: 302 redirect to `pages.image_url` if R2 miss.
+
+Reader: `GET /api/pages/...` proxies to the dashboard endpoint above (no transform on reader).
 
 ---
 
@@ -784,7 +787,7 @@ Defined in `apps/dashboard/server/utils/storage.ts`. Path segments sanitize `/` 
 | Page image | `buildPageR2Key` | `manga/{mangaId}/chapters/{chapterId}/pages/{pageNumber}.webp` | `manga/abc/chapters/def/pages/1.webp` |
 | Cover | `buildCoverR2Key` | `manga/{mangaId}/cover.webp` | `manga/abc/cover.webp` |
 | Temp upload | `buildTempZipR2Key` | `temp/{jobId}.zip` | `temp/job-uuid.zip` |
-| Resize variant | `buildVariantR2Key` | `{baseWithoutExt}_{width}w{ext}` | `.../pages/1_400w.webp` |
+| Resize variant | `buildVariantR2Key` / `buildMediaVariantR2Key` | `{baseWithoutExt}_{width}w{ext}`; optional `_q{quality}` before ext when `q ≠ 80` | `.../pages/1_800w.webp`, `.../pages/1_800w_q90.webp` |
 
 **Page serving:** handlers prefer `pages.r2_key` from D1; fall back to computed `buildPageR2Key` for legacy rows.
 
@@ -845,7 +848,7 @@ Admin import UI (`ImportCoverImage.vue`) calls `externalCoverProxyUrl()` — nev
 | **Legacy `manga_dex_sync`** | Table still exists; `manga_sources` is source-of-truth. Drop after full migration confidence. |
 | **`manga_dex_id` / `manga_dex_chapter_id`** | MangaDex-specific columns on canonical tables; newer code uses `manga_sources` / `source_chapter_id`. |
 | **KV `SESSIONS` binding** | Provisioned and bound but unused; sessions live in D1 via Better Auth. |
-| **Reader `DB` / `STORAGE`** | Bound in reader Alchemy config but unused — reserved for possible edge serving. |
+| **Reader `DB` / `STORAGE`** | Bound in reader Alchemy config; page images are served via dashboard media CDN proxy (`/api/pages` → dashboard). |
 | **`pages` uniqueness** | No UNIQUE (`chapter_id`, `page_number`); relies on worker discipline and `onConflictDoNothing`. |
 | **`progress_percent`** | Column exists but PUT handler does not update it. |
 | **Metadata refresh bound** | `last_metadata_refresh_at` on `manga_sources` is populated but `handleSyncChapters` does not yet implement the ≤1/day metadata refresh path described in shared AGENTS.md. |
@@ -888,9 +891,8 @@ Distilled from Cloudflare docs and current binding usage — not a separate runb
 | Issue | Recommendation |
 |-------|----------------|
 | **KV `SESSIONS` bound but unused** | Remove from IaC, or repurpose as `CACHE` for hot catalog JSON (60–120s TTL). Do not move Better Auth sessions to KV — D1 is correct for revocation consistency. |
-| **Reader `DB` + `STORAGE` unused** | Serve page images from reader Worker via existing R2 binding — eliminates double-hop through dashboard proxy. |
 | **DLQ provisioned but bypassed** | `queue-handler.ts` acks terminal failures instead of dead-lettering. Add DLQ consumer or stop acking after max retries. |
-| **Resize `_*w` R2 keys** | Current variant keys copy raw bytes without transform. Use Cloudflare Images binding on-the-fly, or pre-process on ingest. |
+| **Media CDN** | Dashboard-only jSquash transforms; allowlisted query params + per-IP rate limit. See [IMAGE-CDN.md](./IMAGE-CDN.md). |
 
 ### Per-service priorities
 
@@ -906,7 +908,7 @@ Distilled from Cloudflare docs and current binding usage — not a separate runb
 
 | Service | When | Skip when |
 |---------|------|-----------|
-| **Images binding** | On-the-fly width resize for reader | Pre-generating all variants in R2 is enough |
+| **HMAC-signed image URLs** | Open-ended sizes or abuse of high-res scraping | Allowlisted `w` + rate limit is enough for v1 |
 | **Browser Rendering** | CF-blocked sources (mangakakalot, japscan content) | Most providers work with `fetch()` + headers |
 | **Durable Objects** | Per-`sourceId` rate limiter; per-`mangaId` sync lock | Global DO rate limiter (anti-pattern) |
 | **Hyperdrive + Postgres** | Metadata > 10 GB or sustained write backlog | Current self-hosted scale |
@@ -926,6 +928,7 @@ Distilled from Cloudflare docs and current binding usage — not a separate runb
 
 | Document | Contents |
 |----------|----------|
+| [IMAGE-CDN.md](./IMAGE-CDN.md) | Media CDN contract, jSquash pipeline, security rules |
 | [ARCHITECTURE.md](./ARCHITECTURE.md) | Full system architecture: apps, API tiers, queue pipeline, auth, testing |
 | [D1-DEEP-DIVE.md](./D1-DEEP-DIVE.md) | D1 limits, write/read audits, growth projections, hardening checklist |
 | [QUEUE-DEEP-DIVE.md](./QUEUE-DEEP-DIVE.md) | Queue consumer, fan-out math, DLQ gap, tuning roadmap |

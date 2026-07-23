@@ -65,7 +65,7 @@ Bindings are defined in root `alchemy.run.ts` and attached to each app in `apps/
 | `STORAGE` | R2 (`skald-scan-<stage>-manga`) | dashboard, reader (reader unused today) |
 | `CACHE` | KV (`skald-scan-<stage>-cache`) | dashboard (rate limits + catalog list cache via Nitro unstorage) |
 | `SESSIONS` | KV (`skald-scan-<stage>-sessions`) | dashboard (legacy binding — sessions live in D1 via Better Auth) |
-| `IMAGES` | Cloudflare Images | dashboard (pre-generate page variants at ingest) |
+| Page variants at ingest | jSquash (WASM in Worker) | dashboard (`server/utils/image-sharp.ts` → R2 `_400w` / `_800w` WebP) |
 | `SYNC_QUEUE` | Queue (`skald-scan-<stage>-sync-queue`) | dashboard |
 | `syncDlq` | Queue DLQ (`skald-scan-<stage>-sync-dlq`) | dashboard (consumer + `deadLetterQueue` on primary) |
 
@@ -183,4 +183,5 @@ Reader has no DB/auth of its own. `apps/reader/server/api/proxy/[...].ts` forwar
 
 - **[README.md](README.md)** — quick start and repo overview
 - **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** — full architecture reference
+- **[docs/IMAGE-CDN.md](docs/IMAGE-CDN.md)** — media CDN query contract + security rules (dashboard-only jSquash)
 - **[packages/sources/README.md](packages/sources/README.md)** — provider library docs

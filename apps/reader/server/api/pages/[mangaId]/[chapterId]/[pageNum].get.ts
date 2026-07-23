@@ -1,35 +1,16 @@
-import { buildPageR2Key, buildVariantR2Key } from '@skald-scan/shared'
 import {
   createError,
   defineEventHandler,
   getQuery,
   getRouterParam,
   proxyRequest,
-  type H3Event,
 } from 'h3'
 
-type ReaderPageObject = {
-  body?: ReadableStream<Uint8Array>
-  httpEtag?: string
-  httpMetadata?: { contentType?: string }
-}
-
-type ReaderStorageBinding = {
-  get: (key: string) => Promise<ReaderPageObject | null>
-}
-
-function getReaderStorage(event: H3Event): ReaderStorageBinding {
-  const env = (event.context as {
-    cloudflare?: { env?: { STORAGE?: ReaderStorageBinding } }
-  }).cloudflare?.env
-
-  if (!env?.STORAGE) {
-    throw createError({ statusCode: 500, statusMessage: 'STORAGE binding is required' })
-  }
-
-  return env.STORAGE
-}
-
+/**
+ * Reader page images: always proxy to the dashboard media CDN.
+ * Transform work (jSquash) lives only on the dashboard; this route only
+ * forwards IPX-style query params (`w`, `q`, `f`, `fit`).
+ */
 export default defineEventHandler(async (event) => {
   const mangaId = getRouterParam(event, 'mangaId')
   const chapterId = getRouterParam(event, 'chapterId')
@@ -44,33 +25,15 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'pageNum must be a positive number' })
   }
 
-  const query = getQuery(event)
-  const width = typeof query.w === 'string' ? Number.parseInt(query.w, 10) : Number.NaN
-  const baseKey = buildPageR2Key(mangaId, chapterId, pageNumber)
-  const objectKey = Number.isFinite(width) && width > 0
-    ? buildVariantR2Key(baseKey, width)
-    : baseKey
-
-  const storage = getReaderStorage(event)
-  const object = await storage.get(objectKey)
-  if (object?.body) {
-    return new Response(object.body, {
-      status: 200,
-      headers: {
-        'Content-Type': object.httpMetadata?.contentType || 'image/webp',
-        'Cache-Control': 'public, max-age=31536000, immutable',
-        ...(object.httpEtag ? { ETag: object.httpEtag } : {}),
-      },
-    })
-  }
-
   const config = useRuntimeConfig()
   const dashboardUrl = config.public.dashboardUrl as string
+  const query = getQuery(event)
+
+  // Forward only allowlisted media CDN params (IPX-style).
   const searchParams = new URLSearchParams()
-  for (const [key, value] of Object.entries(query)) {
-    if (value == null) {
-      continue
-    }
+  for (const key of ['w', 'q', 'f', 'fit'] as const) {
+    const value = query[key]
+    if (value == null) continue
     searchParams.set(key, Array.isArray(value) ? String(value[0]) : String(value))
   }
   const qs = searchParams.toString()

@@ -11,7 +11,7 @@ import {
   createSourceRateLimitStore,
   handleSourceRateLimitResponse
 } from '../utils/source-rate-limit'
-import { storePageVariants, type ImagesBinding } from '../utils/image-transform'
+import { storePageVariants } from '../utils/image-transform'
 import { logger } from '../utils/logger'
 import {
   buildPageR2Key,
@@ -27,7 +27,6 @@ export type DownloadPagesEnv = {
   DB: D1Binding
   STORAGE: StorageBucketBinding
   CACHE?: CacheKvBinding
-  IMAGES?: ImagesBinding
 }
 
 export async function handleDownloadPages(

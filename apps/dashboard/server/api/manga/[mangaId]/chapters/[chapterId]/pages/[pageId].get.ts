@@ -2,13 +2,13 @@ import { pages } from '@skald-scan/shared'
 import { eq, and } from 'drizzle-orm'
 import { createError, defineEventHandler, getQuery, sendRedirect } from 'h3'
 
+import { serveMediaOrThrow } from '../../../../../../utils/media-cdn'
 import {
   buildPageR2Key,
   getStorageFromEvent,
   readEventParam,
   useDrizzle
 } from '../../../../../../utils/storage'
-import { buildResizeOptions, buildVariantR2Key, imageResponseHeaders } from '../../../../../../utils/image-optimization'
 
 export default defineEventHandler(async (event) => {
   const mangaId = readEventParam(event, 'mangaId')
@@ -35,32 +35,23 @@ export default defineEventHandler(async (event) => {
 
   const storage = getStorageFromEvent(event)
   const pageKey = pageRecord?.r2Key ?? buildPageR2Key(mangaId, chapterId, pageNumber)
-
   const query = getQuery(event)
-  const resizeOpts = buildResizeOptions(query.w)
 
-  if (resizeOpts) {
-    const variantKey = buildVariantR2Key(pageKey, resizeOpts.width!)
-    const variant = await storage.get(variantKey)
-    if (variant?.body) {
-      return new Response(variant.body, { status: 200, headers: imageResponseHeaders() })
-    }
-  }
-
-  const object = await storage.get(pageKey)
-  if (!object?.body) {
-    if (pageRecord?.imageUrl) {
+  try {
+    return await serveMediaOrThrow(
+      storage,
+      pageKey,
+      query,
+      event,
+      'Page image not found'
+    )
+  } catch (error) {
+    const statusCode = error && typeof error === 'object' && 'statusCode' in error
+      ? (error as { statusCode: number }).statusCode
+      : undefined
+    if (statusCode === 404 && pageRecord?.imageUrl) {
       return sendRedirect(event, pageRecord.imageUrl, 302)
     }
-    throw createError({ statusCode: 404, statusMessage: 'Page image not found' })
+    throw error
   }
-
-  return new Response(object.body, {
-    status: 200,
-    headers: {
-      'Content-Type': object.httpMetadata?.contentType || 'image/webp',
-      'Cache-Control': 'public, max-age=31536000, immutable',
-      ...(object.httpEtag ? { ETag: object.httpEtag } : {}),
-    },
-  })
 })
