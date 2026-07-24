@@ -4,6 +4,7 @@ import { createError, defineEventHandler, setResponseHeader } from 'h3'
 
 import { getPrimarySourceRow, useDrizzle, readEventParam } from '../../utils/storage'
 import { resolveResponseLanguage } from '../../utils/language'
+import { backfillMangaDescription, resolveMangaDescription } from '../../utils/resolve-manga-description'
 
 function safeJsonParse(raw: string | null | undefined): unknown {
   if (!raw) return null
@@ -100,9 +101,23 @@ export default defineEventHandler(async (event) => {
 
   // Translation wins over canonical when present for the requested language.
   const resolvedTitle = requestedTranslation?.title ?? item.title
-  const resolvedDescription = requestedTranslation?.description ?? item.description
   const resolvedTags = requestedTranslation?.tags ?? item.tags
   const languageFallback = !requestedTranslation && requestedLang !== Language.En
+
+  const metadata = await resolveMangaDescription(db, mangaId, requestedLang, {
+    description: requestedTranslation?.description ?? item.description,
+    author: item.author,
+    artist: item.artist
+  })
+
+  if (metadata.source === 'remote' && metadata.description) {
+  // Persist in background so search/FTS catches up when the local DB is healthy.
+    void backfillMangaDescription(db, mangaId, metadata)
+  }
+
+  const resolvedDescription = metadata.description
+  const resolvedAuthor = metadata.author
+  const resolvedArtist = metadata.artist
 
   // Drizzle timestamp_ms returns Date; the API contract (MangaFull) is epoch ms.
   const createdAtMs = item.createdAt instanceof Date ? item.createdAt.getTime() : Number(item.createdAt ?? 0)
@@ -119,8 +134,8 @@ export default defineEventHandler(async (event) => {
     manga: {
       id: item.id,
       title: resolvedTitle,
-      author: item.author,
-      artist: item.artist,
+      author: resolvedAuthor,
+      artist: resolvedArtist,
       description: resolvedDescription,
       coverUrl: item.coverUrl,
       status: item.status,

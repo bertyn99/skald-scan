@@ -1,0 +1,312 @@
+import { normalizeMatchKey } from '@skald-scan/shared'
+import type { SourceManga, SourceSearchResult } from '@skald-scan/sources'
+
+export type FallbackTier = 'high' | 'mid' | 'low'
+export type DescriptionSource = 'search' | 'detail' | 'missing'
+
+export interface LocalInventory {
+  titles: string[]
+  descriptions: string[]
+  matchKeys: Set<string>
+  /** Primary library description for UI display */
+  displayDescription: string | null
+}
+
+export interface FallbackCandidateInput {
+  sourceId: string
+  sourceMangaId: string
+  title: string
+  description: string | null
+  coverUrl: string | null
+  localeTitles?: Record<string, string>
+  translations?: SourceManga['translations']
+  descriptionSource: DescriptionSource
+}
+
+export interface FallbackScoreResult {
+  combined: number
+  titleScore: number
+  descriptionScore: number
+  tier: FallbackTier
+  exactKeyMatch: boolean
+  reason: string
+}
+
+export interface FallbackCandidatePayload {
+  sourceId: string
+  sourceMangaId: string
+  title: string
+  description: string | null
+  descriptionSource: DescriptionSource
+  coverUrl: string | null
+  score: number
+  titleScore: number
+  descriptionScore: number
+  tier: FallbackTier
+  reason: string
+}
+
+const STOPWORDS = new Set([
+  'the', 'a', 'an', 'of', 'and', 'or', 'to', 'in', 'on', 'at', 'for', 'with',
+  'by', 'from', 'is', 'was', 'are', 'were', 'be', 'been', 'as', 'that', 'this',
+  'it', 'he', 'she', 'they', 'his', 'her', 'their'
+])
+
+function tokenize(text: string): Set<string> {
+  const normalized = text
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[\s\p{P}\p{S}]/gu, ' ')
+    .split(/\s+/)
+    .filter(token => token.length > 1 && !STOPWORDS.has(token))
+  return new Set(normalized)
+}
+
+function jaccard(a: Set<string>, b: Set<string>): number {
+  if (a.size === 0 || b.size === 0) return 0
+  let intersection = 0
+  for (const token of a) {
+    if (b.has(token)) intersection++
+  }
+  const union = a.size + b.size - intersection
+  return union > 0 ? intersection / union : 0
+}
+
+function bigrams(value: string): Set<string> {
+  const set = new Set<string>()
+  for (let i = 0; i < value.length - 1; i++) {
+    set.add(value.slice(i, i + 2))
+  }
+  return set
+}
+
+/** Dice coefficient on character bigrams of normalized match keys. */
+export function foldedStringSim(a: string, b: string): number {
+  const foldedA = normalizeMatchKey(a) ?? ''
+  const foldedB = normalizeMatchKey(b) ?? ''
+  if (!foldedA || !foldedB) return 0
+  if (foldedA === foldedB) return 1
+  if (foldedA.length < 2 || foldedB.length < 2) {
+    return foldedA.includes(foldedB) || foldedB.includes(foldedA) ? 0.8 : 0
+  }
+  return jaccard(bigrams(foldedA), bigrams(foldedB))
+}
+
+export function collectTitleTexts(input: {
+  title: string
+  localeTitles?: Record<string, string>
+  translations?: SourceManga['translations']
+}): string[] {
+  const out = new Set<string>()
+  const add = (value: string | null | undefined) => {
+    const trimmed = value?.trim()
+    if (trimmed) out.add(trimmed)
+  }
+
+  add(input.title)
+  if (input.localeTitles) {
+    for (const value of Object.values(input.localeTitles)) add(value)
+  }
+  if (input.translations?.titles) {
+    for (const value of Object.values(input.translations.titles)) add(value)
+  }
+  if (input.translations?.altTitles) {
+    for (const alts of Object.values(input.translations.altTitles)) {
+      for (const value of alts) add(value)
+    }
+  }
+
+  return [...out]
+}
+
+export function collectDescriptionTexts(
+  description: string | null,
+  translations?: SourceManga['translations']
+): string[] {
+  const out = new Set<string>()
+  const add = (value: string | null | undefined) => {
+    const trimmed = value?.trim()
+    if (trimmed) out.add(trimmed)
+  }
+
+  add(description)
+  if (translations?.descriptions) {
+    for (const value of Object.values(translations.descriptions)) add(value)
+  }
+
+  return [...out]
+}
+
+export function pickDisplayDescription(
+  description: string | null,
+  translations?: SourceManga['translations']
+): string | null {
+  const texts = collectDescriptionTexts(description, translations)
+  return texts[0] ?? null
+}
+
+export function buildLocalInventory(data: {
+  title: string | null
+  description: string | null
+  canonicalOriginalTitle?: string | null
+  translationTitles?: Array<{ title: string | null, altTitles?: string | null }>
+  translationDescriptions?: Array<string | null>
+  sourceTitles?: string[]
+}): LocalInventory {
+  const titles: string[] = []
+  const addTitle = (value: string | null | undefined) => {
+    const trimmed = value?.trim()
+    if (trimmed && !titles.includes(trimmed)) titles.push(trimmed)
+  }
+
+  addTitle(data.title)
+  addTitle(data.canonicalOriginalTitle)
+  for (const row of data.translationTitles ?? []) {
+    addTitle(row.title)
+    if (row.altTitles) {
+      try {
+        const parsed = JSON.parse(row.altTitles) as unknown
+        if (Array.isArray(parsed)) {
+          for (const alt of parsed) {
+            if (typeof alt === 'string') addTitle(alt)
+          }
+        }
+      } catch {
+        // ignore malformed alt_titles JSON
+      }
+    }
+  }
+  for (const value of data.sourceTitles ?? []) addTitle(value)
+
+  const descriptions: string[] = []
+  const addDescription = (value: string | null | undefined) => {
+    const trimmed = value?.trim()
+    if (trimmed && !descriptions.includes(trimmed)) descriptions.push(trimmed)
+  }
+
+  addDescription(data.description)
+  for (const value of data.translationDescriptions ?? []) addDescription(value)
+
+  const matchKeys = new Set<string>()
+  for (const title of titles) {
+    const key = normalizeMatchKey(title)
+    if (key) matchKeys.add(key)
+  }
+
+  return {
+    titles,
+    descriptions,
+    matchKeys,
+    displayDescription: descriptions[0] ?? null
+  }
+}
+
+function bestTitleScore(localTitles: string[], remoteTitles: string[]): number {
+  let best = 0
+  for (const local of localTitles) {
+    for (const remote of remoteTitles) {
+      const tokenScore = jaccard(tokenize(local), tokenize(remote))
+      const stringScore = foldedStringSim(local, remote)
+      best = Math.max(best, tokenScore, stringScore)
+    }
+  }
+  return best
+}
+
+function bestDescriptionScore(localDescriptions: string[], remoteDescriptions: string[]): number {
+  let best = 0
+  for (const local of localDescriptions) {
+    for (const remote of remoteDescriptions) {
+      best = Math.max(best, jaccard(tokenize(local), tokenize(remote)))
+    }
+  }
+  return best
+}
+
+export function scoreFallbackCandidate(
+  local: LocalInventory,
+  input: FallbackCandidateInput
+): FallbackScoreResult {
+  const remoteTitles = collectTitleTexts(input)
+  const remoteDescriptions = collectDescriptionTexts(input.description, input.translations)
+
+  let exactKeyMatch = false
+  for (const remoteTitle of remoteTitles) {
+    const key = normalizeMatchKey(remoteTitle)
+    if (key && local.matchKeys.has(key)) {
+      exactKeyMatch = true
+      break
+    }
+  }
+
+  const titleScore = bestTitleScore(local.titles, remoteTitles)
+  const descriptionScore = bestDescriptionScore(local.descriptions, remoteDescriptions)
+  const combined = 0.7 * titleScore + 0.3 * descriptionScore
+
+  if (exactKeyMatch) {
+    return {
+      combined,
+      titleScore,
+      descriptionScore,
+      tier: 'high',
+      exactKeyMatch: true,
+      reason: 'exact match-key'
+    }
+  }
+
+  if (combined >= 0.55 || titleScore >= 0.45) {
+    return {
+      combined,
+      titleScore,
+      descriptionScore,
+      tier: 'mid',
+      exactKeyMatch: false,
+      reason: titleScore >= 0.45
+        ? `title similarity ${titleScore.toFixed(2)}`
+        : `combined score ${combined.toFixed(2)}`
+    }
+  }
+
+  return {
+    combined,
+    titleScore,
+    descriptionScore,
+    tier: 'low',
+    exactKeyMatch: false,
+    reason: `below threshold (combined ${combined.toFixed(2)})`
+  }
+}
+
+export function toCandidatePayload(
+  input: FallbackCandidateInput,
+  score: FallbackScoreResult
+): FallbackCandidatePayload {
+  return {
+    sourceId: input.sourceId,
+    sourceMangaId: input.sourceMangaId,
+    title: input.title,
+    description: pickDisplayDescription(input.description, input.translations),
+    descriptionSource: input.descriptionSource,
+    coverUrl: input.coverUrl,
+    score: score.combined,
+    titleScore: score.titleScore,
+    descriptionScore: score.descriptionScore,
+    tier: score.tier,
+    reason: score.reason
+  }
+}
+
+export function candidateFromSearch(
+  sourceId: string,
+  result: SourceSearchResult
+): FallbackCandidateInput {
+  return {
+    sourceId,
+    sourceMangaId: result.id,
+    title: result.title,
+    description: result.description,
+    coverUrl: result.coverUrl,
+    localeTitles: result.localeTitles,
+    descriptionSource: result.description ? 'search' : 'missing'
+  }
+}

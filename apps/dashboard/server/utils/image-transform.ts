@@ -1,6 +1,6 @@
 import { buildVariantR2Key } from '@skald-scan/shared'
 
-import { transformImageWidth } from './image-sharp'
+import { ImageDecodeLimitError, transformImageWidth } from './image-sharp'
 import type { StorageBucketBinding } from './storage'
 
 export const DEFAULT_PAGE_VARIANT_WIDTHS = [400, 800] as const
@@ -24,12 +24,19 @@ export async function storePageVariants(
   })
 
   for (const width of widths) {
-    const variantBytes = await transformImageWidth(originalBytes, width, contentType)
-    await env.STORAGE.put(buildVariantR2Key(baseKey, width), variantBytes, {
-      httpMetadata: {
-        contentType: 'image/webp',
-        cacheControl,
-      },
-    })
+    try {
+      const variantBytes = await transformImageWidth(originalBytes, width, contentType)
+      await env.STORAGE.put(buildVariantR2Key(baseKey, width), variantBytes, {
+        httpMetadata: {
+          contentType: 'image/webp',
+          cacheControl,
+        },
+      })
+    } catch (error) {
+      if (error instanceof ImageDecodeLimitError) {
+        continue
+      }
+      throw error
+    }
   }
 }

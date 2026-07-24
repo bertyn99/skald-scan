@@ -82,7 +82,12 @@
 </template>
 
 <script setup lang="ts">
-useHead({ title: 'Sign up - Skald Scan' })
+useSeoMeta({
+  title: 'Sign up',
+  description: 'Create a Skald Scan account to sync reading progress and your bookshelf.',
+  ogTitle: 'Sign up | Skald Scan',
+  robots: 'noindex, nofollow'
+})
 
 const { signUp } = useAuthSession()
 const email = ref('')

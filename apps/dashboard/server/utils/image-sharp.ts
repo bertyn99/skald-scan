@@ -4,6 +4,7 @@ import resize from '@jsquash/resize'
 import { decode as decodeWebp, encode as encodeWebp } from '@jsquash/webp'
 
 import { DEFAULT_QUALITY } from './image-optimization'
+import { ensureJsquashInit } from './jsquash-init'
 
 /** Reject oversized downloads before WASM decode (Workers memory). */
 export const MAX_MEDIA_DECODE_BYTES = 20 * 1024 * 1024
@@ -11,7 +12,14 @@ export const MAX_MEDIA_DECODE_BYTES = 20 * 1024 * 1024
 /** Max width × height after decode (≈32 MP). */
 export const MAX_MEDIA_DECODE_PIXELS = 32_000_000
 
-export const MAX_MEDIA_DECODE_DIMENSION = 8_000
+/** Max width after decode (panorama guard). */
+export const MAX_MEDIA_DECODE_WIDTH = 8_000
+
+/** Max height after decode (webtoon scroll strips can exceed width limits). */
+export const MAX_MEDIA_DECODE_HEIGHT = 16_384
+
+/** @deprecated Use {@link MAX_MEDIA_DECODE_WIDTH} / {@link MAX_MEDIA_DECODE_HEIGHT}. */
+export const MAX_MEDIA_DECODE_DIMENSION = MAX_MEDIA_DECODE_WIDTH
 
 export class ImageDecodeLimitError extends Error {
   readonly statusCode = 413
@@ -80,8 +88,8 @@ const assertRasterDimensions = (width: number, height: number): void => {
   if (
     width <= 0
     || height <= 0
-    || width > MAX_MEDIA_DECODE_DIMENSION
-    || height > MAX_MEDIA_DECODE_DIMENSION
+    || width > MAX_MEDIA_DECODE_WIDTH
+    || height > MAX_MEDIA_DECODE_HEIGHT
     || width * height > MAX_MEDIA_DECODE_PIXELS
   ) {
     throw new ImageDecodeLimitError(
@@ -280,6 +288,7 @@ class SharpPipeline {
   }
 
   async toBuffer(): Promise<ArrayBuffer> {
+    await ensureJsquashInit()
     const contentType = resolveContentType(this.input, this.inputOptions?.contentType)
     assertDecodableRasterBytes(this.input, contentType)
     let image = await decodeRasterImage(this.input, contentType)

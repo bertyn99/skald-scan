@@ -77,7 +77,25 @@
 <script setup lang="ts">
 import type { MangaListItem } from '@skald-scan/shared'
 
-useHead({ title: 'Discover - Skald Scan' })
+useSeoMeta({
+  title: 'Discover',
+  description: 'Search the Skald Scan manga archive by title.',
+  ogTitle: 'Discover | Skald Scan',
+  ogDescription: 'Search the Skald Scan manga archive by title.'
+})
+
+useSchemaOrg([
+  defineWebPage({
+    name: 'Discover',
+    description: 'Search the Skald Scan manga archive by title.'
+  }),
+  defineBreadcrumb({
+    itemListElement: [
+      { name: 'Home', item: '/' },
+      { name: 'Discover', item: '/search' }
+    ]
+  })
+])
 
 const { language, init } = useReaderLanguage()
 await init()

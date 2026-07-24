@@ -68,5 +68,19 @@
 </template>
 
 <script setup lang="ts">
-useHead({ title: 'Skald Scan' })
+useSeoMeta({
+  title: 'Skald Scan',
+  description: 'Self-hosted manga archive. Fast pages, offline cache, and a HUD that stays out of the way.',
+  ogTitle: 'Skald Scan',
+  ogDescription: 'Self-hosted manga archive. Fast pages, offline cache, and a HUD that stays out of the way.',
+  ogImage: '/ember-raven-hero-atmosphere.jpg',
+  twitterImage: '/ember-raven-hero-atmosphere.jpg'
+})
+
+useSchemaOrg([
+  defineWebPage({
+    name: 'Skald Scan',
+    description: 'Self-hosted manga archive. Fast pages, offline cache, and a HUD that stays out of the way.'
+  })
+])
 </script>

@@ -17,7 +17,11 @@ export default defineNuxtConfig({
   nitro: {
     preset: "cloudflare_module",
     experimental: {
-      tasks: true
+      tasks: true,
+      wasm: true,
+    },
+    wasm: {
+      esmImport: true,
     },
     cloudflare: alchemy(),
     storage: {
@@ -62,6 +66,12 @@ export default defineNuxtConfig({
   },
 
   compatibilityDate: "2026-04-24",
+
+  typescript: {
+    tsConfig: {
+      include: ["server/types/wasm.d.ts"],
+    },
+  },
 
   build: {
     transpile: [

@@ -71,7 +71,12 @@
 <script setup lang="ts">
 import type { MangaListItem } from '@skald-scan/shared'
 
-useHead({ title: 'Shelf - Skald Scan' })
+useSeoMeta({
+  title: 'Shelf',
+  description: 'Continue reading from your Skald Scan bookshelf.',
+  ogTitle: 'Shelf | Skald Scan',
+  robots: 'noindex, nofollow'
+})
 
 type ProgressItem = {
   mangaId: string

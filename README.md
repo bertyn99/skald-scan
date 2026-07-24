@@ -27,6 +27,7 @@ pnpm lint             # eslint via @nuxt/eslint
 pnpm deploy:infra     # provisions D1, R2, KV, Queue + applies migrations
 pnpm deploy:apps      # deploys dashboard + reader via Alchemy
 pnpm deploy           # both, in sequence
+pnpm db:repair:fts    # repair corrupt local FTS indexes without wiping data
 ```
 
 Deploy secrets for dashboard: `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `READER_URL` (see `.env.example`). Pass `--profile <name>` to Alchemy commands for consistent staging.
@@ -75,15 +76,29 @@ POST /api/sources/import
   → queue(import-manga)
     → handleImportManga()     enrich metadata + translations
     → queue(sync-chapters)
-      → handleSyncChapters()  diff remote chapters, insert new ones
-      → queue(download-pages) per new chapter
+      → handleSyncChapters()  insert only chapters not already Available/Processing (by number+lang)
+      → queue(download-pages) per unfinished chapter
         → handleDownloadPages()  download page images to R2
+
+POST /api/manga/:id/fallback
+  → queue(resolve-fallback)   High auto-link / Mid admin review (job metadata)
+  → POST .../sources/link     confirm Mid candidate
+
+POST /api/manga/:id/sync-range
+  → redownload range; takeover Processing chapters from other sources when jobs are stale or pages incomplete
 
 Scheduled (every 30 min via Nitro scheduledTasks)
   → handleScheduledSync()   find due manga_sources rows, re-enqueue sync-chapters
 ```
 
 Every queue worker checks the `processed_jobs` table for idempotency.
+
+### Local D1 maintenance
+
+```bash
+pnpm db:repair:fts    # rebuild FTS indexes in place (keep data). Stop pnpm dev first.
+pnpm db:reset:local   # wipe local Miniflare D1/R2/KV and re-apply migrations
+```
 
 ## Testing
 

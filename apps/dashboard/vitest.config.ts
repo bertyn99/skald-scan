@@ -7,6 +7,7 @@ import { defineConfig } from 'vitest/config'
 // per-handler `vi.mock` tests. Migration is TODO once nitro is upgraded and
 // tests are rewritten to use `$fetchRaw` instead of manual event fixtures.
 export default defineConfig({
+  assetsInclude: ['**/*.wasm'],
   test: {
     include: ['server/__tests__/**/*.test.ts'],
     environment: 'node',

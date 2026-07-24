@@ -72,7 +72,12 @@
 <script setup lang="ts">
 import type { MyLibraryResponse } from '@skald-scan/shared'
 
-useHead({ title: 'My Library - Skald Scan' })
+useSeoMeta({
+  title: 'My Library',
+  description: 'Your starred manga on Skald Scan.',
+  ogTitle: 'My Library | Skald Scan',
+  robots: 'noindex, nofollow'
+})
 
 const { loggedIn } = useAuthSession()
 const { authHeaders } = useAuthedFetch()

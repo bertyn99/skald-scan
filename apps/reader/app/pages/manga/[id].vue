@@ -248,8 +248,6 @@ import { mangaCoverUrl } from '~/utils/mangaCover'
 const route = useRoute()
 const mangaId = route.params.id as string
 
-useHead({ title: 'Manga - Skald Scan' })
-
 const { loggedIn } = useAuthSession()
 const { fetchSavedStatus, setSaved } = useMyLibrary()
 const savedInLibrary = ref(false)
@@ -319,11 +317,69 @@ const filteredChapters = computed(() => {
   return inLang.length > 0 ? inLang : list
 })
 
-watch(mangaData, (m) => {
-  if (m?.title) {
-    useHead({ title: `${m.title} - Skald Scan` })
-  }
+const seoTitle = computed(() => mangaData.value?.title ?? 'Manga')
+const seoDesc = computed(() =>
+  seoDescription(
+    mangaData.value?.description,
+    mangaData.value?.title
+      ? `Read ${mangaData.value.title} on Skald Scan.`
+      : 'Manga details on Skald Scan.'
+  )
+)
+const seoImage = computed(() =>
+  mangaData.value
+    ? absoluteMangaCoverUrl(mangaData.value.id, mangaData.value.coverUrl)
+    : null
+)
+
+useSeoMeta({
+  title: seoTitle,
+  description: seoDesc,
+  ogTitle: seoTitle,
+  ogDescription: seoDesc,
+  ogImage: seoImage,
+  ogType: 'book',
+  twitterCard: 'summary_large_image',
+  twitterImage: seoImage
 })
+
+useSchemaOrg([
+  defineWebPage({
+    name: () => seoTitle.value,
+    description: () => seoDesc.value,
+    image: () => seoImage.value ?? undefined
+  }),
+  defineBreadcrumb({
+    itemListElement: () => {
+      const m = mangaData.value
+      return [
+        { name: 'Home', item: '/' },
+        { name: 'Catalog', item: '/browse' },
+        ...(m ? [{ name: m.title, item: `/manga/${m.id}` }] : [])
+      ]
+    }
+  }),
+  defineBook({
+    name: () => seoTitle.value,
+    description: () => seoDesc.value,
+    url: () => (mangaData.value ? `/manga/${mangaData.value.id}` : undefined),
+    image: () => seoImage.value ?? undefined,
+    author: () => {
+      const author = mangaData.value?.author
+      return author ? { name: author } : undefined
+    },
+    datePublished: () => (
+      mangaData.value?.createdAt
+        ? new Date(mangaData.value.createdAt).toISOString()
+        : undefined
+    ),
+    dateModified: () => (
+      mangaData.value?.updatedAt
+        ? new Date(mangaData.value.updatedAt).toISOString()
+        : undefined
+    )
+  })
+])
 
 const languageOptions = computed(() => {
   const available = new Set<string>(mangaData.value?.availableLanguages ?? [])

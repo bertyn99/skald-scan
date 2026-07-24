@@ -34,16 +34,20 @@ const mockSource = {
   getMangaChapters: mockGetMangaChapters
 }
 
-vi.mock('@skald-scan/sources', () => ({
-  BUILTIN_SOURCES: [],
-  createDefaultRegistry: vi.fn(() => ({
-    require: vi.fn((sourceId: string) => {
-      if (sourceId === 'mangadex') return mockSource
-      if (sourceId === 'comick') return { ...mockSource, id: 'comick', name: 'ComicK' }
-      throw new Error(`Source "${sourceId}" not registered`)
-    })
-  }))
-}))
+vi.mock('@skald-scan/sources', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@skald-scan/sources')>()
+  return {
+    ...actual,
+    BUILTIN_SOURCES: [],
+    createDefaultRegistry: vi.fn(() => ({
+      require: vi.fn((sourceId: string) => {
+        if (sourceId === 'mangadex') return mockSource
+        if (sourceId === 'comick') return { ...mockSource, id: 'comick', name: 'ComicK' }
+        throw new Error(`Source "${sourceId}" not registered`)
+      })
+    }))
+  }
+})
 
 // ─── POST /api/manga/:mangaId/chapters/:chapterId/redownload ───
 
@@ -192,8 +196,19 @@ describe('POST /api/manga/:mangaId/sync-range', () => {
     const db = createMockD1([
       { firstResult: { id: 'manga-1' } }, // manga exists
       { firstResult: { id: 'src-1', source_manga_id: 'md-123' } }, // mangaSources
-      // FIX 3: pre-fetch existing chapters (batch query replacing per-chapter lookups)
-      { allResult: { results: [{ id: 'ch-1', chapter_number: 1 }] } },
+      // existing chapters in range (Available from same source → update)
+      {
+        allResult: {
+          results: [{
+            id: 'ch-1',
+            chapter_number: 1,
+            language: 'en',
+            status: 'available',
+            source_id: 'mangadex',
+            pages_count: 10
+          }]
+        }
+      },
       // Chapter 1: exists (updated)
       { allResult: { results: [] } }, // purge: SELECT pages
       { runResult: { success: true } }, // purge: DELETE pages
@@ -235,6 +250,166 @@ describe('POST /api/manga/:mangaId/sync-range', () => {
       sourceChapterId: 'src-ch-2'
     })
     expect(queue._sent).toHaveLength(0)
+  })
+
+  it('replaces stale processing chapters from another source and cancels their jobs', async () => {
+    const queue = createMockQueue()
+    const downloadQueue = createMockQueue()
+    const staleClaimedAt = Date.now() - (20 * 60 * 1000)
+    const db = createMockD1([
+      { firstResult: { id: 'manga-1' } },
+      { firstResult: { id: 'src-1', source_manga_id: 'ck-123' } },
+      {
+        allResult: {
+          results: [{
+            id: 'ch-6',
+            chapter_number: 6,
+            language: 'en',
+            status: 'processing',
+            source_id: 'mangadex',
+            pages_count: 0
+          }]
+        }
+      },
+      // countChapterPages
+      { firstResult: { c: 0 } },
+      // findProcessingJobsForChapter
+      {
+        allResult: {
+          results: [{
+            job_id: 'old-job-1',
+            claimed_at: staleClaimedAt,
+            metadata: JSON.stringify({
+              type: 'download-pages',
+              chapterId: 'ch-6',
+              mangaId: 'manga-1',
+              sourceId: 'mangadex'
+            })
+          }]
+        }
+      },
+      // cancelQueueJob: select job
+      {
+        firstResult: {
+          status: 'processing',
+          metadata: JSON.stringify({
+            type: 'download-pages',
+            chapterId: 'ch-6',
+            mangaId: 'manga-1'
+          })
+        }
+      },
+      { firstResult: null }, // readJobMetadata before fail
+      { runResult: { success: true } }, // failQueueJob
+      { allResult: { results: [] } }, // purge pages select
+      { runResult: { success: true } }, // purge delete
+      { runResult: { success: true } } // update chapter
+    ])
+
+    const event = createAdminEvent({
+      env: { DB: db, STORAGE: createMockR2(), SYNC_QUEUE: queue, SYNC_DOWNLOAD_QUEUE: downloadQueue },
+      params: { mangaId: 'manga-1' },
+      body: { sourceId: 'comick', fromChapter: 6, toChapter: 6 }
+    })
+
+    vi.mocked(mockGetMangaChapters).mockResolvedValueOnce({
+      data: [{
+        id: 'ck-ch-6',
+        title: 'Chapter 6',
+        chapterNumber: 6,
+        language: 'en',
+        pagesCount: 0,
+        isUnavailable: false,
+        scanlatorId: null,
+        volume: null,
+        externalUrl: null
+      }],
+      total: 1
+    })
+
+    const result = await syncRangeHandler(event)
+
+    expect(result.queued).toBe(1)
+    expect(result.chapters[0]).toMatchObject({
+      chapterNumber: 6,
+      sourceId: 'comick',
+      action: 'replaced',
+      cancelledJobs: ['old-job-1']
+    })
+    expect(downloadQueue._sent).toHaveLength(1)
+    expect(downloadQueue._sent[0]).toMatchObject({
+      type: 'download-pages',
+      sourceId: 'comick',
+      sourceChapterId: 'ck-ch-6',
+      chapterId: 'ch-6'
+    })
+  })
+
+  it('queues only explicitly selected chapter numbers', async () => {
+    const queue = createMockQueue()
+    const downloadQueue = createMockQueue()
+    const db = createMockD1([
+      { firstResult: { id: 'manga-1' } },
+      { firstResult: { id: 'src-1', source_manga_id: 'md-123' } },
+      { allResult: { results: [] } },
+      { runResult: { success: true, meta: { rows_written: 1 } } },
+      { runResult: { success: true, meta: { rows_written: 1 } } }
+    ])
+    const event = createAdminEvent({
+      env: { DB: db, STORAGE: createMockR2(), SYNC_QUEUE: queue, SYNC_DOWNLOAD_QUEUE: downloadQueue },
+      params: { mangaId: 'manga-1' },
+      body: { sourceId: 'mangadex', chapterNumbers: [1, 3] }
+    })
+
+    const result = await syncRangeHandler(event)
+
+    expect(result.queued).toBe(2)
+    expect(result.chapters.map(c => c.chapterNumber).sort()).toEqual([1, 3])
+    expect(downloadQueue._sent).toHaveLength(2)
+    expect(queue._sent).toHaveLength(0)
+  })
+
+  it('queues only selected chapter ids (language-safe)', async () => {
+    const queue = createMockQueue()
+    const downloadQueue = createMockQueue()
+    const db = createMockD1([
+      { firstResult: { id: 'manga-1' } },
+      { firstResult: { id: 'src-1', source_manga_id: 'md-123' } },
+      {
+        allResult: {
+          results: [{
+            id: 'ch-fr-1',
+            chapter_number: 1,
+            language: 'fr',
+            status: 'available',
+            source_id: 'mangadex',
+            pages_count: 10
+          }]
+        }
+      },
+      { allResult: { results: [] } }, // purge pages
+      { runResult: { success: true } }, // purge delete
+      { runResult: { success: true } } // update chapter
+    ])
+    const event = createAdminEvent({
+      env: { DB: db, STORAGE: createMockR2(), SYNC_QUEUE: queue, SYNC_DOWNLOAD_QUEUE: downloadQueue },
+      params: { mangaId: 'manga-1' },
+      body: { sourceId: 'mangadex', chapterIds: ['ch-fr-1'] }
+    })
+
+    const result = await syncRangeHandler(event)
+
+    expect(result.queued).toBe(1)
+    expect(result.chapters[0]).toMatchObject({
+      id: 'ch-fr-1',
+      chapterNumber: 1,
+      action: 'updated'
+    })
+    expect(downloadQueue._sent).toHaveLength(1)
+    expect(downloadQueue._sent[0]).toMatchObject({
+      chapterId: 'ch-fr-1',
+      sourceChapterId: 'src-ch-1'
+    })
   })
 
   it('skips chapters with isUnavailable true', async () => {
@@ -390,8 +565,19 @@ describe('POST /api/manga/:mangaId/sync-range', () => {
     const db = createMockD1([
       { firstResult: { id: 'manga-1' } },
       { firstResult: { id: 'src-1', source_manga_id: 'md-123' } },
-      // Pre-fetch: chapter 1 exists
-      { allResult: { results: [{ id: 'ch-1', chapter_number: 1 }] } },
+      // Pre-fetch: chapter 1 exists (same source)
+      {
+        allResult: {
+          results: [{
+            id: 'ch-1',
+            chapter_number: 1,
+            language: 'en',
+            status: 'available',
+            source_id: 'mangadex',
+            pages_count: 10
+          }]
+        }
+      },
       // Chapter 1: purge
       { allResult: { results: [] } },
       { runResult: { success: true } },

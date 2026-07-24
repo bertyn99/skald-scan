@@ -120,6 +120,35 @@ export const FULL_SOURCE_IDS: ReadonlySet<string> = new Set([
   SourceId.Comix
 ])
 
+/**
+ * Default mirror languages when linking a source without an explicit language list.
+ * Multi-locale catalogs keep DEFAULT_LANGUAGES; single-locale scrapers stay honest
+ * so the Sources UI does not claim FR/ES/PT for EN-only providers like FlameComics.
+ */
+export function defaultLanguagesForSource(sourceId: string): string[] {
+  switch (sourceId) {
+    case SourceId.MangaDex:
+    case SourceId.ComicK:
+    case SourceId.Comix:
+      return [...DEFAULT_LANGUAGES]
+    case SourceId.OlympusXyz:
+      return [Language.Es]
+    case SourceId.JapScan:
+      return [Language.Fr]
+    case SourceId.AsuraScans:
+    case SourceId.WeebCentral:
+    case SourceId.FlameComics:
+    case SourceId.MangaHere:
+    case SourceId.MangaPill:
+    case SourceId.MangaKakalot:
+    case SourceId.MangaReader:
+    case SourceId.AniList:
+      return [Language.En]
+    default:
+      return [Language.En]
+  }
+}
+
 export enum ReadingMode {
   RtlPaged = 'rtl-paged',
   LtrPaged = 'ltr-paged',

@@ -58,7 +58,7 @@ Reader routes (`/api/pages/...`) **always proxy** to the dashboard and forward o
 | **Immutable long cache** on variants | Safe because keys encode width (+ quality when non-default). |
 | **Cache API only for public GET** | Admin preview disabled; cache key is canonical URL (allowlisted query only). |
 | **Rate limit uses `CF-Connecting-IP`** | Ignores spoofable `X-Forwarded-For` for transform budget. |
-| **Decode limits** (`image-sharp.ts`) | Rejects inputs &gt; 20 MB and &gt; 32 MP (or side &gt; 8000px) before/after WASM decode → **413**. |
+| **Decode limits** (`image-sharp.ts`) | Rejects inputs &gt; 20 MB and &gt; 32 MP (or width &gt; 8000px / height &gt; 16384px) before/after WASM decode → **413**. |
 | **Edge purge on re-ingest** | `download-pages` / `extract-zip` call `purgeChapterPageMediaEdgeCache` after `storePageVariants`. |
 | **Do not `put` non-immutable responses** | Only `public` + `immutable` responses are stored in `caches.default`. |
 | **Storage preview: admin + path sanitization** | Blocks `..` / absolute paths on arbitrary R2 keys. |
@@ -96,3 +96,5 @@ Reader routes (`/api/pages/...`) **always proxy** to the dashboard and forward o
 | `server/utils/image-transform.ts` | Ingest: originals + pre-baked `400` / `800` WebP variants |
 
 Ingest (`download-pages`, `extract-zip`) uses `storePageVariants` so hot widths are usually cache hits before any on-demand encode runs.
+
+Upstream page downloads use `fetchSourcePageImage` / `coverFetchHeaders` in `server/utils/cover.ts` — CDNs like MangaPill’s (`cdn.readdetectiveconan.com`) require a site Referer (`https://mangapill.com/`) or they return HTTP 403.

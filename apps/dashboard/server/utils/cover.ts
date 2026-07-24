@@ -1,4 +1,4 @@
-import { SKALD_USER_AGENT } from '@skald-scan/sources'
+import { assertStatus, BROWSER_USER_AGENT, HttpClient, SKALD_USER_AGENT } from '@skald-scan/sources'
 
 import { buildCoverR2Key, type StorageBucketBinding } from './storage'
 
@@ -249,15 +249,74 @@ export function validateCoverUrlForWrite(coverUrl: string | null | undefined): s
   return trimmed
 }
 
+const SOURCE_PAGE_HTTP = new HttpClient({
+  timeoutMs: 30_000,
+  retry: 3,
+})
+
+const SCRAPER_CDN_HOST_FRAGMENTS = [
+  'mangahere',
+  'mangakakalot',
+  'manganato',
+  'chapmanganato',
+  'mangareader',
+  'weebcentral',
+  'asuracomic',
+  'asurascans',
+  'flamecomics',
+  'readdetectiveconan',
+  'mangapill',
+] as const
+
+function usesBrowserUserAgent(hostname: string): boolean {
+  return SCRAPER_CDN_HOST_FRAGMENTS.some(fragment => hostname.includes(fragment))
+}
+
+/**
+ * Download one chapter page image from an upstream CDN with retries and provider headers.
+ *
+ * @param beforeAssert Optional hook (e.g. HTTP 429 → set source cooldown + QueueRetryAfterError)
+ *   called with the raw response status/headers before non-2xx assertion.
+ */
+export async function fetchSourcePageImage(
+  url: string,
+  options?: {
+    beforeAssert?: (status: number, headers: Headers) => Promise<void>
+  }
+): Promise<{
+  buffer: ArrayBuffer
+  contentType: string
+}> {
+  const headers = coverFetchHeaders(url)
+  const response = await SOURCE_PAGE_HTTP.get(url, {
+    headers,
+    responseType: 'arrayBuffer',
+  })
+  await options?.beforeAssert?.(response.status, response.headers)
+  assertStatus(response.status, 'Source page', url)
+
+  const rawType = response.headers.get('content-type') ?? 'application/octet-stream'
+  const contentType = rawType.split(';')[0]?.trim().toLowerCase() || 'application/octet-stream'
+
+  return {
+    buffer: response._data as ArrayBuffer,
+    contentType,
+  }
+}
+
 export function coverFetchHeaders(coverUrl: string): Record<string, string> {
   const headers: Record<string, string> = {
+    Accept: 'image/*,*/*;q=0.8',
     'User-Agent': SKALD_USER_AGENT,
-    'Accept': 'image/*,*/*;q=0.8'
   }
 
   try {
     const parsed = new URL(coverUrl)
     const host = parsed.hostname
+
+    if (usesBrowserUserAgent(host)) {
+      headers['User-Agent'] = BROWSER_USER_AGENT
+    }
 
     if (host.includes('mangahere')) {
       headers.Referer = 'https://www.mangahere.cc/'
@@ -268,6 +327,12 @@ export function coverFetchHeaders(coverUrl: string): Record<string, string> {
       headers.Referer = 'https://mangareader.to/'
     } else if (host.includes('weebcentral')) {
       headers.Referer = 'https://weebcentral.com/'
+    } else if (host.includes('readdetectiveconan') || coverUrl.includes('/file/mangap/')) {
+      // MangaPill chapter images are served from a third-party CDN that hotlink-blocks
+      // without the MangaPill site referer.
+      headers.Referer = 'https://mangapill.com/'
+    } else if (host.includes('mangapill')) {
+      headers.Referer = 'https://mangapill.com/'
     } else {
       headers.Referer = `${parsed.origin}/`
     }

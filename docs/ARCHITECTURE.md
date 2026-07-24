@@ -89,7 +89,15 @@ POST /api/storage/upload-zip
 
 POST /api/manga/:id/fallback
   → queue("resolve-fallback")
-    → handleResolveFallback()   multi-source discovery via SourceOrchestrator
+    → handleResolveFallback()   entity-resolution scoring (exact match-key High auto-link;
+                                Mid soft candidates persisted in processed_jobs.metadata)
+  → GET /api/manga/:id/fallback-candidates?jobId=
+  → POST /api/manga/:id/sources/link   admin Link → manga_sources + sync-chapters
+
+POST /api/manga/:id/sync-range
+  → redownload chapters [from,to] from a linked FULL source (max 50)
+  → Processing chapters from another source: cancel stale/incomplete download jobs,
+    replace source provenance, enqueue download-pages
 
 Scheduled (every 30 min)
   → server/tasks/sync-chapters.ts
@@ -98,7 +106,13 @@ Scheduled (every 30 min)
 
 **Queue message types**: `import-manga`, `sync-chapters`, `download-pages`, `extract-zip`, `resolve-fallback`.
 
-Every worker checks `processedJobs` table for idempotency via `claimQueueJob` / `completeQueueJob` / `failQueueJob` (stuck-job reclaim after 15 min).
+Every worker checks `processedJobs` table for idempotency via `claimQueueJob` / `completeQueueJob` / `failQueueJob` (stuck-job reclaim after 15 min). Admin can cancel processing jobs via `POST /api/admin/jobs/:jobId/cancel`.
+
+**Chapter identity (multi-source):**
+- Unique on (`source_id`, `source_chapter_id`) — same logical chapter from two providers can exist, but **routine `sync-chapters` skips** inserting when `chapterNumber+language` is already Available or Processing from any source (prevents “cloned” libraries).
+- `normalizeChapterTitle()` stores canonical titles (`Chapter 1`, not `Ch.001`).
+- `download-pages` bails out if another chapter row for the same number+lang is already Available.
+- Page image fetches send provider-aware Referer headers (e.g. MangaPill CDN requires `https://mangapill.com/`).
 
 **Dev inline processing**: `server/utils/sync-queue.ts` dispatches to the queue and also processes inline in dev so local dev works without a queue consumer.
 
@@ -106,6 +120,8 @@ Every worker checks `processedJobs` table for idempotency via `claimQueueJob` / 
 - Routine sync: `getSource(sourceId)` from `server/utils/sources.ts`
 - Fallback discovery: `getSourceOrchestrator()` with circuit breaker
 - Admin MangaDex search: shared `MangaDexClient` directly (not the sources copy)
+
+**Admin Jobs UI** (`/admin/jobs`): queue summary cards + client-filtered recent jobs table (type icon + tooltip, details modal). Filters do not refetch the whole page.
 
 #### Auth flow
 

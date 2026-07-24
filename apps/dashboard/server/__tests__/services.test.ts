@@ -32,11 +32,26 @@ const mockTransformImageWidth = vi.hoisted(() =>
   vi.fn(async () => new Uint8Array([9, 9, 9]).buffer)
 )
 
+const mockFetchSourcePageImage = vi.hoisted(() =>
+  vi.fn(async (url: string) => ({
+    buffer: new Uint8Array([1, 2, 3]).buffer,
+    contentType: url.endsWith('.png') ? 'image/png' : 'image/webp',
+  }))
+)
+
 vi.mock('../utils/image-sharp', () => ({
   sharp: vi.fn(),
   transformImageWidth: mockTransformImageWidth,
   sniffImageContentType: vi.fn(),
 }))
+
+vi.mock('../utils/cover', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../utils/cover')>()
+  return {
+    ...actual,
+    fetchSourcePageImage: mockFetchSourcePageImage,
+  }
+})
 
 // ─── helpers ─────────────────────────────────────────────
 
@@ -254,15 +269,10 @@ describe('handleDownloadPages', () => {
   })
 
   it('uploads pages to R2 and marks chapter available', async () => {
-    const imageBytes = new Uint8Array([1, 2, 3])
-    globalThis.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      arrayBuffer: () => Promise.resolve(imageBytes.buffer),
-      headers: { get: () => 'image/webp' }
-    }) as typeof fetch
-
     const db = createMockD1([
       { firstResult: { job_id: 'job-dl-ok' } }, // atomic claim
+      { firstResult: { chapter_number: 1, language: 'en' } }, // chapter row
+      { firstResult: null }, // no Available sibling
       {}, // chapters status update (Processing)
       {}, // chapters status update (Available)
       { allResult: { results: [] } } // completeQueueJob
@@ -287,6 +297,7 @@ describe('handleDownloadPages', () => {
     )
 
     expect(storage.put).toHaveBeenCalledTimes(6)
+    expect(mockFetchSourcePageImage).toHaveBeenCalledTimes(2)
     expect(storage.put).toHaveBeenCalledWith(
       'manga/m-1/chapters/c-1/pages/1.webp',
       expect.any(ArrayBuffer),
@@ -298,6 +309,8 @@ describe('handleDownloadPages', () => {
     const capturedBinds: unknown[][] = []
     const db = createMockD1([
       { firstResult: { job_id: 'job-dl-fail' } }, // atomic claim
+      { firstResult: { chapter_number: 1, language: 'en' } }, // chapter row
+      { firstResult: null }, // no Available sibling
       {}, // chapters status update (Processing)
       {}, // chapters status update (Unavailable) on failure
       { firstResult: null }, // readJobMetadata before failQueueJob
@@ -323,6 +336,30 @@ describe('handleDownloadPages', () => {
     expect(mockGetChapterPages).toHaveBeenCalledWith('md-c-1')
     expect(capturedBinds.length).toBeGreaterThanOrEqual(1)
     expect(capturedBinds.some(args => args.includes('failed') || args.includes('unavailable'))).toBe(true)
+  })
+
+  it('skips download when another source already has the chapter available', async () => {
+    const db = createMockD1([
+      { firstResult: { job_id: 'job-dl-skip' } },
+      { firstResult: { chapter_number: 6, language: 'en' } },
+      { firstResult: { id: 'available-sibling' } },
+      {}, // mark Unavailable
+      { allResult: { results: [] } } // completeQueueJob
+    ])
+
+    await handleDownloadPages(
+      {
+        type: 'download-pages',
+        jobId: 'job-dl-skip',
+        mangaId: 'm-1',
+        chapterId: 'c-dup',
+        sourceId: 'flamecomics',
+        sourceChapterId: 'fc-6'
+      },
+      { DB: db, STORAGE: createMockR2() }
+    )
+
+    expect(mockGetChapterPages).not.toHaveBeenCalled()
   })
 })
 
@@ -438,15 +475,63 @@ describe('handleSyncChapters', () => {
   })
 
   it('queues page downloads when source reports pagesCount=0', async () => {
-    const db = createMockD1([
-      { firstResult: { job_id: 'job-sync' } },
-      { firstResult: { languages: null, last_metadata_refresh_at: null } },
-      { rawResult: [] },
-      { allResult: { results: [] } },
-      { allResult: { results: [{ id: 'chap-new', source_chapter_id: 'ch-new' }] } },
-      { runResult: { success: true } },
-      { runResult: { success: true } }
-    ])
+    const existingForSource: unknown[][] = []
+    const existingForManga: unknown[][] = []
+    const pendingDownloads: unknown[][] = [
+      ['chap-new', 'ch-new', 1, 'en']
+    ]
+    const availableAfter: unknown[][] = []
+
+    const db = createMockD1([])
+    let claimConsumed = false
+
+    function rawForSql(sqlText: string): unknown[][] {
+      const lower = sqlText.toLowerCase()
+      if (lower.includes('from "chapters"') && lower.includes('source_id')) {
+        // pending downloads select includes status/pages_count filters later;
+        // distinguish by selected columns count via source_chapter_id + chapter_number
+        if (lower.includes('chapter_number') && lower.includes('language') && lower.includes('source_chapter_id')) {
+          return pendingDownloads
+        }
+        if (lower.includes('source_chapter_id') && !lower.includes('chapter_number')) {
+          return existingForSource
+        }
+      }
+      if (lower.includes('from "chapters"') && lower.includes('status')) {
+        return availableAfter
+      }
+      if (lower.includes('from "chapters"')) {
+        return existingForManga
+      }
+      return []
+    }
+
+    vi.mocked(db.prepare).mockImplementation((sqlText?: string) => {
+      const sql = String(sqlText ?? '')
+      return {
+        bind: (...args: unknown[]) => {
+          const isClaim = sql.includes('INSERT INTO processed_jobs')
+          const claimResult = isClaim && !claimConsumed ? { job_id: args[0] } : null
+          if (isClaim && claimResult) claimConsumed = true
+          return {
+            all: vi.fn().mockResolvedValue({ results: [] }),
+            first: vi.fn().mockResolvedValue(
+              claimResult
+              ?? (sql.toLowerCase().includes('manga_sources')
+                ? { languages: '["en"]', last_metadata_refresh_at: null }
+                : null)
+            ),
+            run: vi.fn().mockResolvedValue({ success: true }),
+            raw: vi.fn().mockResolvedValue(rawForSql(sql))
+          }
+        },
+        all: vi.fn().mockResolvedValue({ results: [] }),
+        first: vi.fn().mockResolvedValue(null),
+        run: vi.fn().mockResolvedValue({ success: true }),
+        raw: vi.fn().mockResolvedValue(rawForSql(sql))
+      } as ReturnType<D1Database['prepare']>
+    })
+
     const queue = createMockQueue()
     const downloadQueue = createMockQueue()
 

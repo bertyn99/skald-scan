@@ -4,6 +4,8 @@ import sourcesListHandler from '../api/manga/[mangaId]/sources.get'
 import sourceSyncHandler from '../api/manga/[mangaId]/sources/[sourceRowId]/sync.post'
 import sourceUpdateHandler from '../api/manga/[mangaId]/sources/[sourceRowId].put'
 import fallbackHandler from '../api/manga/[mangaId]/fallback.post'
+import fallbackCandidatesHandler from '../api/manga/[mangaId]/fallback-candidates.get'
+import sourceLinkHandler from '../api/manga/[mangaId]/sources/link.post'
 import syncHandler from '../api/manga/[mangaId]/sync.post'
 
 import {
@@ -19,17 +21,32 @@ import {
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 // Mock @skald-scan/sources for the sources.get handler
-vi.mock('@skald-scan/sources', () => {
+vi.mock('@skald-scan/sources', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@skald-scan/sources')>()
   const mockGet = vi.fn((sourceId: string) => {
     if (sourceId === 'mangadex') return { name: 'MangaDex' }
-    if (sourceId === 'comick') return { name: 'ComicK' }
+    if (sourceId === 'comick') return { name: 'ComicK', getManga: vi.fn() }
     return undefined
   })
+  const mockRequire = vi.fn((sourceId: string) => {
+    const source = mockGet(sourceId)
+    if (!source) {
+      throw new Error(`Unknown source: ${sourceId}`)
+    }
+    return source
+  })
   return {
+    ...actual,
     BUILTIN_SOURCES: [],
-    createDefaultRegistry: vi.fn(() => ({ get: mockGet }))
+    createDefaultRegistry: vi.fn(() => ({ get: mockGet, require: mockRequire }))
   }
 })
+
+const mockLinkMangaSource = vi.hoisted(() => vi.fn())
+
+vi.mock('../services/link-manga-source', () => ({
+  linkMangaSource: mockLinkMangaSource
+}))
 
 // Full mangaSources row (SELECT * order) used by getPrimarySourceRow
 function fullSourceRow(overrides: Record<string, unknown> = {}) {
@@ -282,6 +299,82 @@ describe('POST /api/manga/:mangaId/fallback', () => {
       params: { mangaId: 'manga-1' }
     })
     await expectThrowWithStatus(403)(() => fallbackHandler(event))
+  })
+})
+
+describe('GET /api/manga/:mangaId/fallback-candidates', () => {
+  it('returns job candidates from metadata', async () => {
+    const db = createMockD1([
+      { firstResult: { id: 'manga-1' } },
+      {
+        firstResult: {
+          status: 'completed',
+          metadata: JSON.stringify({
+            mangaId: 'manga-1',
+            autoLinked: [],
+            candidates: [{
+              sourceId: 'comick',
+              sourceMangaId: 'near-match',
+              title: 'Star-Embracing Swordmaster',
+              description: 'A swordmaster reborn.',
+              descriptionSource: 'detail',
+              coverUrl: null,
+              score: 0.7,
+              titleScore: 0.6,
+              descriptionScore: 0.8,
+              tier: 'mid',
+              reason: 'title similarity 0.60'
+            }],
+            libraryDescription: 'Library blurb'
+          })
+        }
+      }
+    ])
+    const event = createAdminEvent({
+      env: { DB: db },
+      params: { mangaId: 'manga-1' },
+      query: { jobId: 'job-1' }
+    })
+
+    const result = await fallbackCandidatesHandler(event)
+
+    expect(result.status).toBe('completed')
+    expect(result.candidates).toHaveLength(1)
+    expect(result.libraryDescription).toBe('Library blurb')
+  })
+})
+
+describe('POST /api/manga/:mangaId/sources/link', () => {
+  it('links a confirmed fallback candidate', async () => {
+    mockLinkMangaSource.mockResolvedValueOnce({
+      sourceRowId: 'src-row-1',
+      syncJobId: 'sync-job-1'
+    })
+
+    const db = createMockD1([
+      { firstResult: { id: 'manga-1' } }
+    ])
+    const event = createAdminEvent({
+      env: { DB: db, SYNC_QUEUE: createMockQueue() },
+      params: { mangaId: 'manga-1' },
+      body: { sourceId: 'comick', sourceMangaId: 'near-match' }
+    })
+
+    const result = await sourceLinkHandler(event)
+
+    expect(result).toEqual({
+      sourceRowId: 'src-row-1',
+      syncJobId: 'sync-job-1'
+    })
+    expect(mockLinkMangaSource).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ SYNC_QUEUE: expect.anything() }),
+      {
+        mangaId: 'manga-1',
+        sourceId: 'comick',
+        sourceMangaId: 'near-match'
+      }
+    )
   })
 })
 

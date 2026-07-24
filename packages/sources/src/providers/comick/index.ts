@@ -76,8 +76,9 @@ interface ComickSearchItem {
   desc: string | null
   status: number | null
   default_thumbnail: string | null
-  md_titles?: Array<{ title: string | null }> | null
-  md_comic_md_genres?: Array<{ md_genres: { name: string } }> | null
+  /** Upstream drifts between array / object / string — normalize before use. */
+  md_titles?: unknown
+  md_comic_md_genres?: unknown
   content_rating?: string | null
 }
 
@@ -89,32 +90,124 @@ interface ComickSearchResponse {
   prev_cursor?: string | null
 }
 
-function buildComickSearchLocaleTitles(item: ComickSearchItem): LocaleTitles {
-  const titles = mergeLocaleTitles(
-    item.title?.trim() ? { en: item.title.trim() } : undefined
-  )
-  for (const alt of item.md_titles ?? []) {
-    const value = alt.title?.trim()
-    if (!value || Object.values(titles).includes(value)) continue
-    if (/[\uac00-\ud7af]/.test(value)) {
-      if (!titles.ko) titles.ko = value
-      else if (!titles['ko-ro']) titles['ko-ro'] = value
-    } else if (/[\u3040-\u9fff\u3400-\u4dbf]/.test(value)) {
-      if (!titles.ja) titles.ja = value
-      else if (!titles['ja-ro']) titles['ja-ro'] = value
-    } else if (!titles['ja-ro']) {
-      titles['ja-ro'] = value
-    }
-  }
-  return titles
-}
-
 interface ComickGenre {
   md_genres: { name: string }
 }
 
 interface ComickAltTitle {
   title: string | null
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/** Pull a display title out of string | `{ title }` shapes. */
+function titleFromUnknown(value: unknown): string | null {
+  if (typeof value === 'string') {
+    const trimmed = value.trim()
+    return trimmed || null
+  }
+  if (isRecord(value) && typeof value.title === 'string') {
+    const trimmed = value.title.trim()
+    return trimmed || null
+  }
+  return null
+}
+
+/**
+ * ComicK historically returned `md_titles` as `[{ title }]`, but live payloads
+ * sometimes ship an object map (lang → title) or a single `{ title }` — both
+ * make `.map` throw. Normalize every known shape into `{ title }[]`.
+ */
+function normalizeComickAltTitles(value: unknown): ComickAltTitle[] {
+  if (value == null) return []
+
+  if (Array.isArray(value)) {
+    const out: ComickAltTitle[] = []
+    for (const entry of value) {
+      const title = titleFromUnknown(entry)
+      if (title) out.push({ title })
+    }
+    return out
+  }
+
+  if (typeof value === 'string') {
+    const title = value.trim()
+    return title ? [{ title }] : []
+  }
+
+  if (!isRecord(value)) return []
+
+  // Single `{ title: "..." }` object (not a lang map).
+  if ('title' in value && (typeof value.title === 'string' || value.title === null)) {
+    const title = titleFromUnknown(value)
+    return title ? [{ title }] : []
+  }
+
+  // Lang / index map → title | title[] | { title }.
+  const out: ComickAltTitle[] = []
+  for (const entry of Object.values(value)) {
+    if (Array.isArray(entry)) {
+      for (const item of entry) {
+        const title = titleFromUnknown(item)
+        if (title) out.push({ title })
+      }
+      continue
+    }
+    const title = titleFromUnknown(entry)
+    if (title) out.push({ title })
+  }
+  return out
+}
+
+function normalizeComickGenres(value: unknown): ComickGenre[] {
+  if (!Array.isArray(value)) return []
+  const out: ComickGenre[] = []
+  for (const entry of value) {
+    if (!isRecord(entry) || !isRecord(entry.md_genres)) continue
+    const name = entry.md_genres.name
+    if (typeof name === 'string' && name.trim()) {
+      out.push({ md_genres: { name: name.trim() } })
+    }
+  }
+  return out
+}
+
+function buildComickLocaleTitles(primary: string | null | undefined, mdTitles: unknown): LocaleTitles {
+  const titles = mergeLocaleTitles(
+    primary?.trim() ? { en: primary.trim() } : undefined
+  )
+  const used = new Set(Object.values(titles))
+  for (const alt of normalizeComickAltTitles(mdTitles)) {
+    const value = alt.title?.trim()
+    if (!value || used.has(value)) continue
+    if (/[\uac00-\ud7af]/.test(value)) {
+      if (!titles.ko) {
+        titles.ko = value
+        used.add(value)
+      } else if (!titles['ko-ro']) {
+        titles['ko-ro'] = value
+        used.add(value)
+      }
+    } else if (/[\u3040-\u9fff\u3400-\u4dbf]/.test(value)) {
+      if (!titles.ja) {
+        titles.ja = value
+        used.add(value)
+      } else if (!titles['ja-ro']) {
+        titles['ja-ro'] = value
+        used.add(value)
+      }
+    } else if (!titles['ja-ro']) {
+      titles['ja-ro'] = value
+      used.add(value)
+    }
+  }
+  return titles
+}
+
+function buildComickSearchLocaleTitles(item: ComickSearchItem): LocaleTitles {
+  return buildComickLocaleTitles(item.title, item.md_titles)
 }
 
 /** Shape of the JSON embedded in `/comic/<slug>#comic-data`. */
@@ -128,8 +221,8 @@ interface ComickComicData {
   country: string | null
   content_rating?: string | null
   default_thumbnail: string | null
-  md_titles?: ComickAltTitle[] | null
-  md_comic_md_genres?: ComickGenre[] | null
+  md_titles?: unknown
+  md_comic_md_genres?: unknown
 }
 
 interface ComickChapter {
@@ -167,25 +260,24 @@ interface ComickChapterPagesResponse {
 /**
  * Build the per-language translations map from a ComicK comic.
  *
- * ComicK stores a single canonical title plus an array of alternate titles
- * (no per-language grouping). We expose them all under `en` so downstream FTS
- * indexing picks them up.
+ * Primary + alternate titles are mapped into locale keys (`ko`, `ja`, …) when
+ * script heuristics match; leftovers stay in `altTitles.en` for FTS.
  */
 function buildTranslations(comic: ComickComicData): SourceMangaTranslations {
-  const titles: Record<string, string> = {}
-  if (comic.title) titles.en = comic.title
+  const titles = buildComickLocaleTitles(comic.title, comic.md_titles)
 
   const descriptions: Record<string, string> = {}
   if (comic.desc) descriptions.en = comic.desc
 
   const altTitles: Record<string, string[]> = {}
-  const alt = (comic.md_titles ?? [])
+  const placed = new Set(Object.values(titles))
+  const leftovers = normalizeComickAltTitles(comic.md_titles)
     .map(t => t.title)
-    .filter((t): t is string => Boolean(t))
-  if (alt.length > 0) altTitles.en = alt
+    .filter((t): t is string => Boolean(t) && !placed.has(t))
+  if (leftovers.length > 0) altTitles.en = leftovers
 
   const tags: Record<string, string[]> = {}
-  const genreNames = (comic.md_comic_md_genres ?? [])
+  const genreNames = normalizeComickGenres(comic.md_comic_md_genres)
     .map(g => g.md_genres.name)
     .filter((n): n is string => Boolean(n))
   if (genreNames.length > 0) tags.en = genreNames
@@ -290,7 +382,7 @@ export class ComickSource implements MangaSource {
       description: item.desc ?? null,
       coverUrl: item.default_thumbnail ?? null,
       status: item.status != null ? mapComickStatus(item.status) : null,
-      tags: (item.md_comic_md_genres ?? [])
+      tags: normalizeComickGenres(item.md_comic_md_genres)
         .map(g => g.md_genres.name)
         .filter((n): n is string => Boolean(n)),
       localeTitles: buildComickSearchLocaleTitles(item),
@@ -345,7 +437,7 @@ export class ComickSource implements MangaSource {
       title: comic.title || mangaId,
       description: comic.desc ?? null,
       status: mapComickStatus(comic.status),
-      tags: (comic.md_comic_md_genres ?? [])
+      tags: normalizeComickGenres(comic.md_comic_md_genres)
         .map(g => g.md_genres.name)
         .filter((n): n is string => Boolean(n)),
       author: null,

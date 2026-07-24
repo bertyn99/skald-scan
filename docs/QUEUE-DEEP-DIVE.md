@@ -77,10 +77,10 @@ All shapes defined in `apps/dashboard/server/utils/storage.ts` (`SyncQueueMessag
 | | |
 |---|---|
 | **Handler** | `server/services/sync-chapters.ts` |
-| **Producers** | Chained from import/fallback; manual sync endpoints; scheduled cron |
-| **D1** | Insert new `chapters`; soft-delete removed; update `manga_sources` |
-| **R2** | `purgeChapterStorage` for removed chapters |
-| **Chains to** | N × `download-pages` (one per chapter needing pages) |
+| **Producers** | Chained from import/fallback/link; manual sync endpoints; scheduled cron |
+| **D1** | Insert new `chapters` only when `chapterNumber+language` is not already Available/Processing; soft-delete removed; prune Processing clones when another source is Available; update `manga_sources` |
+| **R2** | `purgeChapterStorage` for removed / pruned chapters |
+| **Chains to** | N × `download-pages` (Processing + `pagesCount=0` for this source, not covered by another Available sibling) |
 
 ### 3. `download-pages`
 
@@ -91,9 +91,10 @@ All shapes defined in `apps/dashboard/server/utils/storage.ts` (`SyncQueueMessag
 | | |
 |---|---|
 | **Handler** | `server/services/download-pages.ts` |
-| **Producers** | Chained from `sync-chapters`; `POST .../redownload` |
-| **D1** | Insert `pages`; update chapter `status`, `pagesCount` |
+| **Producers** | Chained from `sync-chapters`; `POST .../redownload`; `POST .../sync-range` |
+| **D1** | Insert `pages`; update chapter `status`, `pagesCount`; may mark Unavailable if sibling already Available |
 | **R2** | One `put` per page: `manga/<id>/chapters/<chId>/pages/<n>.webp` |
+| **HTTP** | Provider Referer headers via `coverFetchHeaders` (MangaPill CDN requires `https://mangapill.com/`) |
 | **Chains to** | Terminal |
 
 ### 4. `extract-zip`
@@ -120,8 +121,18 @@ All shapes defined in `apps/dashboard/server/utils/storage.ts` (`SyncQueueMessag
 |---|---|
 | **Handler** | `server/services/resolve-fallback.ts` |
 | **Producer** | `POST /api/manga/:id/fallback` |
-| **D1** | Insert up to 3 new `manga_sources` (`sync_priority = null`) |
-| **Chains to** | Up to 3 × `sync-chapters` |
+| **D1** | High: insert ≤3 `manga_sources`; Mid: `completeQueueJob` with `metadata.candidates` for admin review |
+| **Chains to** | Up to 3 × `sync-chapters` (High auto-links only); Mid links via `POST .../sources/link` |
+
+### 6. HTTP: `sync-range` (not a queue type — producer only)
+
+`POST /api/manga/:id/sync-range` `{ sourceId, fromChapter, toChapter }` (max 50).
+
+When a chapter in range is **Processing from another source**:
+
+1. Find linked `download-pages` jobs (`processed_jobs.metadata.chapterId`)
+2. If pages incomplete **or** job missing/stale (≥15 min) → `cancelQueueJob`, purge pages, retarget chapter to the new source, enqueue new `download-pages`
+3. Response `action: 'replaced'` includes `cancelledJobs[]`
 
 ### Pipeline diagram
 
@@ -135,11 +146,14 @@ flowchart TD
 
   E[HTTP: fallback] --> F[resolve-fallback]
   F --> C
+  E2[HTTP: sources/link] --> C
 
   G[HTTP: upload-zip] --> H[extract-zip]
 
   I[Cron: */30 sync-chapters] --> C
   J[HTTP: manual sync] --> C
+  K[HTTP: sync-range] --> D1
+  K -->|cancel stale jobs| PJ[processed_jobs failed]
 ```
 
 ---

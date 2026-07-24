@@ -158,8 +158,6 @@ const route = useRoute()
 const mangaId = computed(() => route.params.mangaId as string)
 const chapterId = computed(() => route.params.chapterId as string)
 
-useHead({ title: 'Reading — Skald Scan' })
-
 const showOverlay = ref(true)
 const showSettings = ref(false)
 const currentPage = ref(1)
@@ -221,6 +219,20 @@ const { data: response, pending: mangaPending, error: mangaError } = await useFe
   () => dashboardApi(`/manga/${mangaId.value}`),
   { query: computed(() => ({ lang: language.value })) }
 )
+
+useSeoMeta({
+  title: () => (
+    chapterTitle.value
+      ? `${chapterTitle.value} · Ch. ${chapterNumber.value}`
+      : 'Reading'
+  ),
+  description: () => (
+    response.value?.manga?.title
+      ? `Reading ${response.value.manga.title}${chapterNumber.value ? ` chapter ${chapterNumber.value}` : ''} on Skald Scan.`
+      : 'Reading on Skald Scan.'
+  ),
+  robots: 'noindex, nofollow'
+})
 
 // Reactive on chapterId — re-runs on cross-chapter navigation
 watchEffect(() => {

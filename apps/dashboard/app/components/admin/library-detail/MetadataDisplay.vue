@@ -16,9 +16,15 @@
 
     <p
       v-if="manga.description"
-      class="text-sm text-toned leading-relaxed mb-4"
+      class="text-sm text-toned leading-relaxed mb-4 whitespace-pre-line"
     >
       {{ manga.description }}
+    </p>
+    <p
+      v-else
+      class="text-sm text-muted italic mb-4"
+    >
+      No synopsis available from linked sources.
     </p>
 
     <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted tabular-nums mb-4">

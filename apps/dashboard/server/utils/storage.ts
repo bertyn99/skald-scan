@@ -268,10 +268,15 @@ export const readEventParam = (event: H3Event, name: string): string | undefined
 }
 
 export {
+  cancelQueueJob,
   claimQueueJob,
   completeQueueJob,
   failQueueJob,
+  findProcessingJobsForChapter,
   getPrimarySourceRow,
+  isJobClaimStale,
+  STUCK_JOB_CUTOFF_MS,
+  type CancelQueueJobResult,
   type JobClaimContext
 } from './queue-jobs'
 

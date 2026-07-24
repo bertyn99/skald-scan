@@ -1,4 +1,4 @@
-import { mangaSources, parseLanguageList } from '@skald-scan/shared'
+import { DEFAULT_LANGUAGES, defaultLanguagesForSource, mangaSources, parseLanguageList } from '@skald-scan/shared'
 import { BUILTIN_SOURCES, createDefaultRegistry } from '@skald-scan/sources'
 import { asc, eq } from 'drizzle-orm'
 import { createError, defineEventHandler } from 'h3'
@@ -18,6 +18,29 @@ function toEpochMs(val: unknown): number | null {
   if (val instanceof Date) return val.getTime()
   if (typeof val === 'number') return val
   return null
+}
+
+function sameLangSet(a: string[], b: string[]): boolean {
+  if (a.length !== b.length) return false
+  const sortedA = [...a].sort()
+  const sortedB = [...b].sort()
+  return sortedA.every((lang, i) => lang === sortedB[i])
+}
+
+function resolveSourceLanguages(sourceId: string, raw: string | null): string[] {
+  const sourceDefaults = defaultLanguagesForSource(sourceId)
+  if (!raw) return sourceDefaults
+
+  const parsed = parseLanguageList(safeJsonParse(raw))
+  // Heal EN-only scrapers that inherited DEFAULT_LANGUAGES [en,fr,es,pt] at link time.
+  if (
+    sourceDefaults.length === 1
+    && sourceDefaults[0] === 'en'
+    && sameLangSet(parsed, DEFAULT_LANGUAGES)
+  ) {
+    return sourceDefaults
+  }
+  return parsed
 }
 
 export default defineEventHandler(async (event) => {
@@ -65,7 +88,7 @@ export default defineEventHandler(async (event) => {
     lastSyncedAt: toEpochMs(row.lastSyncedAt),
     lastError: row.lastError,
     remoteChapterCount: row.remoteChapterCount,
-    languages: parseLanguageList(safeJsonParse(row.languages)),
+    languages: resolveSourceLanguages(row.sourceId, row.languages),
     lastMetadataRefreshAt: toEpochMs(row.lastMetadataRefreshAt)
   }))
 

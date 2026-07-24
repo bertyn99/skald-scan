@@ -447,7 +447,18 @@ normalizeMatchKey(original_title)    → match_key / canonical_match_key
 2. For MangaDex: existing `manga.manga_dex_id`.
 3. Existing `manga.canonical_match_key` match.
 
-**Fallback discovery** (`handleResolveFallback`) searches via `SourceOrchestrator`, fetches candidate manga, and links only when `sourceMatchKey === canonicalMatchKey` (both from original-language titles).
+**Fallback discovery** (`handleResolveFallback`) is an **entity-resolution** pipeline (not vector search):
+
+1. Load local titles + descriptions from `manga` / `manga_translations`.
+2. Orchestrator `searchManga` (≤3 query expansions) — **FULL sources only** (`anilist` / `japscan` excluded from link lists).
+3. Soft title-score all hits; `getManga` enrich top N when search description is null (required for most scrapers).
+4. Classify:
+   - **High** — exact `normalizeMatchKey` on any title/alt → auto-link (max 3) + `sync-chapters`
+   - **Mid** — soft `combined ≥ 0.55` or `titleScore ≥ 0.45` → persist in `processed_jobs.metadata` for admin Link UI
+   - **Low** — drop (logged for tuning)
+5. Soft scores never auto-link. UI polls `GET /api/manga/:id/fallback-candidates?jobId=` and confirms via `POST /api/manga/:id/sources/link`.
+
+`defaultLanguagesForSource(sourceId)` sets mirror languages when linking (EN-only for FlameComics / MangaHere / etc.).
 
 **Partial unique index** `manga_match_key_uniq` prevents duplicate manga with the same non-null `canonical_match_key`.
 
@@ -456,14 +467,28 @@ normalizeMatchKey(original_title)    → match_key / canonical_match_key
 Chapters are unique per provider chapter id:
 
 - **`chapters_source_chapter_uniq`** on (`source_id`, `source_chapter_id`).
-- Same logical chapter from two providers = two `chapters` rows under the same `manga_id` (different `source_id`).
+- Same logical chapter from two providers *can* be two rows, but **`handleSyncChapters` dedupes by `chapterNumber + language`**: skips insert when an Available or Processing row already covers that key. Duplicate Processing clones can be pruned via `POST /api/manga/:id/prune-duplicate-chapters` (also normalizes titles).
+- Titles are stored via `normalizeChapterTitle()` (`Chapter N` / `Chapter N: subtitle`).
 - `manga_dex_chapter_id` remains for legacy MangaDex-only rows.
 
 Pages inherit `source_id` from their chapter (or default `mangadex`). `pages.r2_key` points to the mirrored image in R2.
 
+### Sync-range source takeover
+
+`POST /api/manga/:id/sync-range` `{ sourceId, fromChapter, toChapter }` redownloads a range from a linked FULL source (max 50 chapters).
+
+When a chapter in range is **Processing** from a **different** source:
+
+1. Look up linked `download-pages` jobs in `processed_jobs` (metadata `chapterId`).
+2. Count existing page rows.
+3. **Take over** (cancel old jobs → purge pages → retarget `source_id` / `source_chapter_id` → enqueue new download) when pages are incomplete **or** the linked job is missing/stale (≥15 min since `claimed_at`).
+4. **Skip** only when another source still has a fresh active job *and* pages are already in progress (rare); otherwise admin intent wins.
+
+Response actions: `created` | `updated` | `replaced` (plus optional `cancelledJobs[]`).
+
 ### Localized metadata
 
-**`manga_translations`** stores per-language title, description, alt titles, and tags. `manga.title` / `manga.description` remain the canonical fallback. Catalog list/detail endpoints resolve titles via `COALESCE(manga_translations.title, manga.title)` for the request language.
+**`manga_translations`** stores per-language title, description, alt titles, and tags. `manga.title` / `manga.description` remain the canonical fallback. Catalog list/detail endpoints resolve titles via `COALESCE(manga_translations.title, manga.title)` for the request language. Detail also best-effort resolves empty synopsis from translations or the primary linked source (`resolveMangaDescription`).
 
 ---
 
@@ -621,7 +646,7 @@ sequenceDiagram
 
 ### resolve-fallback
 
-`POST /api/manga/:id/fallback` enqueues multi-source discovery (max 3 new sources per invocation).
+`POST /api/manga/:id/fallback` enqueues multi-source entity resolution (max 3 High auto-links per job; Mid list for admin).
 
 ```mermaid
 sequenceDiagram
@@ -630,16 +655,18 @@ sequenceDiagram
     participant D1 as D1
     participant Q as SYNC_QUEUE
 
-    W->>D1: load manga.canonical_match_key
-    W->>ORC: searchManga(title, limit 5)
-    loop each candidate not already linked
-        W->>W: getManga + normalizeMatchKey
-        alt match_key equals canonical_match_key
-            W->>D1: insert manga_sources sync_priority null
-            W->>Q: send sync-chapters
-        end
+    W->>D1: load titles + descriptions
+    W->>ORC: searchManga (FULL sources)
+    W->>W: title soft-score + getManga enrich top N
+    alt exact match-key (High)
+        W->>D1: insert manga_sources
+        W->>Q: send sync-chapters
+    else Mid soft score
+        W->>D1: completeQueueJob metadata.candidates
     end
 ```
+
+Admin UI polls `GET /api/manga/:id/fallback-candidates?jobId=` and confirms Mid via `POST /api/manga/:id/sources/link`.
 
 ### extract-zip
 

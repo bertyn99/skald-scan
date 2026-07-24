@@ -107,7 +107,25 @@
 <script setup lang="ts">
 import type { MangaGenresResponse, MangaListItem } from '@skald-scan/shared'
 
-useHead({ title: 'Catalog - Skald Scan' })
+useSeoMeta({
+  title: 'Catalog',
+  description: 'Browse every title in the Skald Scan archive. Filter by genre and sort by recent updates or title.',
+  ogTitle: 'Catalog | Skald Scan',
+  ogDescription: 'Browse every title in the Skald Scan archive. Filter by genre and sort by recent updates or title.'
+})
+
+useSchemaOrg([
+  defineWebPage({
+    name: 'Catalog',
+    description: 'Browse every title in the Skald Scan archive.'
+  }),
+  defineBreadcrumb({
+    itemListElement: [
+      { name: 'Home', item: '/' },
+      { name: 'Catalog', item: '/browse' }
+    ]
+  })
+])
 
 const PAGE_SIZE = 48
 

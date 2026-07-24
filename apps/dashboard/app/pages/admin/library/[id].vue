@@ -6,7 +6,7 @@
     />
 
     <div
-      v-if="pending"
+      v-if="pending && !mangaData"
       class="space-y-6"
     >
       <div class="flex gap-6">
@@ -130,7 +130,7 @@
           v-if="sourceList.length"
           :manga-id="mangaId"
           :source-options="rangeSourceOptions"
-          @synced="refresh"
+          @synced="softRefresh"
         />
 
         <section class="space-y-4">
@@ -153,7 +153,57 @@
               @click="openScanBrowser()"
             />
           </div>
+
+          <UCard
+            v-if="selectedChapterCount > 0 && rangeSourceOptions.length"
+            variant="subtle"
+          >
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+              <div class="space-y-1 min-w-0">
+                <p class="text-sm font-medium text-highlighted">
+                  {{ selectedChapterCount }} chapter{{ selectedChapterCount === 1 ? '' : 's' }} selected
+                </p>
+                <p class="text-xs text-muted">
+                  Re-download only the checked rows from a linked source (max 50).
+                </p>
+              </div>
+              <div class="flex flex-col sm:flex-row gap-2 sm:items-end shrink-0">
+                <UFormField
+                  label="Source"
+                  class="sm:w-56"
+                >
+                  <USelectMenu
+                    v-model="selectedSyncSourceId"
+                    :items="rangeSourceOptions"
+                    value-key="value"
+                    label-key="label"
+                    placeholder="Select a source"
+                    class="w-full"
+                  />
+                </UFormField>
+                <div class="flex gap-2">
+                  <UButton
+                    icon="i-lucide-refresh-cw"
+                    color="primary"
+                    :label="`Sync selected (${selectedChapterCount})`"
+                    :loading="selectedSyncing"
+                    :disabled="!selectedSyncSourceId || selectedChapterCount > 50"
+                    @click="syncSelectedChapters"
+                  />
+                  <UButton
+                    variant="ghost"
+                    color="neutral"
+                    label="Clear"
+                    :disabled="selectedSyncing"
+                    @click="clearChapterSelection"
+                  />
+                </div>
+              </div>
+            </div>
+          </UCard>
+
           <AdminChapterList
+            v-model:row-selection="chapterRowSelection"
             :chapters="chapters"
             @preview="openScanBrowser"
           />
@@ -216,6 +266,11 @@ const { data: response, pending, error, refresh } = await useFetch<MangaDetailRe
   query: { lang: 'en' }
 })
 
+/** Re-fetch detail without swapping the page to skeletons (those only show when mangaData is empty). */
+async function softRefresh() {
+  await refresh()
+}
+
 const mangaData = computed(() => response.value?.manga)
 const chapters = computed(() => response.value?.chapters ?? [])
 const hasPreviewableChapters = computed(() =>
@@ -251,6 +306,62 @@ const showDeleteModal = ref(false)
 const showPreviewScan = ref(false)
 const scanInitialChapterId = ref<string | undefined>(undefined)
 
+const chapterRowSelection = ref<Record<string, boolean>>({})
+const selectedSyncSourceId = ref('')
+const selectedSyncing = ref(false)
+
+const selectedChapterIds = computed(() =>
+  Object.entries(chapterRowSelection.value)
+    .filter(([, selected]) => selected)
+    .map(([id]) => id)
+)
+
+const selectedChapterCount = computed(() => selectedChapterIds.value.length)
+
+function clearChapterSelection() {
+  chapterRowSelection.value = {}
+}
+
+async function syncSelectedChapters() {
+  if (!selectedSyncSourceId.value || selectedChapterIds.value.length === 0) return
+  if (selectedChapterIds.value.length > 50) {
+    toast.add({
+      title: 'Too many chapters',
+      description: 'Select at most 50 chapters per sync.',
+      color: 'error'
+    })
+    return
+  }
+
+  selectedSyncing.value = true
+  try {
+    const result = await $fetch<{ queued: number }>(`/api/manga/${mangaId}/sync-range`, {
+      method: 'POST',
+      body: {
+        sourceId: selectedSyncSourceId.value,
+        chapterIds: selectedChapterIds.value
+      }
+    })
+    toast.add({
+      title: 'Selected chapters queued',
+      description: `${result.queued} chapter${result.queued === 1 ? '' : 's'} queued for re-download.`,
+      color: 'success',
+      icon: 'i-lucide-check-circle'
+    })
+    clearChapterSelection()
+    setTimeout(() => softRefresh(), 2000)
+  } catch (err) {
+    toast.add({
+      title: 'Sync selected failed',
+      description: err instanceof Error ? err.message : 'Sync failed',
+      color: 'error',
+      icon: 'i-lucide-alert-circle'
+    })
+  } finally {
+    selectedSyncing.value = false
+  }
+}
+
 function openScanBrowser(chapterId?: string) {
   scanInitialChapterId.value = chapterId
   showPreviewScan.value = true
@@ -269,6 +380,12 @@ const rangeSourceOptions = computed(() => {
     value: s.sourceId
   }))
 })
+
+watch(rangeSourceOptions, (opts) => {
+  if (!selectedSyncSourceId.value && opts[0]) {
+    selectedSyncSourceId.value = opts[0].value
+  }
+}, { immediate: true })
 
 async function triggerSync() {
   syncing.value = true

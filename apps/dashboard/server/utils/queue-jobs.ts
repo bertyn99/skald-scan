@@ -1,13 +1,57 @@
 import { mangaSources, processedJobs } from '@skald-scan/shared'
 import { and, asc, desc, eq, isNotNull } from 'drizzle-orm'
 import { formatJobError } from './format-job-error'
-import { buildJobClaimMetadata } from './parse-job-metadata'
+import { buildJobClaimMetadata, parseJobMetadata, type ParsedJobMetadata } from './parse-job-metadata'
 import { type D1Binding, useDrizzle } from './drizzle'
 import type { SyncQueueMessage } from './storage'
 
 // Reclaim stuck processing rows after this threshold (15 min).
 // Workers evicted mid-handler (CPU limit, OOM, deploy) leave rows stuck at 'processing'.
-const STUCK_CUTOFF_MS = 15 * 60 * 1000
+export const STUCK_JOB_CUTOFF_MS = 15 * 60 * 1000
+const STUCK_CUTOFF_MS = STUCK_JOB_CUTOFF_MS
+
+export function isJobClaimStale(
+  claimedAt: Date | number | null | undefined,
+  now = Date.now()
+): boolean {
+  if (claimedAt == null) return true
+  const ms = claimedAt instanceof Date ? claimedAt.getTime() : Number(claimedAt)
+  if (!Number.isFinite(ms)) return true
+  return now - ms >= STUCK_JOB_CUTOFF_MS
+}
+
+/**
+ * Find active download-pages jobs whose metadata references this chapter.
+ * Used by sync-range to cancel stale/incomplete work before source takeover.
+ */
+export async function findProcessingJobsForChapter(
+  database: D1Binding,
+  chapterId: string
+): Promise<Array<{ jobId: string, claimedAt: Date | number | null, type: string }>> {
+  const db = useDrizzle(database)
+  const rows = await db.select({
+    jobId: processedJobs.jobId,
+    claimedAt: processedJobs.claimedAt,
+    metadata: processedJobs.metadata
+  })
+    .from(processedJobs)
+    .where(eq(processedJobs.status, 'processing'))
+    .orderBy(desc(processedJobs.claimedAt))
+    .limit(200)
+    .all()
+
+  const matches: Array<{ jobId: string, claimedAt: Date | number | null, type: string }> = []
+  for (const row of rows) {
+    const parsed = parseJobMetadata(row.metadata, 'processing')
+    if (parsed.chapterId !== chapterId) continue
+    matches.push({
+      jobId: row.jobId,
+      claimedAt: row.claimedAt ?? null,
+      type: parsed.type
+    })
+  }
+  return matches
+}
 
 /**
  * Returns the canonical source row for a manga, with syncPriority-aware fallback.
@@ -165,4 +209,39 @@ export const failQueueJob = async (
       })
     })
     .where(eq(processedJobs.jobId, jobId))
+}
+
+export type CancelQueueJobResult =
+  | { ok: true, metadata: ParsedJobMetadata }
+  | { ok: false, reason: 'not_found' | 'not_processing' }
+
+/**
+ * Mark a stuck `processing` job as failed so workers stop treating it as active.
+ * Does not reset related manga/chapter rows — callers handle that separately.
+ */
+export const cancelQueueJob = async (
+  database: D1Binding,
+  jobId: string,
+  reason = 'Cancelled by admin'
+): Promise<CancelQueueJobResult> => {
+  const db = useDrizzle(database)
+  const row = await db.select({
+    status: processedJobs.status,
+    metadata: processedJobs.metadata
+  })
+    .from(processedJobs)
+    .where(eq(processedJobs.jobId, jobId))
+    .get()
+
+  if (!row) {
+    return { ok: false, reason: 'not_found' }
+  }
+  if (row.status !== 'processing') {
+    return { ok: false, reason: 'not_processing' }
+  }
+
+  const metadata = parseJobMetadata(row.metadata, row.status)
+  await failQueueJob(database, jobId, new Error(reason), { cancelled: true })
+
+  return { ok: true, metadata }
 }

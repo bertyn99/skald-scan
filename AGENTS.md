@@ -134,15 +134,22 @@ POST /api/sources/import
   → queue(import-manga)
     → handleImportManga()       fetch metadata via getSource(), insert manga + manga_sources + translations
     → queue(sync-chapters)
-      → handleSyncChapters()    diff remote chapters, insert new ones
-      → queue(download-pages)   per new chapter
-        → handleDownloadPages() download page images to R2
+      → handleSyncChapters()    diff remote chapters; skip chapterNumber+lang already Available/Processing
+      → queue(download-pages)   only for unfinished chapters from this source
+        → handleDownloadPages() download page images to R2 (skips if sibling Available)
 
 POST /api/storage/upload-zip
   → queue(extract-zip)          unzip CBZ from temp R2 key into chapter pages
 
 POST /api/manga/:id/fallback
-  → queue(resolve-fallback)     multi-source discovery via SourceOrchestrator
+  → queue(resolve-fallback)     entity-resolution: search → score → High auto-link / Mid admin review
+  → GET /api/manga/:id/fallback-candidates?jobId=  poll Mid candidates from job metadata
+  → POST /api/manga/:id/sources/link  admin confirms Mid → insert manga_sources + sync-chapters
+
+POST /api/manga/:id/sync-range
+  → redownload chapter range from a linked FULL source
+  → if target chapter is Processing from another source: cancel stale/incomplete download jobs,
+    replace provenance with the new source, then enqueue download-pages
 
 Scheduled (every 30 min via Nitro scheduledTasks)
   → server/tasks/sync-chapters.ts → handleScheduledSync()
@@ -150,6 +157,12 @@ Scheduled (every 30 min via Nitro scheduledTasks)
 ```
 
 Routine sync uses `getSource(sourceId)` from `@skald-scan/sources`. Fallback discovery uses `getSourceOrchestrator()`. Admin MangaDex search (`GET /api/mangadex/search`) uses the shared `MangaDexClient` directly.
+
+**Chapter titles** are normalized via `normalizeChapterTitle()` (`Chapter N` / `Chapter N: subtitle`). Soft-delete clones with **Clean duplicates** (`POST .../prune-duplicate-chapters`).
+
+**Source languages**: `defaultLanguagesForSource()` — EN-only scrapers (FlameComics, MangaHere, …) do not inherit `[en,fr,es,pt]`.
+
+**Local FTS repair** (keeps data): stop `pnpm dev`, then `pnpm db:repair:fts`.
 
 ## Reader → Dashboard proxy
 

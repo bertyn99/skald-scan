@@ -75,7 +75,12 @@
 </template>
 
 <script setup lang="ts">
-useHead({ title: 'Sign in - Skald Scan' })
+useSeoMeta({
+  title: 'Sign in',
+  description: 'Sign in to sync reading progress and your bookshelf on Skald Scan.',
+  ogTitle: 'Sign in | Skald Scan',
+  robots: 'noindex, nofollow'
+})
 
 const { signIn } = useAuthSession()
 const route = useRoute()

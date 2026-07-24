@@ -14,15 +14,17 @@
     :ui="{ body: 'p-0 sm:p-0' }"
   >
     <UTable
+      v-model:row-selection="rowSelection"
       :data="sortedChapters"
       :columns="columns"
+      :get-row-id="(row) => row.id"
     />
   </UCard>
 </template>
 
 <script setup lang="ts">
 import type { ChapterSummary } from '@skald-scan/shared'
-import { ChapterStatus } from '@skald-scan/shared'
+import { ChapterStatus, normalizeChapterTitle } from '@skald-scan/shared'
 import type { TableColumn } from '@nuxt/ui'
 import { h, resolveComponent } from 'vue'
 
@@ -36,9 +38,19 @@ const emit = defineEmits<{
 
 const UBadge = resolveComponent('UBadge')
 const UButton = resolveComponent('UButton')
+const UCheckbox = resolveComponent('UCheckbox')
+
+const rowSelection = defineModel<Record<string, boolean>>('rowSelection', {
+  default: () => ({})
+})
 
 const sortedChapters = computed(() =>
-  [...props.chapters].sort((a, b) => a.chapterNumber - b.chapterNumber)
+  [...props.chapters]
+    .map(chapter => ({
+      ...chapter,
+      title: normalizeChapterTitle(chapter.chapterNumber, chapter.title)
+    }))
+    .sort((a, b) => a.chapterNumber - b.chapterNumber)
 )
 
 function isPreviewable(chapter: ChapterSummary): boolean {
@@ -47,6 +59,27 @@ function isPreviewable(chapter: ChapterSummary): boolean {
 
 const columns: TableColumn<ChapterSummary>[] = [
   {
+    id: 'select',
+    header: ({ table }) => h(UCheckbox, {
+      'modelValue': table.getIsAllPageRowsSelected()
+        ? true
+        : table.getIsSomePageRowsSelected()
+          ? 'indeterminate'
+          : false,
+      'onUpdate:modelValue': (value: boolean | 'indeterminate') => {
+        table.toggleAllPageRowsSelected(!!value)
+      },
+      'aria-label': 'Select all'
+    }),
+    cell: ({ row }) => h(UCheckbox, {
+      'modelValue': row.getIsSelected(),
+      'onUpdate:modelValue': (value: boolean | 'indeterminate') => {
+        row.toggleSelected(!!value)
+      },
+      'aria-label': 'Select row'
+    })
+  },
+  {
     accessorKey: 'chapterNumber',
     header: '#',
     cell: ({ row }) => h('span', { class: 'text-muted tabular-nums' }, row.original.chapterNumber)
@@ -54,7 +87,10 @@ const columns: TableColumn<ChapterSummary>[] = [
   {
     accessorKey: 'title',
     header: 'Title',
-    cell: ({ row }) => h('span', { class: 'font-medium' }, row.original.title)
+    cell: ({ row }) => h('span', {
+      class: 'font-medium block max-w-[12rem] sm:max-w-[18rem] truncate',
+      title: row.original.title
+    }, row.original.title)
   },
   {
     accessorKey: 'language',

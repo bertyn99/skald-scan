@@ -1,7 +1,7 @@
 import { chapters, ChapterStatus, pages } from '@skald-scan/shared'
-import { eq } from 'drizzle-orm'
+import { and, eq, ne } from 'drizzle-orm'
 
-import { coverFetchHeaders } from '../utils/cover'
+import { fetchSourcePageImage } from '../utils/cover'
 import { type D1Binding, useDrizzle } from '../utils/drizzle'
 import { formatJobError } from '../utils/format-job-error'
 import { QueueRetryAfterError } from '../utils/queue-errors'
@@ -52,6 +52,45 @@ export async function handleDownloadPages(
   try {
     await assertSourceRequestAllowed(message.sourceId, rateLimitStore)
 
+    const chapterRow = await db.select({
+      chapterNumber: chapters.chapterNumber,
+      language: chapters.language
+    })
+      .from(chapters)
+      .where(eq(chapters.id, message.chapterId))
+      .get()
+
+    // Bail out of cloned secondary-source downloads when another source already
+    // has this chapter Available (e.g. leftover jobs from pre-dedupe syncs).
+    if (chapterRow) {
+      const sibling = await db.select({ id: chapters.id })
+        .from(chapters)
+        .where(and(
+          eq(chapters.mangaId, message.mangaId),
+          eq(chapters.chapterNumber, chapterRow.chapterNumber),
+          eq(chapters.language, chapterRow.language ?? 'en'),
+          eq(chapters.status, ChapterStatus.Available),
+          ne(chapters.id, message.chapterId)
+        ))
+        .get()
+
+      if (sibling) {
+        await db.update(chapters)
+          .set({ status: ChapterStatus.Unavailable })
+          .where(eq(chapters.id, message.chapterId))
+        await completeQueueJob(env.DB, message.jobId, {
+          skippedDuplicate: true,
+          availableChapterId: sibling.id
+        })
+        logger.info('Skipped download for duplicate chapter', {
+          chapterId: message.chapterId,
+          availableChapterId: sibling.id,
+          chapterNumber: chapterRow.chapterNumber
+        })
+        return
+      }
+    }
+
     await db.update(chapters)
       .set({ status: ChapterStatus.Processing })
       .where(eq(chapters.id, message.chapterId))
@@ -75,19 +114,16 @@ export async function handleDownloadPages(
 
       await assertSourceRequestAllowed(message.sourceId, rateLimitStore)
 
-      const imageResponse = await fetch(page.url, { headers: coverFetchHeaders(page.url) })
-      await handleSourceRateLimitResponse(
-        message.sourceId,
-        rateLimitStore,
-        imageResponse.status,
-        imageResponse.headers.get('retry-after')
-      )
-      if (!imageResponse.ok) {
-        throw new Error(`Failed to fetch page ${pageNumber}: ${imageResponse.status}`)
-      }
-
-      const imageBuffer = await imageResponse.arrayBuffer()
-      const contentType = imageResponse.headers.get('content-type') ?? 'image/webp'
+      const { buffer: imageBuffer, contentType } = await fetchSourcePageImage(page.url, {
+        beforeAssert: async (status, headers) => {
+          await handleSourceRateLimitResponse(
+            message.sourceId,
+            rateLimitStore,
+            status,
+            headers.get('retry-after')
+          )
+        }
+      })
 
       await storePageVariants(env, r2Key, imageBuffer, contentType)
 

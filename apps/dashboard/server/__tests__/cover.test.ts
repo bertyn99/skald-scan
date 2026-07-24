@@ -38,12 +38,21 @@ describe('cover utils', () => {
     expect(isAllowedExternalCoverUrl('https://fmcdn.mangahere.com/cover.jpg')).toBe(true)
   })
 
-  it('adds MangaHere referer and adult cookie', () => {
+  it('adds MangaHere referer, adult cookie, and browser user-agent', () => {
     const headers = coverFetchHeaders(
       'https://fmcdn.mangahere.com/store/manga/1223/cover.jpg'
     )
     expect(headers.Referer).toBe('https://www.mangahere.cc/')
     expect(headers.Cookie).toBe('isAdult=1')
+    expect(headers['User-Agent']).toContain('Mozilla')
+  })
+
+  it('adds MangaPill referer for chapter CDN hosts', () => {
+    const headers = coverFetchHeaders(
+      'https://cdn.readdetectiveconan.com/file/mangap/3399/10010000/1.jpg'
+    )
+    expect(headers.Referer).toBe('https://mangapill.com/')
+    expect(headers['User-Agent']).toContain('Mozilla')
   })
 
   it('falls back to origin referer for unknown hosts', () => {

@@ -38,6 +38,8 @@
     "@nuxt/eslint": "^1.16.0",
     "alchemy": "^0.93.12",
     "eslint": "^10.1.0",
+    "miniflare": "^4.20260616.0",
+    "nitro-cloudflare-dev": "^0.2.2",
     "nitro-test-utils": "^3.0.2",
     "typescript": "^5.8.3",
     "vitest": "^4.1.3",

@@ -135,6 +135,46 @@ describe('ComickSource', () => {
         code: 'NOT_FOUND',
       })
     })
+
+    it('tolerates md_titles as a lang→title object map', async () => {
+      const html = `
+<!DOCTYPE html>
+<html><body>
+<script id="comic-data" type="application/json">
+{"hid":"abc","slug":"star-embracing-swordmaster","title":"Star-Embracing Swordmaster","desc":null,"status":1,"year":2023,"country":"kr","default_thumbnail":null,"md_titles":{"en":"Star-Embracing Swordmaster","ko":"별을 품은 검사"},"md_comic_md_genres":[{"md_genres":{"name":"Action"}}]}
+</script>
+</body></html>`
+      const mockFetch = createMockFetch({
+        '/comic/': () => htmlResponse(html),
+      })
+      const source = new ComickSource({ fetch: mockFetch })
+
+      const manga = await source.getManga('star-embracing-swordmaster')
+
+      expect(manga.title).toBe('Star-Embracing Swordmaster')
+      expect(manga.translations.titles.ko).toBe('별을 품은 검사')
+      expect(manga.translations.altTitles.en).toBeUndefined()
+      expect(manga.tags).toContain('Action')
+    })
+
+    it('tolerates md_titles as a single { title } object', async () => {
+      const html = `
+<!DOCTYPE html>
+<html><body>
+<script id="comic-data" type="application/json">
+{"hid":"abc","slug":"solo","title":"Solo","desc":null,"status":1,"year":null,"country":null,"default_thumbnail":null,"md_titles":{"title":"Solo Leveling"},"md_comic_md_genres":null}
+</script>
+</body></html>`
+      const mockFetch = createMockFetch({
+        '/comic/': () => htmlResponse(html),
+      })
+      const source = new ComickSource({ fetch: mockFetch })
+
+      const manga = await source.getManga('solo')
+
+      expect(manga.translations.titles['ja-ro']).toBe('Solo Leveling')
+      expect(manga.translations.altTitles.en).toBeUndefined()
+    })
   })
 
   describe('getMangaChapters()', () => {

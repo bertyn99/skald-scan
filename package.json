@@ -12,6 +12,7 @@
     "test": "turbo run test",
     "typecheck": "turbo run typecheck",
     "db:reset:local": "bash packages/shared/scripts/reset-local-db.sh",
+    "db:repair:fts": "bash packages/shared/scripts/repair-d1-fts.sh",
     "db:reset:remote": "wrangler d1 execute skald-scan-bertyn-db --remote --file=packages/shared/scripts/reset-d1-remote.sql",
     "deploy:infra": "alchemy deploy --app skald-scan-infra",
     "deploy:apps": "turbo run deploy --ui=stream",
