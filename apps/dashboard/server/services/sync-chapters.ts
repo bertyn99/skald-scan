@@ -192,8 +192,9 @@ export async function handleSyncChapters(
     }
 
     // Enqueue page downloads for every chapter still awaiting pages.
-    // Scrapers (MangaHere, MangaKakalot, etc.) report pagesCount=0 on list pages;
-    // only MangaDex-like APIs provide counts up front.
+    // status=Processing means the chapter row exists but its page images aren't
+    // in R2 yet. True for scrapers (pagesCount=0 on list pages) AND for MangaDex-
+    // like APIs that surface page counts up front (pagesCount>0, no images yet).
     const pendingDownloads = await db.select({
       id: chapters.id,
       sourceChapterId: chapters.sourceChapterId,
@@ -204,8 +205,7 @@ export async function handleSyncChapters(
       .where(and(
         eq(chapters.mangaId, message.mangaId),
         eq(chapters.sourceId, message.sourceId),
-        eq(chapters.status, ChapterStatus.Processing),
-        eq(chapters.pagesCount, 0)
+        eq(chapters.status, ChapterStatus.Processing)
       ))
       .all()
 

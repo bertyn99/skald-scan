@@ -563,4 +563,95 @@ describe('handleSyncChapters', () => {
       sourceChapterId: 'ch-new'
     }))
   })
+
+  it('queues page downloads when source reports pagesCount>0 (MangaDex)', async () => {
+    // Regression: MangaDex is the only source that surfaces real page counts
+    // on the chapter-list endpoint. New chapters arrive with pagesCount>0 but
+    // no images in R2 — they must still dispatch download-pages.
+    const existingForSource: unknown[][] = []
+    const existingForManga: unknown[][] = []
+    const pendingDownloads: unknown[][] = [
+      ['chap-md', 'ch-md', 1, 'en']
+    ]
+    const availableAfter: unknown[][] = []
+
+    const db = createMockD1([])
+    let claimConsumed = false
+
+    function rawForSql(sqlText: string): unknown[][] {
+      const lower = sqlText.toLowerCase()
+      if (lower.includes('from "chapters"') && lower.includes('source_id')) {
+        if (lower.includes('chapter_number') && lower.includes('language') && lower.includes('source_chapter_id')) {
+          return pendingDownloads
+        }
+        if (lower.includes('source_chapter_id') && !lower.includes('chapter_number')) {
+          return existingForSource
+        }
+      }
+      if (lower.includes('from "chapters"') && lower.includes('status')) {
+        return availableAfter
+      }
+      if (lower.includes('from "chapters"')) {
+        return existingForManga
+      }
+      return []
+    }
+
+    vi.mocked(db.prepare).mockImplementation((sqlText?: string) => {
+      const sql = String(sqlText ?? '')
+      return {
+        bind: (...args: unknown[]) => {
+          const isClaim = sql.includes('INSERT INTO processed_jobs')
+          const claimResult = isClaim && !claimConsumed ? { job_id: args[0] } : null
+          if (isClaim && claimResult) claimConsumed = true
+          return {
+            all: vi.fn().mockResolvedValue({ results: [] }),
+            first: vi.fn().mockResolvedValue(
+              claimResult
+              ?? (sql.toLowerCase().includes('manga_sources')
+                ? { languages: '["en"]', last_metadata_refresh_at: null }
+                : null)
+            ),
+            run: vi.fn().mockResolvedValue({ success: true }),
+            raw: vi.fn().mockResolvedValue(rawForSql(sql))
+          }
+        },
+        all: vi.fn().mockResolvedValue({ results: [] }),
+        first: vi.fn().mockResolvedValue(null),
+        run: vi.fn().mockResolvedValue({ success: true }),
+        raw: vi.fn().mockResolvedValue(rawForSql(sql))
+      } as ReturnType<D1Database['prepare']>
+    })
+
+    const queue = createMockQueue()
+    const downloadQueue = createMockQueue()
+
+    mockGetMangaChapters.mockResolvedValue({
+      data: [{
+        id: 'ch-md',
+        title: 'Ch 1',
+        chapterNumber: 1,
+        language: 'en',
+        pagesCount: 8,
+        isUnavailable: false,
+        scanlatorId: null,
+        volume: null,
+        externalUrl: null
+      }],
+      total: 1
+    })
+
+    await handleSyncChapters(
+      { type: 'sync-chapters', jobId: 'job-sync', mangaId: 'm-1', sourceId: 'mangadex', sourceMangaId: 'md-1' },
+      { DB: db, STORAGE: createMockR2(), SYNC_QUEUE: { send: queue.send }, SYNC_DOWNLOAD_QUEUE: { send: downloadQueue.send } }
+    )
+
+    expect(downloadQueue.send).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'download-pages',
+      mangaId: 'm-1',
+      chapterId: 'chap-md',
+      sourceId: 'mangadex',
+      sourceChapterId: 'ch-md'
+    }))
+  })
 })
