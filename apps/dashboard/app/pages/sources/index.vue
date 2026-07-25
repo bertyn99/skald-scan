@@ -230,7 +230,7 @@ async function runDiscovery() {
       title: 'Discovery started',
       message: `Job ${res.jobId} is searching for alternative sources. Check the manga detail page for results.`,
       error: false,
-      libraryLink: `/admin/library/${mangaId}`
+      libraryLink: `/library/${mangaId}`
     }
     toast.add({
       title: 'Fallback discovery started',

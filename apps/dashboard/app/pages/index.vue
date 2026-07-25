@@ -108,7 +108,7 @@
           title="Browse library"
           description="Search, filter, and open manga to manage chapters."
           icon="i-lucide-library"
-          to="/admin/library"
+          to="/library"
           class="max-w-md corners transition-all duration-200 hover:border-primary hover:shadow-[0_0_24px_rgba(217,119,6,0.12)]"
           :ui="{
             title: 'font-display tracking-wide',
@@ -138,25 +138,25 @@ const quickActions = [
     title: 'Upload manga',
     description: 'Add a title manually with cover art and chapter archives.',
     icon: 'i-lucide-upload',
-    to: '/admin/upload'
+    to: '/upload'
   },
   {
     title: 'Import from MangaDex',
     description: 'Pull metadata and chapters from MangaDex or other sources.',
     icon: 'i-lucide-download',
-    to: '/admin/import'
+    to: '/import'
   },
   {
     title: 'Sources',
     description: 'Monitor source health, errors, and ban status across all providers.',
     icon: 'i-lucide-globe',
-    to: '/admin/sources'
+    to: '/sources'
   },
   {
     title: 'Manage users',
     description: 'Review accounts and adjust reader or admin roles.',
     icon: 'i-lucide-users',
-    to: '/admin/users'
+    to: '/users'
   }
 ] as const
 

@@ -164,6 +164,9 @@ describe('handleExtractZip', () => {
     const db = createMockD1([
       { firstResult: { job_id: 'job-fail' } }, // atomic claim succeeds
       { firstResult: { source_id: 'mangadex' } }, // chapter sourceId lookup
+      {}, // chapters → Unavailable
+      { allResult: { results: [] } }, // purgeChapterPartialPages SELECT pages
+      {}, // purgeChapterPartialPages DELETE pages
       { firstResult: null }, // readJobMetadata before failQueueJob
       { onBind: args => capturedBinds.push(args) } // failQueueJob update
     ])
@@ -188,6 +191,7 @@ describe('handleExtractZip', () => {
 
     const db = createMockD1([
       { firstResult: { job_id: 'job-del' } },
+      { firstResult: { source_id: 'comick' } },
       { allResult: { results: [] } } // completeQueueJob
     ])
     const storage = createMockR2({
@@ -212,6 +216,9 @@ describe('handleExtractZip', () => {
     const db = createMockD1([
       { firstResult: { job_id: 'job-empty' } }, // claim
       { firstResult: { source_id: 'mangadex' } }, // chapter sourceId lookup
+      {}, // chapters → Unavailable
+      { allResult: { results: [] } }, // purge SELECT
+      {}, // purge DELETE
       { firstResult: null }, // readJobMetadata before failQueueJob
       { onBind: () => {} } // failQueueJob
     ])
@@ -313,6 +320,8 @@ describe('handleDownloadPages', () => {
       { firstResult: null }, // no Available sibling
       {}, // chapters status update (Processing)
       {}, // chapters status update (Unavailable) on failure
+      { allResult: { results: [] } }, // purge SELECT pages
+      {}, // purge DELETE pages
       { firstResult: null }, // readJobMetadata before failQueueJob
       { onBind: args => capturedBinds.push(args) } // failQueueJob
     ])
@@ -344,6 +353,9 @@ describe('handleDownloadPages', () => {
       { firstResult: { chapter_number: 6, language: 'en' } },
       { firstResult: { id: 'available-sibling' } },
       {}, // mark Unavailable
+      { allResult: { results: [] } }, // findProcessingJobsForChapter
+      { allResult: { results: [] } }, // purge SELECT
+      {}, // purge DELETE
       { allResult: { results: [] } } // completeQueueJob
     ])
 

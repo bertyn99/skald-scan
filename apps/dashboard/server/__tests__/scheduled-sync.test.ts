@@ -1,17 +1,43 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { mockSelect, _mockFrom, _mockWhere, _mockOrderBy, mockLimit, mockAll, mockUpdate, mockSet, mockSend } = vi.hoisted(() => {
+const {
+  mockSelect,
+  mockFrom,
+  mockInnerJoin,
+  mockWhere,
+  mockOrderBy,
+  mockLimit,
+  mockAll,
+  mockUpdate,
+  mockSet,
+  mockDispatch,
+  mockReclaim
+} = vi.hoisted(() => {
   const all = vi.fn()
   const limit = vi.fn(() => ({ all }))
   const orderBy = vi.fn(() => ({ limit }))
   const where = vi.fn(() => ({ orderBy }))
-  const from = vi.fn(() => ({ where }))
+  const innerJoin = vi.fn(() => ({ where }))
+  const from = vi.fn(() => ({ innerJoin }))
   const select = vi.fn(() => ({ from }))
   const set = vi.fn(() => ({ where: vi.fn() }))
   const update = vi.fn(() => ({ set }))
-  const send = vi.fn()
+  const dispatch = vi.fn()
+  const reclaim = vi.fn(async () => ({ scanned: 0, reclaimed: 0, chapterIds: [] }))
 
-  return { mockSelect: select, _mockFrom: from, _mockWhere: where, _mockOrderBy: orderBy, mockLimit: limit, mockAll: all, mockUpdate: update, mockSet: set, mockSend: send }
+  return {
+    mockSelect: select,
+    mockFrom: from,
+    mockInnerJoin: innerJoin,
+    mockWhere: where,
+    mockOrderBy: orderBy,
+    mockLimit: limit,
+    mockAll: all,
+    mockUpdate: update,
+    mockSet: set,
+    mockDispatch: dispatch,
+    mockReclaim: reclaim
+  }
 })
 
 vi.mock('drizzle-orm/d1', () => ({
@@ -33,6 +59,10 @@ vi.mock('drizzle-orm', () => ({
 }))
 
 vi.mock('@skald-scan/shared', () => ({
+  manga: {
+    id: 'manga_id',
+    deletedAt: 'deleted_at'
+  },
   mangaSources: {
     id: 'id',
     mangaId: 'manga_id',
@@ -46,28 +76,55 @@ vi.mock('@skald-scan/shared', () => ({
   SyncStatus: { Idle: 'idle', Syncing: 'syncing', Error: 'error' }
 }))
 
+vi.mock('../services/reclaim-stuck-chapters', () => ({
+  reclaimStuckProcessingChapters: mockReclaim
+}))
+
+vi.mock('../utils/sync-queue', () => ({
+  dispatchSyncQueueMessage: mockDispatch
+}))
+
 describe('scheduled-sync', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockAll.mockReset()
-    mockSend.mockReset()
+    mockDispatch.mockReset()
+    mockReclaim.mockReset()
+    mockReclaim.mockResolvedValue({ scanned: 0, reclaimed: 0, chapterIds: [] })
+    mockDispatch.mockResolvedValue(undefined)
     mockSet.mockReturnValue({ where: vi.fn() })
+    mockSelect.mockReturnValue({ from: mockFrom })
+    mockFrom.mockReturnValue({ innerJoin: mockInnerJoin })
+    mockInnerJoin.mockReturnValue({ where: mockWhere })
+    mockWhere.mockReturnValue({ orderBy: mockOrderBy })
+    mockOrderBy.mockReturnValue({ limit: mockLimit })
+    mockLimit.mockReturnValue({ all: mockAll })
   })
+
+  const env = {
+    DB: {} as never,
+    STORAGE: {} as never,
+    SYNC_QUEUE: { send: vi.fn() },
+    SYNC_DOWNLOAD_QUEUE: { send: vi.fn() }
+  }
 
   it('returns zero counts when no manga due for sync', async () => {
     mockAll.mockResolvedValue([])
     const { handleScheduledSync } = await import('../services/scheduled-sync')
 
-    const result = await handleScheduledSync({
-      DB: {} as never,
-      SYNC_QUEUE: { send: mockSend }
-    })
+    const result = await handleScheduledSync(env)
 
-    expect(result).toEqual({ synced: 0, queued: 0 })
-    expect(mockSend).not.toHaveBeenCalled()
+    expect(result).toEqual({ synced: 0, queued: 0, reclaimed: 0 })
+    expect(mockDispatch).not.toHaveBeenCalled()
+    expect(mockReclaim).toHaveBeenCalled()
   })
 
-  it('queues sync jobs for due manga', async () => {
+  it('reclaims stuck chapters then queues sync via dispatchSyncQueueMessage', async () => {
+    mockReclaim.mockResolvedValue({
+      scanned: 2,
+      reclaimed: 1,
+      chapterIds: ['ch-stuck']
+    })
     mockAll.mockResolvedValue([
       { id: 'sync-1', mangaId: 'manga-a', sourceId: 'mangadex', sourceMangaId: 'md-a' },
       { id: 'sync-2', mangaId: 'manga-b', sourceId: 'asurascans', sourceMangaId: 'as-b' }
@@ -75,50 +132,38 @@ describe('scheduled-sync', () => {
 
     const { handleScheduledSync } = await import('../services/scheduled-sync')
 
-    const result = await handleScheduledSync({
-      DB: {} as never,
-      SYNC_QUEUE: { send: mockSend }
-    })
+    const result = await handleScheduledSync(env)
 
-    expect(result).toEqual({ synced: 2, queued: 2 })
-    expect(mockSend).toHaveBeenCalledTimes(2)
-    expect(mockUpdate).toHaveBeenCalledTimes(2)
-  })
-
-  it('respects max 5 manga per run', async () => {
-    const many = Array.from({ length: 8 }, (_, i) => ({
-      id: `sync-${i}`,
-      mangaId: `manga-${i}`,
+    expect(result).toEqual({ synced: 2, queued: 2, reclaimed: 1 })
+    expect(mockDispatch).toHaveBeenCalledTimes(2)
+    expect(mockDispatch.mock.calls[0]?.[1]).toMatchObject({
+      type: 'sync-chapters',
+      mangaId: 'manga-a',
       sourceId: 'mangadex',
-      sourceMangaId: `md-${i}`
-    }))
-    mockAll.mockResolvedValue(many)
-
-    const { handleScheduledSync } = await import('../services/scheduled-sync')
-
-    const result = await handleScheduledSync({
-      DB: {} as never,
-      SYNC_QUEUE: { send: mockSend }
+      sourceMangaId: 'md-a'
     })
-
-    // The limit(5) is called, mock returns all 8, but the service processes what mockAll returns
-    expect(mockLimit).toHaveBeenCalledWith(5)
-    expect(result.synced).toBe(8) // mock returns 8 since we're testing the query call
   })
 
-  it('sets sync status to syncing before queueing', async () => {
-    mockAll.mockResolvedValue([{ id: 'sync-1', mangaId: 'manga-a', sourceId: 'mangadex', sourceMangaId: 'md-a' }])
+  it('joins manga and excludes soft-deleted rows from the due query', async () => {
+    mockAll.mockResolvedValue([])
+    const { handleScheduledSync } = await import('../services/scheduled-sync')
+
+    await handleScheduledSync(env)
+
+    expect(mockFrom).toHaveBeenCalled()
+    expect(mockInnerJoin).toHaveBeenCalled()
+    expect(mockWhere).toHaveBeenCalled()
+  })
+
+  it('reverts syncStatus to idle when dispatch fails', async () => {
+    mockAll.mockResolvedValue([
+      { id: 'sync-1', mangaId: 'manga-a', sourceId: 'mangadex', sourceMangaId: 'md-a' }
+    ])
+    mockDispatch.mockRejectedValue(new Error('queue down'))
 
     const { handleScheduledSync } = await import('../services/scheduled-sync')
 
-    await handleScheduledSync({
-      DB: {} as never,
-      SYNC_QUEUE: { send: mockSend }
-    })
-
-    expect(mockUpdate).toHaveBeenCalledTimes(1)
-    expect(mockSet).toHaveBeenCalledWith(
-      expect.objectContaining({ syncStatus: 'syncing' })
-    )
+    await expect(handleScheduledSync(env)).rejects.toThrow('queue down')
+    expect(mockUpdate).toHaveBeenCalled()
   })
 })

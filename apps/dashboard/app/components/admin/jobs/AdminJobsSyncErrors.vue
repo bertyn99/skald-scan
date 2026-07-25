@@ -38,7 +38,7 @@ defineProps<{
       >
         <div class="flex flex-wrap items-center gap-2 text-sm">
           <NuxtLink
-            :to="`/admin/library/${item.mangaId}`"
+            :to="`/library/${item.mangaId}`"
             class="font-medium text-primary hover:underline"
           >
             {{ item.mangaId }}

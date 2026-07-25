@@ -19,7 +19,7 @@ function toggleColorMode() {
     >
       <template #header="{ collapsed }">
         <NuxtLink
-          to="/admin"
+          to="/"
           class="flex items-center gap-2.5 min-w-0 text-highlighted"
           :class="collapsed ? 'justify-center w-full' : ''"
         >

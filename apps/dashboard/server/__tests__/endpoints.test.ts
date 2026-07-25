@@ -227,29 +227,41 @@ describe('PUT /api/reading-progress', () => {
 
 describe('GET /api/manga/:mangaId/sync-status', () => {
   it('returns sync row for manga with sync data', async () => {
-    const db = createMockD1([{
-      firstResult: {
-        id: 'sync-1',
-        manga_id: 'manga-1',
-        source_id: 'mangadex',
-        source_manga_id: 'md-1',
-        source_url: null,
-        original_title: null,
-        original_lang: null,
-        match_key: null,
-        per_locale_titles: null,
-        sync_priority: 0,
-        auto_sync_enabled: 1,
-        sync_status: 'idle',
-        last_synced_at: 1000,
-        last_error: null,
-        remote_chapter_count: 42,
-        languages: '["en","fr"]',
-        last_metadata_refresh_at: 2000,
-        created_at: 1000,
-        updated_at: 2000
-      }
-    }])
+    const db = createMockD1([
+      {
+        firstResult: {
+          id: 'sync-1',
+          manga_id: 'manga-1',
+          source_id: 'mangadex',
+          source_manga_id: 'md-1',
+          source_url: null,
+          original_title: null,
+          original_lang: null,
+          match_key: null,
+          per_locale_titles: null,
+          sync_priority: 0,
+          auto_sync_enabled: 1,
+          sync_status: 'idle',
+          last_synced_at: 1000,
+          last_error: null,
+          remote_chapter_count: 42,
+          languages: '["en","fr"]',
+          last_metadata_refresh_at: 2000,
+          created_at: 1000,
+          updated_at: 2000
+        }
+      },
+      {
+        allResult: {
+          results: [
+            { status: 'available', count: 10 },
+            { status: 'processing', count: 2 },
+            { status: 'unavailable', count: 1 }
+          ]
+        }
+      },
+      { firstResult: { count: 1 } }
+    ])
     const event = createReaderEvent({
       env: { DB: db },
       params: { mangaId: 'manga-1' }
@@ -261,7 +273,14 @@ describe('GET /api/manga/:mangaId/sync-status', () => {
       syncStatus: 'idle',
       remoteChapterCount: 42,
       autoSyncEnabled: true,
-      languages: '["en","fr"]'
+      languages: '["en","fr"]',
+      chapterSummary: {
+        available: 10,
+        processing: 2,
+        unavailable: 1,
+        stuckProcessing: 1,
+        total: 13
+      }
     })
   })
 

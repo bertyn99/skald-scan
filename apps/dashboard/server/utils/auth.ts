@@ -10,6 +10,7 @@ import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { bearer } from 'better-auth/plugins'
 import { memoryAdapter } from 'better-auth/adapters/memory'
 import type { H3Event } from 'h3'
+import { getRequestURL } from 'h3'
 
 import { type D1Binding, useDrizzle } from './drizzle'
 
@@ -56,9 +57,33 @@ const createDatabaseAdapter = (env?: AuthCloudflareEnv) => {
   })
 }
 
-export const createAuth = (env?: AuthCloudflareEnv) => {
-  const readerUrl = env?.READER_URL ?? process.env.READER_URL ?? 'http://localhost:3001'
-  const dashboardUrl = env?.BETTER_AUTH_URL ?? process.env.BETTER_AUTH_URL ?? 'http://localhost:3000'
+const PROD_READER_URL = 'https://skaldscan.com'
+
+function resolveAuthBaseUrl(configured: string | undefined, requestOrigin: string, devFallback: string): string {
+  if (!configured || configured.includes('localhost')) {
+    return requestOrigin.startsWith('http') ? requestOrigin : devFallback
+  }
+  return configured
+}
+
+function resolveReaderUrl(configured: string | undefined, requestOrigin?: string): string {
+  if (configured && !configured.includes('localhost')) {
+    return configured
+  }
+  if (requestOrigin?.includes('localhost')) {
+    return 'http://localhost:3001'
+  }
+  return PROD_READER_URL
+}
+
+export const createAuth = (env?: AuthCloudflareEnv, requestOrigin?: string) => {
+  const devDashboardFallback = 'http://localhost:3000'
+  const configuredDashboard = env?.BETTER_AUTH_URL ?? process.env.BETTER_AUTH_URL
+  const configuredReader = env?.READER_URL ?? process.env.READER_URL
+  const readerUrl = resolveReaderUrl(configuredReader, requestOrigin)
+  const dashboardUrl = requestOrigin
+    ? resolveAuthBaseUrl(configuredDashboard, requestOrigin, devDashboardFallback)
+    : (configuredDashboard ?? devDashboardFallback)
   const secret = env?.BETTER_AUTH_SECRET ?? process.env.BETTER_AUTH_SECRET
   const useSecureCookies = dashboardUrl.startsWith('https://')
 
@@ -168,9 +193,21 @@ const getCloudflareEnv = (event: H3Event): AuthCloudflareEnv | undefined => {
   return maybeContext.cloudflare?.env
 }
 
-export const getAuthFromEvent = (event: H3Event) => createAuth(getCloudflareEnv(event))
+function getRequestOrigin(event: H3Event): string | undefined {
+  if (!event.node?.req) {
+    return undefined
+  }
 
-export const auth = createAuth()
+  try {
+    return getRequestURL(event).origin
+  } catch {
+    return undefined
+  }
+}
+
+export const getAuthFromEvent = (event: H3Event) => {
+  return createAuth(getCloudflareEnv(event), getRequestOrigin(event))
+}
 
 export type DashboardAuth = ReturnType<typeof createAuth>
 export type DashboardAuthSession = DashboardAuth['$Infer']['Session']

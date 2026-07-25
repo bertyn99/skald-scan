@@ -19,9 +19,13 @@ import {
 import { logger } from '../utils/logger'
 import {
   buildPageR2Key,
+  cancelQueueJob,
   claimQueueJob,
   completeQueueJob,
   failQueueJob,
+  findProcessingJobsForChapter,
+  isJobClaimStale,
+  purgeChapterPartialPages,
   type CacheKvBinding,
   type DownloadPagesQueueMessage,
   type StorageBucketBinding
@@ -78,6 +82,17 @@ export async function handleDownloadPages(
         await db.update(chapters)
           .set({ status: ChapterStatus.Unavailable })
           .where(eq(chapters.id, message.chapterId))
+
+        // Cancel other in-flight download jobs for this duplicate chapter.
+        const jobs = await findProcessingJobsForChapter(env.DB, message.chapterId)
+        for (const job of jobs) {
+          if (job.jobId === message.jobId) continue
+          if (!isJobClaimStale(job.claimedAt)) {
+            await cancelQueueJob(env.DB, job.jobId, 'Duplicate chapter superseded by available sibling')
+          }
+        }
+
+        await purgeChapterPartialPages(env, [message.chapterId])
         await completeQueueJob(env.DB, message.jobId, {
           skippedDuplicate: true,
           availableChapterId: sibling.id
@@ -175,6 +190,8 @@ export async function handleDownloadPages(
     await db.update(chapters)
       .set({ status: ChapterStatus.Unavailable })
       .where(eq(chapters.id, message.chapterId))
+
+    await purgeChapterPartialPages(env, [message.chapterId])
 
     await failQueueJob(env.DB, message.jobId, error)
     logger.error('Page download job failed', {

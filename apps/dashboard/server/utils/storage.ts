@@ -272,6 +272,7 @@ export {
   claimQueueJob,
   completeQueueJob,
   failQueueJob,
+  findJobsForChapter,
   findProcessingJobsForChapter,
   getPrimarySourceRow,
   isJobClaimStale,
@@ -281,6 +282,7 @@ export {
 } from './queue-jobs'
 
 export {
+  purgeChapterPartialPages,
   purgeChapterStorage,
   reconcileOrphanedChaptersForDeletedManga,
   softDeleteMangaChapters

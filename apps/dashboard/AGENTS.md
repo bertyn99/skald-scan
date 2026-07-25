@@ -53,7 +53,7 @@ Two routes serve covers; do not conflate them.
 | `GET /api/manga/:id/cover` | Library manga (canonical) | R2-first via `mirrorCoverToR2`; proxy fallback while mirroring |
 | `GET /api/cover/external?url=` | Admin import search previews | Ephemeral proxy only — **never** mirror to R2 |
 
-**Import search UI** (`app/pages/admin/import/`, `ImportCoverImage.vue`) must use `externalCoverProxyUrl()` from `app/utils/mangaCover.ts` — never hotlink provider CDNs in the browser (referer blocks).
+**Import search UI** (`app/pages/import/`, `ImportCoverImage.vue`) must use `externalCoverProxyUrl()` from `app/utils/mangaCover.ts` — never hotlink provider CDNs in the browser (referer blocks).
 
 **Upstream fetch** — all external cover fetches go through `server/utils/cover.ts`:
 
@@ -89,4 +89,4 @@ const event = createAdminEvent({
 
 ## App-side
 
-`app/pages/admin/` and `app/components/admin/` are the admin UI. Browser auth goes through `lib/auth.ts` (`authClient`) which hits `/api/auth/*`. Tailwind v4 + Nuxt UI v4, entry `~/assets/css/main.css`.
+`app/pages/` (library, import, sources, jobs, settings, users) and `app/components/admin/` are the admin UI. Browser auth goes through `lib/auth.ts` (`authClient`) which hits `/api/auth/*`. Tailwind v4 + Nuxt UI v4, entry `~/assets/css/main.css`. Custom domain: `admin.skaldscan.com` (no `/admin` UI path prefix).

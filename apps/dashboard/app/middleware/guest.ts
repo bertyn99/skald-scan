@@ -9,6 +9,6 @@ export default defineNuxtRouteMiddleware(async () => {
   const user = session?.user as { role?: string } | undefined
 
   if (user?.role === 'admin') {
-    return navigateTo('/admin')
+    return navigateTo('/')
   }
 })

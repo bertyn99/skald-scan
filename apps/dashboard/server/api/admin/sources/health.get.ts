@@ -1,5 +1,6 @@
-import { mangaSources, SyncStatus } from '@skald-scan/shared'
+import { manga, mangaSources, SyncStatus } from '@skald-scan/shared'
 import { BUILTIN_SOURCES, createDefaultRegistry } from '@skald-scan/sources'
+import { eq, isNull } from 'drizzle-orm'
 import { defineEventHandler } from 'h3'
 import { useDrizzle, requireAdminRole } from '../../../utils/storage'
 
@@ -10,6 +11,7 @@ export default defineEventHandler(async (event) => {
 
   // No pagination — we aggregate every row in JS below. Cap the scan to avoid
   // unbounded memory growth on libraries with thousands of manga × sources.
+  // Soft-deleted manga keep manga_sources rows; exclude them from health counts.
   const SOURCES_HEALTH_LIMIT = 5_000
 
   const rows = await db.select({
@@ -21,6 +23,8 @@ export default defineEventHandler(async (event) => {
     lastSyncedAt: mangaSources.lastSyncedAt
   })
     .from(mangaSources)
+    .innerJoin(manga, eq(mangaSources.mangaId, manga.id))
+    .where(isNull(manga.deletedAt))
     .limit(SOURCES_HEALTH_LIMIT)
     .all()
 

@@ -150,7 +150,7 @@ const columns: TableColumn<JobRow>[] = [
     cell: ({ row }) => row.original.mangaId
       ? h(UTooltip, { text: row.original.mangaId }, {
         default: () => h(NuxtLink, {
-          to: `/admin/library/${row.original.mangaId}`,
+          to: `/library/${row.original.mangaId}`,
           class: 'text-primary hover:underline text-sm font-mono'
         }, () => shortId(row.original.mangaId!))
       })
@@ -310,7 +310,7 @@ const columns: TableColumn<JobRow>[] = [
           </dt>
           <dd class="mt-0.5">
             <NuxtLink
-              :to="`/admin/library/${detailsTarget.mangaId}`"
+              :to="`/library/${detailsTarget.mangaId}`"
               class="text-primary hover:underline font-mono text-xs break-all"
             >
               {{ detailsTarget.mangaId }}

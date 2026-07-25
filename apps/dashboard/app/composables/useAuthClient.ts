@@ -1,14 +1,28 @@
 import { createDashboardAuthClient } from '../../lib/auth'
 
-// Composable: returns a Better Auth client wired with the absolute dashboard
-// URL from runtimeConfig. Use this in route middleware and plugins instead of
-// importing authClient directly — the bare import has no base URL, which
-// breaks SSR fetches ("Failed to parse URL from /api/auth/get-session").
-//
-// On the client, runtimeConfig.public.dashboardUrl still resolves to the
-// configured origin, so the same composable works on both sides.
+function resolveDashboardBaseUrl(configured: string | undefined, requestOrigin: string): string {
+  if (!configured || configured.includes('localhost')) {
+    return requestOrigin
+  }
+  return configured
+}
+
+// Composable: returns a Better Auth client wired with an absolute dashboard URL.
+// Prefer the live request origin over build-time runtimeConfig so a bad deploy
+// env (localhost baked into NUXT_PUBLIC_DASHBOARD_URL) cannot break prod SSR.
 export function useAuthClient() {
-  const config = useRuntimeConfig()
-  const baseURL = (config.public.dashboardUrl as string | undefined) ?? ''
-  return createDashboardAuthClient(baseURL)
+  if (import.meta.client) {
+    return createDashboardAuthClient(window.location.origin)
+  }
+
+  try {
+    const requestOrigin = useRequestURL().origin
+    const config = useRuntimeConfig()
+    const configured = config.public.dashboardUrl as string | undefined
+    return createDashboardAuthClient(resolveDashboardBaseUrl(configured, requestOrigin))
+  } catch {
+    const config = useRuntimeConfig()
+    const baseURL = (config.public.dashboardUrl as string | undefined) ?? ''
+    return createDashboardAuthClient(baseURL)
+  }
 }

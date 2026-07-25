@@ -1,6 +1,6 @@
 <template>
   <NuxtLink
-    :to="`/admin/library/${manga.id}`"
+    :to="`/library/${manga.id}`"
     class="group block"
   >
     <UCard

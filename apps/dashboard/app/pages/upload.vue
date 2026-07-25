@@ -3,7 +3,7 @@
     <UPageHeader
       title="Upload manga"
       description="Create a new title manually, then attach chapter archives."
-      :links="[{ label: 'Back to library', icon: 'i-lucide-arrow-left', to: '/admin/library', color: 'neutral', variant: 'ghost' }]"
+      :links="[{ label: 'Back to library', icon: 'i-lucide-arrow-left', to: '/library', color: 'neutral', variant: 'ghost' }]"
     />
 
     <UPageBody>
@@ -95,7 +95,7 @@
           </div>
 
           <div class="flex flex-col-reverse sm:flex-row sm:justify-end gap-3 pt-2">
-            <UButton variant="outline" color="neutral" to="/admin/library">
+            <UButton variant="outline" color="neutral" to="/library">
               Cancel
             </UButton>
             <UButton
@@ -112,7 +112,7 @@
               v-else
               color="primary"
               icon="i-lucide-library"
-              :to="`/admin/library/${createdMangaId}`"
+              :to="`/library/${createdMangaId}`"
             >
               Go to manga detail
             </UButton>

@@ -1,5 +1,5 @@
 import type { SetMangaLanguagesRequest } from '@skald-scan/shared'
-import { manga, mangaSources, parseLanguageList } from '@skald-scan/shared'
+import { manga, mangaSources, parseLanguageList, SyncStatus } from '@skald-scan/shared'
 import { and, eq, isNull } from 'drizzle-orm'
 import { createError, defineEventHandler } from 'h3'
 
@@ -26,7 +26,7 @@ export default defineEventHandler(async (event) => {
   const db = useDrizzle(event)
 
   // Ensure manga exists and is not deleted.
-  const target = await db.select({ id: manga.id, mangaDexId: manga.mangaDexId })
+  const target = await db.select({ id: manga.id })
     .from(manga)
     .where(and(eq(manga.id, mangaId), isNull(manga.deletedAt)))
     .get()
@@ -34,40 +34,49 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, statusMessage: 'Manga not found' })
   }
 
-  // Update the primary source row's languages config. Re-sync immediately so the new
-  // language set is mirrored without waiting for the 30-min cron.
+  // Update the primary source row's languages config. Re-sync that source so the
+  // new language set is mirrored without waiting for the 30-min cron.
   const sourceRow = await getPrimarySourceRow(db, mangaId)
   if (!sourceRow) {
     throw createError({ statusCode: 404, statusMessage: 'No source linked to this manga' })
   }
 
   const oldLanguages = sourceRow.languages
+  const oldSyncStatus = sourceRow.syncStatus
+
   await db.update(mangaSources)
-    .set({ languages: languagesJson })
+    .set({
+      languages: languagesJson,
+      syncStatus: SyncStatus.Syncing,
+      lastError: null
+    })
     .where(eq(mangaSources.id, sourceRow.id))
-  if (target.mangaDexId) {
-    try {
-      await dispatchSyncQueueMessage(
-        getSyncQueueRuntimeEnvFromEvent(event),
-        {
-          type: 'sync-chapters',
-          jobId: crypto.randomUUID(),
-          mangaId,
-          sourceId: 'mangadex',
-          sourceMangaId: target.mangaDexId
-        }
-      )
-    } catch (error) {
-      logger.error('Language update sync dispatch failed', {
+
+  try {
+    await dispatchSyncQueueMessage(
+      getSyncQueueRuntimeEnvFromEvent(event),
+      {
+        type: 'sync-chapters',
+        jobId: crypto.randomUUID(),
         mangaId,
-        error: error instanceof Error ? error.message : String(error)
+        sourceId: sourceRow.sourceId,
+        sourceMangaId: sourceRow.sourceMangaId
+      }
+    )
+  } catch (error) {
+    logger.error('Language update sync dispatch failed', {
+      mangaId,
+      sourceId: sourceRow.sourceId,
+      error: error instanceof Error ? error.message : String(error)
+    })
+    await db.update(mangaSources)
+      .set({
+        languages: oldLanguages,
+        syncStatus: oldSyncStatus
       })
-      await db.update(mangaSources)
-        .set({ languages: oldLanguages })
-        .where(eq(mangaSources.id, sourceRow.id))
-      throw createError({ statusCode: 500, statusMessage: 'Failed to queue sync job' })
-    }
+      .where(eq(mangaSources.id, sourceRow.id))
+    throw createError({ statusCode: 500, statusMessage: 'Failed to queue sync job' })
   }
 
-  return { mangaId, languages }
+  return { mangaId, languages, sourceId: sourceRow.sourceId }
 })

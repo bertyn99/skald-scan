@@ -1,24 +1,26 @@
-import { mangaSources, SyncStatus } from '@skald-scan/shared'
+import { manga, mangaSources, SyncStatus } from '@skald-scan/shared'
 import { and, asc, eq, isNotNull, isNull, lt, or } from 'drizzle-orm'
 
+import { reclaimStuckProcessingChapters } from './reclaim-stuck-chapters'
 import { logger } from '../utils/logger'
-import type { SyncQueueMessage } from '../utils/storage'
-import { type D1Binding, useDrizzle } from '../utils/drizzle'
-
-interface QueueBinding {
-  send: (message: SyncQueueMessage) => Promise<void>
-}
+import {
+  dispatchSyncQueueMessage,
+  type SyncQueueRuntimeEnv
+} from '../utils/sync-queue'
+import { useDrizzle } from '../utils/drizzle'
 
 const MAX_MANGA_PER_RUN = 5
 const SYNC_INTERVAL_MS = 30 * 60 * 1000 // 30 minutes
 
 export async function handleScheduledSync(
-  env: { DB: D1Binding, SYNC_QUEUE: QueueBinding }
-): Promise<{ synced: number, queued: number }> {
-  const db = useDrizzle(env.DB)
+  env: SyncQueueRuntimeEnv
+): Promise<{ synced: number, queued: number, reclaimed: number }> {
+  const reclaim = await reclaimStuckProcessingChapters(env)
 
+  const db = useDrizzle(env.DB)
   const cutoff = new Date(Date.now() - SYNC_INTERVAL_MS)
 
+  // Soft-delete leaves manga_sources intact — never schedule sync for deleted manga.
   const due = await db.select({
     id: mangaSources.id,
     mangaId: mangaSources.mangaId,
@@ -26,7 +28,9 @@ export async function handleScheduledSync(
     sourceMangaId: mangaSources.sourceMangaId
   })
     .from(mangaSources)
+    .innerJoin(manga, eq(mangaSources.mangaId, manga.id))
     .where(and(
+      isNull(manga.deletedAt),
       eq(mangaSources.autoSyncEnabled, true),
       isNotNull(mangaSources.syncPriority),
       eq(mangaSources.syncStatus, SyncStatus.Idle),
@@ -37,7 +41,7 @@ export async function handleScheduledSync(
     .all()
 
   if (due.length === 0) {
-    return { synced: 0, queued: 0 }
+    return { synced: 0, queued: 0, reclaimed: reclaim.reclaimed }
   }
 
   for (const record of due) {
@@ -46,7 +50,7 @@ export async function handleScheduledSync(
       .where(eq(mangaSources.id, record.id))
 
     try {
-      await env.SYNC_QUEUE.send({
+      await dispatchSyncQueueMessage(env, {
         jobId: crypto.randomUUID(),
         mangaId: record.mangaId,
         type: 'sync-chapters',
@@ -66,5 +70,5 @@ export async function handleScheduledSync(
     }
   }
 
-  return { synced: due.length, queued: due.length }
+  return { synced: due.length, queued: due.length, reclaimed: reclaim.reclaimed }
 }

@@ -1,5 +1,5 @@
 import { unzipSync } from 'fflate'
-import { chapters, ChapterStatus, pages, SourceId } from '@skald-scan/shared'
+import { chapters, ChapterStatus, pages } from '@skald-scan/shared'
 import { eq } from 'drizzle-orm'
 
 import { type D1Binding, useDrizzle } from '../utils/drizzle'
@@ -9,7 +9,14 @@ import {
   getMediaCdnPublicOrigin,
   purgeChapterPageMediaEdgeCache
 } from '../utils/media-cdn-edge-cache'
-import { buildPageR2Key, claimQueueJob, completeQueueJob, failQueueJob, type StorageBucketBinding } from '../utils/storage'
+import {
+  buildPageR2Key,
+  claimQueueJob,
+  completeQueueJob,
+  failQueueJob,
+  purgeChapterPartialPages,
+  type StorageBucketBinding
+} from '../utils/storage'
 
 export type ExtractZipEnv = {
   DB: D1Binding
@@ -82,16 +89,27 @@ export async function handleExtractZip(
 ): Promise<void> {
   const db = useDrizzle(env.DB)
 
-  if (!(await claimQueueJob(env.DB, message.jobId))) {
+  if (!(await claimQueueJob(env.DB, message.jobId, {
+    type: 'extract-zip',
+    mangaId: message.mangaId,
+    chapterId: message.chapterId
+  }))) {
     return
   }
 
   // Look up the chapter's sourceId so pages are correctly attributed.
+  // Fail closed when the chapter row is missing — never default to MangaDex.
   const chapterRow = await db.select({ sourceId: chapters.sourceId })
     .from(chapters)
     .where(eq(chapters.id, message.chapterId))
     .get()
-  const chapterSourceId = chapterRow?.sourceId ?? SourceId.MangaDex
+  if (!chapterRow?.sourceId) {
+    await failQueueJob(env.DB, message.jobId, new Error(
+      `Chapter ${message.chapterId} not found; cannot attribute ZIP pages`
+    ))
+    throw new Error(`Chapter ${message.chapterId} not found; cannot attribute ZIP pages`)
+  }
+  const chapterSourceId = chapterRow.sourceId
 
   try {
     const zipObject = await env.STORAGE.get(message.tempR2Key)
@@ -168,6 +186,16 @@ export async function handleExtractZip(
 
     await completeQueueJob(env.DB, message.jobId, { pagesCount: pageRows.length })
   } catch (error) {
+    await db.update(chapters)
+      .set({ status: ChapterStatus.Unavailable })
+      .where(eq(chapters.id, message.chapterId))
+
+    await purgeChapterPartialPages(env, [message.chapterId])
+
+    if (env.STORAGE.delete) {
+      await env.STORAGE.delete(message.tempR2Key).catch(() => undefined)
+    }
+
     await failQueueJob(env.DB, message.jobId, error)
 
     logger.error('ZIP extraction job failed', {

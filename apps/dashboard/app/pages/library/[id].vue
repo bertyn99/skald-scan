@@ -283,7 +283,7 @@ const displayCoverUrl = computed(() =>
 )
 
 const breadcrumbItems = computed(() => [
-  { label: 'Library', to: '/admin/library', icon: 'i-lucide-library' },
+  { label: 'Library', to: '/library', icon: 'i-lucide-library' },
   { label: mangaData.value?.title ?? 'Loading...' }
 ])
 
@@ -458,7 +458,7 @@ async function confirmDelete() {
   try {
     await $fetch(`/api/manga/${mangaId}`, { method: 'DELETE' })
     toast.add({ title: 'Manga deleted', color: 'success' })
-    await router.push('/admin/library')
+    await router.push('/library')
   } catch (err) {
     toast.add({ title: 'Delete failed', description: (err as Error).message, color: 'error' })
   } finally {

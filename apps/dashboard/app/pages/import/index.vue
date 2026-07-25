@@ -3,7 +3,7 @@
     <UPageHeader
       title="Import Manga"
       description="Search across 13 manga sources and import titles into your library."
-      :links="[{ label: 'View library', icon: 'i-lucide-library', to: '/admin/library', color: 'neutral', variant: 'outline' }]"
+      :links="[{ label: 'View library', icon: 'i-lucide-library', to: '/library', color: 'neutral', variant: 'outline' }]"
     />
 
     <UPageBody class="space-y-6">
@@ -233,7 +233,7 @@ async function pollImportStatus(jobId: string, title: string, libraryMangaId: st
     }>(`/api/import/status/${jobId}`)
 
     resolvedMangaId = status.mangaId ?? libraryMangaId
-    const libraryLink = `/admin/library/${resolvedMangaId}`
+    const libraryLink = `/library/${resolvedMangaId}`
 
     if (status.status === 'queued' || status.status === 'processing') {
       importStatus.value = {
@@ -284,7 +284,7 @@ async function pollImportStatus(jobId: string, title: string, libraryMangaId: st
     message: 'Chapter downloads are still running. Open the manga to check progress.',
     error: false,
     progress: false,
-    libraryLink: `/admin/library/${resolvedMangaId}`
+    libraryLink: `/library/${resolvedMangaId}`
   }
 }
 
@@ -313,7 +313,7 @@ async function triggerImport(
       message: 'Added to library. Syncing chapters and pages…',
       error: false,
       progress: true,
-      libraryLink: `/admin/library/${response.mangaId}`
+      libraryLink: `/library/${response.mangaId}`
     }
 
     await pollImportStatus(response.jobId, manga.title, response.mangaId)

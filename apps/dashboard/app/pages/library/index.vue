@@ -59,8 +59,8 @@
         description="Import a series from MangaDex or upload files to start building your library."
         variant="subtle"
         :actions="[
-          { label: 'Import from MangaDex', icon: 'i-lucide-download', to: '/admin/import' },
-          { label: 'Upload manga', icon: 'i-lucide-upload', color: 'neutral', variant: 'outline', to: '/admin/upload' }
+          { label: 'Import from MangaDex', icon: 'i-lucide-download', to: '/import' },
+          { label: 'Upload manga', icon: 'i-lucide-upload', color: 'neutral', variant: 'outline', to: '/upload' }
         ]"
       />
 
@@ -110,8 +110,8 @@ definePageMeta({ layout: 'admin', middleware: 'admin' })
 useHead({ title: 'Library — Skald Scan Dashboard' })
 
 const headerLinks: ButtonProps[] = [
-  { label: 'Upload', icon: 'i-lucide-upload', to: '/admin/upload', color: 'neutral', variant: 'outline' },
-  { label: 'Import', icon: 'i-lucide-plus', to: '/admin/import' }
+  { label: 'Upload', icon: 'i-lucide-upload', to: '/upload', color: 'neutral', variant: 'outline' },
+  { label: 'Import', icon: 'i-lucide-plus', to: '/import' }
 ]
 
 const search = ref('')

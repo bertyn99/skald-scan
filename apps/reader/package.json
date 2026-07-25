@@ -11,8 +11,8 @@
     "typecheck": "nuxt typecheck",
     "test": "vitest run",
     "test:watch": "vitest",
-    "deploy": "alchemy deploy --app reader",
-    "destroy": "alchemy destroy --app reader"
+    "deploy": "alchemy deploy --app reader --profile bertyn",
+    "destroy": "alchemy destroy --app reader --profile bertyn"
   },
   "dependencies": {
     "@iconify-json/lucide": "^1.2.100",

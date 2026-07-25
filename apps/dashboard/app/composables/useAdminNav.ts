@@ -7,50 +7,50 @@ export function useAdminNav() {
     {
       label: 'Overview',
       icon: 'i-lucide-layout-dashboard',
-      to: '/admin',
-      active: route.path === '/admin'
+      to: '/',
+      active: route.path === '/'
     },
     {
       label: 'Library',
       icon: 'i-lucide-library',
-      to: '/admin/library',
-      active: route.path.startsWith('/admin/library')
+      to: '/library',
+      active: route.path.startsWith('/library')
     },
     {
       label: 'Upload',
       icon: 'i-lucide-upload',
-      to: '/admin/upload',
-      active: route.path === '/admin/upload'
+      to: '/upload',
+      active: route.path === '/upload'
     },
     {
       label: 'Import',
       icon: 'i-lucide-download',
-      to: '/admin/import',
-      active: route.path.startsWith('/admin/import')
+      to: '/import',
+      active: route.path.startsWith('/import')
     },
     {
       label: 'Sources',
       icon: 'i-lucide-globe',
-      to: '/admin/sources',
-      active: route.path.startsWith('/admin/sources')
+      to: '/sources',
+      active: route.path.startsWith('/sources')
     },
     {
       label: 'Jobs',
       icon: 'i-lucide-list-checks',
-      to: '/admin/jobs',
-      active: route.path.startsWith('/admin/jobs')
+      to: '/jobs',
+      active: route.path.startsWith('/jobs')
     },
     {
       label: 'Settings',
       icon: 'i-lucide-settings',
-      to: '/admin/settings',
-      active: route.path.startsWith('/admin/settings')
+      to: '/settings',
+      active: route.path.startsWith('/settings')
     },
     {
       label: 'Users',
       icon: 'i-lucide-users',
-      to: '/admin/users',
-      active: route.path.startsWith('/admin/users')
+      to: '/users',
+      active: route.path.startsWith('/users')
     }
   ])
 

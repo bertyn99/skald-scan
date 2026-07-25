@@ -188,7 +188,7 @@ async function signIn(event: FormSubmitEvent<SignInSchema>) {
       return
     }
 
-    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/admin'
+    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/'
     await navigateTo(redirect)
   } catch (err) {
     errorMessage.value = resolveAuthErrorMessage(err)

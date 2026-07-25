@@ -1,10 +1,22 @@
-import { ChapterStatus, chapters, manga, pages } from '@skald-scan/shared'
+import { ChapterStatus, chapters, manga, pages, buildVariantR2Key } from '@skald-scan/shared'
 import { and, eq, inArray, isNotNull, ne } from 'drizzle-orm'
 import { type D1Binding, useDrizzle } from './drizzle'
 import type { StorageBucketBinding } from './storage'
+import { DEFAULT_PAGE_VARIANT_WIDTHS } from './image-transform'
 
 const R2_DELETE_CONCURRENCY = 5
 const CHAPTER_ID_CHUNK = 90
+
+function expandR2KeysWithVariants(baseKeys: string[]): string[] {
+  const keys = new Set<string>()
+  for (const baseKey of baseKeys) {
+    keys.add(baseKey)
+    for (const width of DEFAULT_PAGE_VARIANT_WIDTHS) {
+      keys.add(buildVariantR2Key(baseKey, width))
+    }
+  }
+  return [...keys]
+}
 
 // Reclaims R2 objects + hard-deletes page rows for chapters being soft-deleted.
 // Cascade FK only fires on chapter HARD delete, so callers that mark chapters
@@ -33,15 +45,17 @@ export const purgeChapterStorage = async (
     }
   }
 
+  const allKeys = expandR2KeysWithVariants(keysToDelete)
+
   if (!env.STORAGE.delete) {
     console.warn(JSON.stringify({
       level: 'warn',
       message: 'STORAGE.delete unavailable; R2 objects orphaned',
-      count: keysToDelete.length
+      count: allKeys.length
     }))
   } else {
-    for (let i = 0; i < keysToDelete.length; i += R2_DELETE_CONCURRENCY) {
-      const batch = keysToDelete.slice(i, i + R2_DELETE_CONCURRENCY)
+    for (let i = 0; i < allKeys.length; i += R2_DELETE_CONCURRENCY) {
+      const batch = allKeys.slice(i, i + R2_DELETE_CONCURRENCY)
       await Promise.all(batch.map(key =>
         env.STORAGE.delete!(key).catch((err) => {
           console.warn(JSON.stringify({
@@ -60,6 +74,10 @@ export const purgeChapterStorage = async (
     await db.delete(pages).where(inArray(pages.chapterId, chunk))
   }
 }
+
+/** Alias used by download/extract failure paths — same implementation. */
+export const purgeChapterPartialPages = purgeChapterStorage
+
 
 // Soft-deletes all non-unavailable chapters for the given manga ids and reclaims storage.
 export const softDeleteMangaChapters = async (

@@ -1,6 +1,6 @@
 import { describe, expect, expectTypeOf, it } from 'vitest'
 
-import { auth, createAuth } from '../utils/auth'
+import { createAuth } from '../utils/auth'
 import authHandler from '../api/auth/[...]'
 import authMiddleware from '../middleware/auth'
 import type { DashboardAuthSession } from '../utils/auth'
@@ -21,7 +21,6 @@ describe('auth scaffold', () => {
 
     expect(authInstance).toBeDefined()
     expect(typeof authInstance.handler).toBe('function')
-    expect(auth).toBeDefined()
 
     expect(authInstance.options.emailAndPassword?.enabled).toBe(true)
     expect(authInstance.options.user?.modelName).toBe('users')

@@ -1,5 +1,5 @@
 import { mangaSources, processedJobs } from '@skald-scan/shared'
-import { and, asc, desc, eq, isNotNull } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNotNull } from 'drizzle-orm'
 import { formatJobError } from './format-job-error'
 import { buildJobClaimMetadata, parseJobMetadata, type ParsedJobMetadata } from './parse-job-metadata'
 import { type D1Binding, useDrizzle } from './drizzle'
@@ -21,6 +21,56 @@ export function isJobClaimStale(
 }
 
 /**
+ * Find download/extract jobs whose metadata references this chapter.
+ * Used by sync-range cancel and stuck-chapter reclaim.
+ */
+export async function findJobsForChapter(
+  database: D1Binding,
+  chapterId: string,
+  statuses: Array<'processing' | 'failed' | 'completed'> = ['processing', 'failed']
+): Promise<Array<{
+  jobId: string
+  claimedAt: Date | number | null
+  type: string
+  status: 'processing' | 'failed' | 'completed'
+}>> {
+  const db = useDrizzle(database)
+  const rows = await db.select({
+    jobId: processedJobs.jobId,
+    claimedAt: processedJobs.claimedAt,
+    metadata: processedJobs.metadata,
+    status: processedJobs.status
+  })
+    .from(processedJobs)
+    .where(inArray(processedJobs.status, statuses))
+    .orderBy(desc(processedJobs.claimedAt))
+    .limit(200)
+    .all()
+
+  const matches: Array<{
+    jobId: string
+    claimedAt: Date | number | null
+    type: string
+    status: 'processing' | 'failed' | 'completed'
+  }> = []
+
+  for (const row of rows) {
+    if (row.status !== 'processing' && row.status !== 'failed' && row.status !== 'completed') {
+      continue
+    }
+    const parsed = parseJobMetadata(row.metadata, row.status)
+    if (parsed.chapterId !== chapterId) continue
+    matches.push({
+      jobId: row.jobId,
+      claimedAt: row.claimedAt ?? null,
+      type: parsed.type,
+      status: row.status
+    })
+  }
+  return matches
+}
+
+/**
  * Find active download-pages jobs whose metadata references this chapter.
  * Used by sync-range to cancel stale/incomplete work before source takeover.
  */
@@ -28,29 +78,8 @@ export async function findProcessingJobsForChapter(
   database: D1Binding,
   chapterId: string
 ): Promise<Array<{ jobId: string, claimedAt: Date | number | null, type: string }>> {
-  const db = useDrizzle(database)
-  const rows = await db.select({
-    jobId: processedJobs.jobId,
-    claimedAt: processedJobs.claimedAt,
-    metadata: processedJobs.metadata
-  })
-    .from(processedJobs)
-    .where(eq(processedJobs.status, 'processing'))
-    .orderBy(desc(processedJobs.claimedAt))
-    .limit(200)
-    .all()
-
-  const matches: Array<{ jobId: string, claimedAt: Date | number | null, type: string }> = []
-  for (const row of rows) {
-    const parsed = parseJobMetadata(row.metadata, 'processing')
-    if (parsed.chapterId !== chapterId) continue
-    matches.push({
-      jobId: row.jobId,
-      claimedAt: row.claimedAt ?? null,
-      type: parsed.type
-    })
-  }
-  return matches
+  const jobs = await findJobsForChapter(database, chapterId, ['processing'])
+  return jobs.map(({ jobId, claimedAt, type }) => ({ jobId, claimedAt, type }))
 }
 
 /**

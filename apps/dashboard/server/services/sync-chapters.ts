@@ -21,6 +21,8 @@ import {
   claimQueueJob,
   completeQueueJob,
   failQueueJob,
+  findProcessingJobsForChapter,
+  isJobClaimStale,
   purgeChapterStorage,
   type SyncChaptersQueueMessage
 } from '../utils/storage'
@@ -229,9 +231,19 @@ export async function handleSyncChapters(
       return !stillAvailableKeys.has(chapterLangKey(ch.chapterNumber, ch.language))
     })
 
+    // Coalesce: skip chapters that already have a fresh download-pages job.
     await Promise.all(toDownload
-      .map(ch =>
-        dispatchSyncQueueMessage(env, {
+      .map(async (ch) => {
+        const existingJobs = await findProcessingJobsForChapter(env.DB, ch.id)
+        if (existingJobs.some(job => !isJobClaimStale(job.claimedAt))) {
+          logger.info('Skipping download dispatch; chapter already has active job', {
+            chapterId: ch.id,
+            mangaId: message.mangaId
+          })
+          return
+        }
+
+        await dispatchSyncQueueMessage(env, {
           type: 'download-pages',
           jobId: crypto.randomUUID(),
           mangaId: message.mangaId,
@@ -245,7 +257,7 @@ export async function handleSyncChapters(
             error: String(error)
           })
         })
-      ))
+      }))
 
     // Soft-delete chapters that no longer exist remotely across ANY language.
     const sourceChapterIds = new Set(allChapters.map(ch => ch.id))

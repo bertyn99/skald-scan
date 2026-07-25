@@ -6,9 +6,34 @@ const app = await alchemy("dashboard", {
   password: process.env.ALCHEMY_PASSWORD ?? "dev-only-alchemy-password",
 });
 
+const dashboardUrl = app.local
+  ? (process.env.BETTER_AUTH_URL ?? "http://localhost:3000")
+  : (process.env.BETTER_AUTH_URL ?? "https://admin.skaldscan.com");
+
+const readerUrl = app.local
+  ? (process.env.READER_URL ?? "http://localhost:3001")
+  : (process.env.READER_URL ?? "https://skaldscan.com");
+
 export const dashboard = await Nuxt("dashboard", {
   name: `skald-scan-${app.stage}-dashboard`,
   limits: { cpu_ms: 300_000 },
+  ...(app.local
+    ? {}
+    : {
+        domains: [
+          {
+            domainName: "admin.skaldscan.com",
+            adopt: true,
+          },
+        ],
+        build: {
+          env: {
+            BETTER_AUTH_URL: dashboardUrl,
+            READER_URL: readerUrl,
+            NUXT_PUBLIC_DASHBOARD_URL: dashboardUrl,
+          },
+        },
+      }),
   bindings: {
     DB: db,
     STORAGE: storage,
@@ -18,8 +43,8 @@ export const dashboard = await Nuxt("dashboard", {
     BETTER_AUTH_SECRET: alchemy.secret(
       process.env.BETTER_AUTH_SECRET ?? "dev-only-secret-change-me"
     ),
-    BETTER_AUTH_URL: process.env.BETTER_AUTH_URL ?? "http://localhost:3000",
-    READER_URL: process.env.READER_URL ?? "http://localhost:3001",
+    BETTER_AUTH_URL: dashboardUrl,
+    READER_URL: readerUrl,
     SEED_ADMIN_EMAIL: process.env.SEED_ADMIN_EMAIL ?? "admin@skald-scan.test",
     SEED_ADMIN_PASSWORD: process.env.SEED_ADMIN_PASSWORD ?? "SkaldAdmin123!",
     SEED_ADMIN_NAME: process.env.SEED_ADMIN_NAME ?? "Skald Admin",
