@@ -19,16 +19,30 @@
       </div>
 
       <UCard class="clip-cut-sm">
-        <form
+        <UAlert
+          v-if="authError"
+          color="error"
+          variant="outline"
+          icon="i-lucide-alert-circle"
+          :title="authError"
+          class="mb-4"
+        />
+        <UForm
+          ref="form"
+          :state="formState"
+          :schema="schema"
           class="space-y-4"
-          @submit.prevent="submit"
+          :loading-auto="false"
+          :validate-on="['blur', 'change']"
+          @submit="submit"
         >
           <UFormField
             label="Email"
+            name="email"
             required
           >
             <UInput
-              v-model="email"
+              v-model="formState.email"
               type="email"
               autocomplete="email"
               class="w-full"
@@ -36,21 +50,16 @@
           </UFormField>
           <UFormField
             label="Password"
+            name="password"
             required
           >
             <UInput
-              v-model="password"
+              v-model="formState.password"
               type="password"
               autocomplete="current-password"
               class="w-full"
             />
           </UFormField>
-          <UAlert
-            v-if="errorMessage"
-            color="error"
-            variant="subtle"
-            :title="errorMessage"
-          />
           <ReaderRavenButton
             type="submit"
             block
@@ -68,13 +77,16 @@
               Sign up
             </NuxtLink>
           </p>
-        </form>
+        </UForm>
       </UCard>
     </UContainer>
   </div>
 </template>
 
 <script setup lang="ts">
+import * as z from 'zod'
+import type { FormSubmitEvent } from '@nuxt/ui'
+
 useSeoMeta({
   title: 'Sign in',
   description: 'Sign in to sync reading progress and your bookshelf on Skald Scan.',
@@ -82,22 +94,72 @@ useSeoMeta({
   robots: 'noindex, nofollow'
 })
 
-const { signIn } = useAuthSession()
-const route = useRoute()
-const email = ref('')
-const password = ref('')
-const loading = ref(false)
-const errorMessage = ref('')
+definePageMeta({ ssr: false })
 
-async function submit() {
+const route = useRoute()
+const toast = useToast()
+const { signIn } = useAuthSession()
+const form = useTemplateRef('form')
+
+const schema = z.object({
+  email: z.string().min(1, 'Email is required').email('Enter a valid email'),
+  password: z.string().min(1, 'Password is required')
+})
+
+type SignInSchema = z.output<typeof schema>
+
+const formState = reactive<SignInSchema>({
+  email: '',
+  password: ''
+})
+
+const loading = ref(false)
+const authError = ref('')
+
+function resolveAuthErrorMessage(error: unknown): string {
+  if (error && typeof error === 'object') {
+    const record = error as { message?: string; code?: string }
+    if (record.message) {
+      return record.message
+    }
+    if (record.code === 'INVALID_EMAIL_OR_PASSWORD') {
+      return 'Invalid email or password'
+    }
+  }
+  if (error instanceof Error && error.message) {
+    return error.message
+  }
+  return 'Sign in failed'
+}
+
+function setAuthError(message: string) {
+  authError.value = message
+  form.value?.setErrors([{ name: 'password', message }])
+  toast.add({
+    title: 'Sign in failed',
+    description: message,
+    color: 'error',
+    icon: 'i-lucide-alert-circle'
+  })
+}
+
+async function submit(event: FormSubmitEvent<SignInSchema>) {
   loading.value = true
-  errorMessage.value = ''
+  authError.value = ''
+  form.value?.clear('password')
+
+  const { email, password } = event.data
+
   try {
-    await signIn(email.value, password.value)
+    const { error } = await signIn(email.trim(), password)
+    if (error) {
+      setAuthError(error)
+      return
+    }
     const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/library'
     await navigateTo(redirect)
   } catch (err) {
-    errorMessage.value = (err as Error).message
+    setAuthError(resolveAuthErrorMessage(err))
   } finally {
     loading.value = false
   }

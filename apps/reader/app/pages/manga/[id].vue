@@ -29,14 +29,22 @@
     </div>
 
     <UEmpty
-      v-else-if="error"
+      v-else-if="error && !offlineMode"
       icon="i-lucide-alert-circle"
       title="Failed to load manga"
       description="This title could not be fetched from the archive."
       :actions="[{ label: 'Retry', icon: 'i-lucide-refresh-cw', onClick: () => refresh() }]"
     />
 
-    <template v-else-if="mangaData">
+    <UEmpty
+      v-else-if="offlineMode && offlineChapters.length === 0"
+      icon="i-lucide-wifi-off"
+      title="No offline chapters"
+      description="You have not downloaded any chapters for this title yet."
+      :actions="[{ label: 'Open downloads', icon: 'i-lucide-download', to: '/downloads' }]"
+    />
+
+    <template v-else-if="mangaData || offlineMode">
       <div class="flex flex-col md:flex-row gap-8 md:gap-10">
         <div class="shrink-0 mx-auto md:mx-0">
           <div class="corners scanline relative w-[11rem] sm:w-[13rem] md:w-[14rem] max-w-[45vw] overflow-hidden bg-hud aspect-[2/3]">
@@ -45,7 +53,7 @@
             <img
               v-if="displayCoverUrl"
               :src="displayCoverUrl"
-              :alt="mangaData.title"
+              :alt="displayTitle"
               class="absolute inset-0 w-full h-full object-cover"
             >
             <div
@@ -65,10 +73,10 @@
           <div class="flex items-start justify-between gap-4 flex-wrap">
             <div class="space-y-2 min-w-0">
               <h1 class="font-display text-3xl md:text-4xl font-bold tracking-tight text-highlighted">
-                {{ mangaData.title }}
+                {{ displayTitle }}
               </h1>
               <div
-                v-if="mangaData.author"
+                v-if="mangaData?.author"
                 class="text-sm text-muted"
               >
                 <UIcon
@@ -102,6 +110,7 @@
                 :to="`/auth/sign-in?redirect=${encodeURIComponent(route.fullPath)}`"
               />
               <ReaderStatusBadge
+                v-if="mangaData"
                 :status="mangaData.status"
                 size="md"
               />
@@ -109,19 +118,22 @@
           </div>
 
           <p
-            v-if="mangaData.description"
+            v-if="mangaData?.description"
             class="text-sm text-muted leading-relaxed max-w-[65ch]"
           >
             {{ mangaData.description }}
           </p>
 
-          <div class="flex flex-wrap items-center gap-4 font-mono text-xs uppercase tracking-wide text-muted">
+          <div
+            v-if="mangaData"
+            class="flex flex-wrap items-center gap-4 font-mono text-xs uppercase tracking-wide text-muted"
+          >
             <span>{{ mangaData.chapterCount }} chapters</span>
             <span>Updated {{ formatDate(mangaData.updatedAt) }}</span>
           </div>
 
           <div
-            v-if="mangaData.tags"
+            v-if="mangaData?.tags"
             class="flex flex-wrap gap-1.5"
           >
             <UBadge
@@ -140,7 +152,7 @@
             class="pt-2"
           >
             <ReaderRavenButton
-              :to="`/read/${mangaData.id}/${filteredChapters[0].id}`"
+              :to="`/read/${mangaData?.id ?? mangaId}/${filteredChapters[0].id}`"
               color="primary"
               icon="i-lucide-book-open"
               glow
@@ -179,7 +191,16 @@
         </div>
 
         <UAlert
-          v-if="languageFallback"
+          v-if="offlineMode"
+          color="neutral"
+          variant="subtle"
+          icon="i-lucide-wifi-off"
+          title="Offline mode"
+          description="Showing downloaded chapters only."
+        />
+
+        <UAlert
+          v-else-if="languageFallback"
           color="neutral"
           variant="subtle"
           icon="i-lucide-languages"
@@ -205,7 +226,7 @@
             class="flex items-center justify-between gap-3 px-4 py-3 hover:bg-muted/60 transition-colors border-l-2 border-transparent hover:border-primary"
           >
             <NuxtLink
-              :to="`/read/${mangaData.id}/${chapter.id}`"
+              :to="`/read/${mangaData?.id ?? mangaId}/${chapter.id}`"
               class="flex flex-1 items-center gap-3 min-w-0 group"
             >
               <span class="font-mono text-sm text-muted w-10 shrink-0">{{ chapter.chapterNumber }}</span>
@@ -216,7 +237,8 @@
               @click.stop
             >
               <ReaderOfflineBadge
-                :manga-id="mangaData.id"
+                v-if="loggedIn"
+                :manga-id="mangaData?.id ?? mangaId"
                 :chapter-id="chapter.id"
               />
               <span class="hidden sm:inline font-mono text-xs text-muted">{{ chapter.pagesCount }} pg</span>
@@ -228,7 +250,8 @@
                 {{ chapter.language.toUpperCase() }}
               </UBadge>
               <ReaderDownloadButton
-                :manga-id="mangaData.id"
+                v-if="loggedIn"
+                :manga-id="mangaData?.id ?? mangaId"
                 :chapter-id="chapter.id"
                 show-label
               />
@@ -243,12 +266,14 @@
 <script setup lang="ts">
 import type { MangaFull, ChapterSummary } from '@skald-scan/shared'
 import { Language } from '@skald-scan/shared'
+import type { ChapterCacheMeta } from '~/composables/useOfflineCache'
 import { mangaCoverUrl } from '~/utils/mangaCover'
 
 const route = useRoute()
 const mangaId = route.params.id as string
 
 const { loggedIn } = useAuthSession()
+const { isOnline, listCachedChapters } = useOfflineCache()
 const { fetchSavedStatus, setSaved } = useMyLibrary()
 const savedInLibrary = ref(false)
 const savingLibrary = ref(false)
@@ -301,17 +326,49 @@ const selectedLanguage = computed<string>(() => routeLang.value ?? readerLanguag
 
 const { data: response, pending, error, refresh } = await useFetch<{ manga: MangaFull, chapters: ChapterSummary[] }>(
   () => `/api/proxy/manga/${mangaId}`,
-  { query: { lang: selectedLanguage } }
+  { query: { lang: selectedLanguage }, server: false }
 )
 
+const offlineChapters = ref<ChapterCacheMeta[]>([])
+const offlineMode = computed(() => !isOnline.value)
+
+async function refreshOfflineChapters() {
+  const all = await listCachedChapters()
+  offlineChapters.value = all
+    .filter(c => c.mangaId === mangaId)
+    .sort((a, b) => (a.chapterNumber ?? 0) - (b.chapterNumber ?? 0))
+}
+
+watch([isOnline, error], () => {
+  if (offlineMode.value) {
+    refreshOfflineChapters()
+  }
+}, { immediate: true })
+
 const mangaData = computed(() => response.value?.manga)
-const displayCoverUrl = computed(() =>
-  mangaData.value ? mangaCoverUrl(mangaData.value.id, mangaData.value.coverUrl) : null
-)
+const displayTitle = computed(() => {
+  if (mangaData.value?.title) return mangaData.value.title
+  return offlineChapters.value[0]?.mangaTitle ?? 'Manga'
+})
+const displayCoverUrl = computed(() => {
+  if (mangaData.value) return mangaCoverUrl(mangaData.value.id, mangaData.value.coverUrl)
+  const cover = offlineChapters.value[0]?.mangaCoverUrl ?? null
+  return mangaCoverUrl(mangaId, cover)
+})
 const chapters = computed(() => response.value?.chapters ?? [])
 const languageFallback = computed(() => Boolean(mangaData.value?.languageFallback))
 
 const filteredChapters = computed(() => {
+  if (offlineMode.value) {
+    return offlineChapters.value.map(meta => ({
+      id: meta.chapterId,
+      chapterNumber: meta.chapterNumber ?? 0,
+      title: meta.chapterTitle ?? 'Chapter',
+      pagesCount: meta.pagesCount ?? 0,
+      language: meta.language ?? Language.En
+    }))
+  }
+
   const list = [...chapters.value].sort((a, b) => a.chapterNumber - b.chapterNumber)
   const inLang = list.filter(c => c.language === selectedLanguage.value)
   return inLang.length > 0 ? inLang : list

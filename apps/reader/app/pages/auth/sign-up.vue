@@ -19,23 +19,40 @@
       </div>
 
       <UCard class="clip-cut-sm">
-        <form
+        <UAlert
+          v-if="authError"
+          color="error"
+          variant="outline"
+          icon="i-lucide-alert-circle"
+          :title="authError"
+          class="mb-4"
+        />
+        <UForm
+          ref="form"
+          :state="formState"
+          :schema="schema"
           class="space-y-4"
-          @submit.prevent="submit"
+          :loading-auto="false"
+          :validate-on="['blur', 'change']"
+          @submit="submit"
         >
-          <UFormField label="Name">
+          <UFormField
+            label="Name"
+            name="name"
+          >
             <UInput
-              v-model="name"
+              v-model="formState.name"
               autocomplete="name"
               class="w-full"
             />
           </UFormField>
           <UFormField
             label="Email"
+            name="email"
             required
           >
             <UInput
-              v-model="email"
+              v-model="formState.email"
               type="email"
               autocomplete="email"
               class="w-full"
@@ -43,21 +60,16 @@
           </UFormField>
           <UFormField
             label="Password"
+            name="password"
             required
           >
             <UInput
-              v-model="password"
+              v-model="formState.password"
               type="password"
               autocomplete="new-password"
               class="w-full"
             />
           </UFormField>
-          <UAlert
-            v-if="errorMessage"
-            color="error"
-            variant="subtle"
-            :title="errorMessage"
-          />
           <ReaderRavenButton
             type="submit"
             block
@@ -75,13 +87,16 @@
               Sign in
             </NuxtLink>
           </p>
-        </form>
+        </UForm>
       </UCard>
     </UContainer>
   </div>
 </template>
 
 <script setup lang="ts">
+import * as z from 'zod'
+import type { FormSubmitEvent } from '@nuxt/ui'
+
 useSeoMeta({
   title: 'Sign up',
   description: 'Create a Skald Scan account to sync reading progress and your bookshelf.',
@@ -89,21 +104,72 @@ useSeoMeta({
   robots: 'noindex, nofollow'
 })
 
-const { signUp } = useAuthSession()
-const email = ref('')
-const password = ref('')
-const name = ref('')
-const loading = ref(false)
-const errorMessage = ref('')
+definePageMeta({ ssr: false })
 
-async function submit() {
+const toast = useToast()
+const { signUp } = useAuthSession()
+const form = useTemplateRef('form')
+
+const schema = z.object({
+  name: z.string().optional(),
+  email: z.string().min(1, 'Email is required').email('Enter a valid email'),
+  password: z.string().min(8, 'Password must be at least 8 characters')
+})
+
+type SignUpSchema = z.output<typeof schema>
+
+const formState = reactive<SignUpSchema>({
+  name: '',
+  email: '',
+  password: ''
+})
+
+const loading = ref(false)
+const authError = ref('')
+
+function resolveAuthErrorMessage(error: unknown): string {
+  if (error && typeof error === 'object') {
+    const record = error as { message?: string; code?: string }
+    if (record.message) {
+      return record.message
+    }
+    if (record.code === 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL') {
+      return 'An account with this email already exists'
+    }
+  }
+  if (error instanceof Error && error.message) {
+    return error.message
+  }
+  return 'Sign up failed'
+}
+
+function setAuthError(message: string) {
+  authError.value = message
+  form.value?.setErrors([{ name: 'password', message }])
+  toast.add({
+    title: 'Sign up failed',
+    description: message,
+    color: 'error',
+    icon: 'i-lucide-alert-circle'
+  })
+}
+
+async function submit(event: FormSubmitEvent<SignUpSchema>) {
   loading.value = true
-  errorMessage.value = ''
+  authError.value = ''
+  form.value?.clear('password')
+
+  const { email, password, name } = event.data
+
   try {
-    await signUp(email.value, password.value, name.value || undefined)
+    const { error } = await signUp(email.trim(), password, name?.trim() || undefined)
+    if (error) {
+      setAuthError(error)
+      return
+    }
     await navigateTo('/library')
   } catch (err) {
-    errorMessage.value = (err as Error).message
+    setAuthError(resolveAuthErrorMessage(err))
   } finally {
     loading.value = false
   }

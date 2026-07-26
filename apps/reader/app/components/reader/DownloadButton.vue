@@ -1,5 +1,6 @@
 <template>
   <ReaderRavenButton
+    v-if="loggedIn"
     v-bind="$attrs"
     variant="ghost"
     :color="onDark ? 'neutral' : 'neutral'"
@@ -7,13 +8,30 @@
     :icon="caching ? 'i-lucide-loader-circle' : 'i-lucide-download'"
     size="sm"
     :loading="downloading || caching"
-    :aria-label="cached ? 'Chapter available offline' : 'Download chapter'"
+    :aria-label="cached ? 'Chapter available offline' : 'Download chapter for offline'"
     @click.stop="download"
   >
     <span
       v-if="showLabel"
       class="hidden sm:inline"
     >{{ cached ? 'Offline' : 'Download' }}</span>
+  </ReaderRavenButton>
+  <ReaderRavenButton
+    v-else
+    v-bind="$attrs"
+    variant="ghost"
+    :color="onDark ? 'neutral' : 'neutral'"
+    :class="buttonClass"
+    icon="i-lucide-download"
+    size="sm"
+    aria-label="Sign in to download for offline"
+    :to="signInUrl"
+    @click.stop
+  >
+    <span
+      v-if="showLabel"
+      class="hidden sm:inline"
+    >Download</span>
   </ReaderRavenButton>
 </template>
 
@@ -29,12 +47,18 @@ const props = withDefaults(defineProps<{
   showLabel: false
 })
 
+const route = useRoute()
+const { loggedIn } = useAuthSession()
 const { cacheChapter, isCached } = useOfflineCache()
 
 const downloading = ref(false)
 const caching = ref(false)
 
 const cached = computed(() => isCached(props.mangaId, props.chapterId))
+
+const signInUrl = computed(() =>
+  `/auth/sign-in?redirect=${encodeURIComponent(route.fullPath)}`
+)
 
 const buttonClass = computed(() => {
   if (props.onDark) {
@@ -44,6 +68,8 @@ const buttonClass = computed(() => {
 })
 
 async function download() {
+  if (!loggedIn.value) return
+
   downloading.value = true
   try {
     const response = await fetch(`/api/proxy/manga/${props.mangaId}/chapters/${props.chapterId}/download`)
@@ -61,9 +87,19 @@ async function download() {
 
     if (!isCached(props.mangaId, props.chapterId)) {
       caching.value = true
-      cacheChapter(props.mangaId, props.chapterId).finally(() => {
+      try {
+        await cacheChapter(props.mangaId, props.chapterId)
+      } catch (error) {
+        const toast = useToast()
+        toast.add({
+          title: 'Offline save failed',
+          description: error instanceof Error ? error.message : 'Please try again.',
+          color: 'error',
+          icon: 'i-lucide-alert-circle'
+        })
+      } finally {
         caching.value = false
-      })
+      }
     }
   } catch (error) {
     const toast = useToast()

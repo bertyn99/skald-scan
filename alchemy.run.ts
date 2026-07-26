@@ -2,10 +2,11 @@ import alchemy from "alchemy";
 import { D1Database, R2Bucket, KVNamespace, Queue } from "alchemy/cloudflare";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { withAlchemyStateStore } from "./alchemy-options.ts";
 
 const repoRoot = fileURLToPath(new URL(".", import.meta.url));
 
-const app = await alchemy("skald-scan-infra");
+const app = await alchemy("skald-scan-infra", withAlchemyStateStore());
 
 export const db = await D1Database("skald-db", {
   name: `skald-scan-${app.stage}-db`,

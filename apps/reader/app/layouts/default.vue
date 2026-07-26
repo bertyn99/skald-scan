@@ -17,7 +17,7 @@ const navItems = computed<NavigationMenuItem[]>(() => [
     active: route.path.startsWith('/browse')
   },
   {
-    label: 'My Library',
+    label: 'Favorites',
     icon: 'i-lucide-star',
     to: '/library',
     active: route.path.startsWith('/library')
@@ -27,12 +27,6 @@ const navItems = computed<NavigationMenuItem[]>(() => [
     icon: 'i-lucide-search',
     to: '/search',
     active: route.path.startsWith('/search')
-  },
-  {
-    label: 'Shelf',
-    icon: 'i-lucide-bookmark',
-    to: '/shelf',
-    active: route.path.startsWith('/shelf')
   }
 ])
 
@@ -44,8 +38,9 @@ const menuItems = computed<DropdownMenuItem[][]>(() => {
         type: 'label'
       }],
       [
-        { label: 'My Library', icon: 'i-lucide-star', to: '/library' },
-        { label: 'Shelf', icon: 'i-lucide-bookmark', to: '/shelf' }
+        { label: 'Favorites', icon: 'i-lucide-star', to: '/library' },
+        { label: 'Continue', icon: 'i-lucide-bookmark', to: '/shelf' },
+        { label: 'Downloads', icon: 'i-lucide-download', to: '/downloads' }
       ],
       [{
         label: 'Sign Out',

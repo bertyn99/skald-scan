@@ -1,8 +1,9 @@
 import alchemy from "alchemy";
 import { Nuxt } from "alchemy/cloudflare";
 import { storage } from "../../alchemy.run.ts";
+import { withAlchemyStateStore } from "../../alchemy-options.ts";
 
-const app = await alchemy("reader");
+const app = await alchemy("reader", withAlchemyStateStore());
 
 const dashboardUrl = app.local
   ? (process.env.NUXT_PUBLIC_DASHBOARD_URL ?? process.env.BETTER_AUTH_URL ?? "http://localhost:3000")

@@ -41,7 +41,7 @@
             to="/library"
             icon="i-lucide-star"
           >
-            My Library
+            Favorites
           </ReaderRavenButton>
         </div>
       </div>

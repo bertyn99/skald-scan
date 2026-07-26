@@ -13,14 +13,17 @@ export function useAuthSession() {
 
   async function signIn(email: string, password: string) {
     const result = await authClient.signIn.email({ email, password })
-    if (result.error) throw new Error(result.error.message)
-    const bearerToken = (result.data as { token?: string } | undefined)?.token
-    if (bearerToken) {
-      token.value = bearerToken
-      localStorage.setItem('skald-auth-token', bearerToken)
-      await hydrateUser()
+    if (result.error) {
+      return { error: result.error.message ?? 'Sign in failed' }
     }
-    return result
+    const bearerToken = (result.data as { token?: string } | undefined)?.token
+    if (!bearerToken) {
+      return { error: 'Sign in succeeded but no session token was returned' }
+    }
+    token.value = bearerToken
+    localStorage.setItem('skald-auth-token', bearerToken)
+    await hydrateUser()
+    return { error: null }
   }
 
   async function signUp(email: string, password: string, name?: string) {
@@ -29,14 +32,17 @@ export function useAuthSession() {
       password,
       name: name ?? email.split('@')[0] ?? 'Reader'
     })
-    if (result.error) throw new Error(result.error.message)
-    const bearerToken = (result.data as { token?: string } | undefined)?.token
-    if (bearerToken) {
-      token.value = bearerToken
-      localStorage.setItem('skald-auth-token', bearerToken)
-      await hydrateUser()
+    if (result.error) {
+      return { error: result.error.message ?? 'Sign up failed' }
     }
-    return result
+    const bearerToken = (result.data as { token?: string } | undefined)?.token
+    if (!bearerToken) {
+      return { error: 'Sign up succeeded but no session token was returned' }
+    }
+    token.value = bearerToken
+    localStorage.setItem('skald-auth-token', bearerToken)
+    await hydrateUser()
+    return { error: null }
   }
 
   async function signOut() {

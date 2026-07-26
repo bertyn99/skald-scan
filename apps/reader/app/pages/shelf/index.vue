@@ -30,7 +30,7 @@
     <UEmpty
       v-else-if="error"
       icon="i-lucide-alert-circle"
-      title="Failed to load shelf"
+      title="Failed to load reading history"
       description="Could not fetch your reading history."
       :actions="[{ label: 'Retry', icon: 'i-lucide-refresh-cw', onClick: loadShelf }]"
     />
@@ -39,7 +39,7 @@
       v-else-if="mangaList.length === 0"
       icon="i-lucide-bookmark"
       title="No reading history yet"
-      description="Start reading to build your shelf."
+      description="Start reading to see your progress here."
       :actions="[{ label: 'Browse catalog', icon: 'i-lucide-compass', to: '/browse' }]"
     />
 
@@ -72,9 +72,9 @@
 import type { MangaListItem } from '@skald-scan/shared'
 
 useSeoMeta({
-  title: 'Shelf',
-  description: 'Continue reading from your Skald Scan bookshelf.',
-  ogTitle: 'Shelf | Skald Scan',
+  title: 'Continue Reading',
+  description: 'Pick up where you left off on Skald Scan.',
+  ogTitle: 'Continue Reading | Skald Scan',
   robots: 'noindex, nofollow'
 })
 

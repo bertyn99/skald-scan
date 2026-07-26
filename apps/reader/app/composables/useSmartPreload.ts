@@ -1,20 +1,14 @@
-import { ref, watch, onScopeDispose, type Ref } from 'vue'
+import { useNetwork } from '@vueuse/core'
 import { useOfflineCache } from './useOfflineCache'
-
-type NetworkInfo = { effectiveType?: string }
-
-function getNetworkEffectiveType(): string | undefined {
-  if (typeof navigator === 'undefined') return undefined
-  const conn = (navigator as Navigator & { connection?: NetworkInfo }).connection
-  return conn?.effectiveType
-}
 
 export function useSmartPreload(
   mangaId: () => string,
   nextChapterId: Ref<string | null>,
   precacheEnabled: Ref<boolean>
 ) {
-  const offlineCache = useOfflineCache()
+  const { loggedIn } = useAuthSession()
+  const { isOnline, cacheChapter } = useOfflineCache()
+  const { effectiveType } = useNetwork()
   const isPreloading = ref(false)
   const preloadedChapterId = ref<string | null>(null)
 
@@ -22,24 +16,25 @@ export function useSmartPreload(
 
   watch(nextChapterId, (chapterId) => {
     if (timer) clearTimeout(timer)
+    if (!loggedIn.value) return
     if (!precacheEnabled.value) return
-    if (!navigator.onLine) return
+    if (!isOnline.value) return
     if (!chapterId) return
 
-    const effectiveType = getNetworkEffectiveType()
-    if (effectiveType === 'slow-2g' || effectiveType === '2g') return
+    if (effectiveType.value === 'slow-2g' || effectiveType.value === '2g') return
 
     isPreloading.value = true
 
     timer = setTimeout(async () => {
-      // Re-check conditions inside timeout — they can change in 2s
-      if (!precacheEnabled.value || !navigator.onLine) {
+      if (!loggedIn.value || !precacheEnabled.value || !isOnline.value) {
         isPreloading.value = false
         return
       }
       try {
-        await offlineCache.cacheChapter(mangaId(), chapterId)
+        await cacheChapter(mangaId(), chapterId)
         preloadedChapterId.value = chapterId
+      } catch {
+        // Preload is best-effort
       } finally {
         isPreloading.value = false
       }

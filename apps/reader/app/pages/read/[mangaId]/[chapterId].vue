@@ -103,21 +103,35 @@
         class="size-12 text-muted"
       />
       <p class="text-muted max-w-sm">
-        <template v-if="mangaError">
+        <template v-if="offlineUnavailable">
+          This chapter is not downloaded. Open your downloads to read saved chapters offline.
+        </template>
+        <template v-else-if="mangaError">
           Could not load this chapter from the archive.
         </template>
         <template v-else>
           This chapter has no pages yet, or it is not in the catalog.
         </template>
       </p>
-      <ReaderRavenButton
-        variant="outline"
-        color="neutral"
-        class="text-white ring-white/30"
-        :to="`/manga/${mangaId}`"
-      >
-        Back to manga
-      </ReaderRavenButton>
+      <div class="flex flex-wrap items-center justify-center gap-2">
+        <ReaderRavenButton
+          v-if="offlineUnavailable"
+          variant="outline"
+          color="neutral"
+          class="text-white ring-white/30"
+          to="/downloads"
+        >
+          Open downloads
+        </ReaderRavenButton>
+        <ReaderRavenButton
+          variant="outline"
+          color="neutral"
+          class="text-white ring-white/30"
+          :to="`/manga/${mangaId}`"
+        >
+          Back to manga
+        </ReaderRavenButton>
+      </div>
     </div>
 
     <!-- Page images -->
@@ -151,6 +165,7 @@
 <script setup lang="ts">
 import { ReadingMode } from '@skald-scan/shared'
 import type { MangaFull, ChapterSummary } from '@skald-scan/shared'
+import type { ChapterCacheMeta } from '~/composables/useOfflineCache'
 
 definePageMeta({ layout: false })
 
@@ -168,6 +183,8 @@ const chapterTitle = ref('')
 const prevChapterId = ref<string | null>(null)
 const nextChapterId = ref<string | null>(null)
 const scrollContainer = ref<HTMLElement | null>(null)
+const usingOfflineMeta = ref(false)
+const offlineUnavailable = ref(false)
 
 let overlayTimer: ReturnType<typeof setTimeout> | null = null
 let scrollTimer: ReturnType<typeof setTimeout> | null = null
@@ -189,6 +206,7 @@ const progressSync = useProgressSync(
 )
 
 const { currentPrefs, fetch: fetchPrefs } = useReadingPreferences(() => mangaId.value)
+const { isOnline, getCachedChapter, listCachedChapters } = useOfflineCache()
 
 const readingMode = useReadingMode(
   computed(() => currentPrefs.value.readingMode),
@@ -217,7 +235,10 @@ const { data: response, pending: mangaPending, error: mangaError } = await useFe
   chapters: ChapterSummary[]
 }>(
   () => dashboardApi(`/manga/${mangaId.value}`),
-  { query: computed(() => ({ lang: language.value })) }
+  {
+    query: computed(() => ({ lang: language.value })),
+    server: false
+  }
 )
 
 useSeoMeta({
@@ -234,13 +255,39 @@ useSeoMeta({
   robots: 'noindex, nofollow'
 })
 
-// Reactive on chapterId — re-runs on cross-chapter navigation
-watchEffect(() => {
-  const chapters = response.value?.chapters
-  if (!chapters?.length) {
+function applyOfflineMeta(meta: ChapterCacheMeta, siblings: ChapterCacheMeta[]) {
+  usingOfflineMeta.value = true
+  offlineUnavailable.value = false
+  chapterNumber.value = meta.chapterNumber ?? 0
+  chapterTitle.value = meta.chapterTitle ?? 'Chapter'
+  totalPages.value = Math.max(0, meta.pagesCount ?? 0)
+
+  const sorted = [...siblings].sort((a, b) => (a.chapterNumber ?? 0) - (b.chapterNumber ?? 0))
+  const idx = sorted.findIndex(c => c.chapterId === meta.chapterId)
+  prevChapterId.value = idx > 0 ? sorted[idx - 1]?.chapterId ?? null : null
+  nextChapterId.value = idx < sorted.length - 1 ? sorted[idx + 1]?.chapterId ?? null : null
+}
+
+async function hydrateFromOfflineCache() {
+  const meta = await getCachedChapter(mangaId.value, chapterId.value)
+  if (!meta) {
+    usingOfflineMeta.value = false
+    offlineUnavailable.value = !isOnline.value
     totalPages.value = 0
     return
   }
+
+  const siblings = (await listCachedChapters()).filter(c => c.mangaId === mangaId.value)
+  applyOfflineMeta(meta, siblings)
+}
+
+watchEffect(() => {
+  const chapters = response.value?.chapters
+  if (!chapters?.length) return
+
+  usingOfflineMeta.value = false
+  offlineUnavailable.value = false
+
   const sorted = [...chapters].sort((a, b) => a.chapterNumber - b.chapterNumber)
   const idx = sorted.findIndex(c => c.id === chapterId.value)
   if (idx === -1) {
@@ -258,11 +305,23 @@ watchEffect(() => {
   nextChapterId.value = idx < sorted.length - 1 ? sorted[idx + 1]?.id ?? null : null
 })
 
-const readerBlocked = computed(() => !mangaPending.value && (mangaError.value || totalPages.value === 0))
+watch([mangaError, mangaPending, chapterId], async () => {
+  if (mangaPending.value) return
+  if (!mangaError.value && response.value?.chapters?.length) return
+  await hydrateFromOfflineCache()
+}, { immediate: true })
+
+const readerBlocked = computed(() => {
+  if (mangaPending.value) return false
+  if (usingOfflineMeta.value && totalPages.value > 0) return false
+  return mangaError.value || totalPages.value === 0
+})
 
 function pageUrl(page: number): string {
   const qualityWidth: Record<string, number> = { low: 400, standard: 800, high: 1200 }
-  const w = qualityWidth[currentPrefs.value.quality] ?? 800
+  const w = usingOfflineMeta.value
+    ? 800
+    : (qualityWidth[currentPrefs.value.quality] ?? 800)
   return `/api/pages/${mangaId.value}/${chapterId.value}/${page}?w=${w}`
 }
 

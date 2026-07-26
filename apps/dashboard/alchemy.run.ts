@@ -1,10 +1,11 @@
 import alchemy from "alchemy";
 import { Nuxt } from "alchemy/cloudflare";
 import { db, storage, cache, syncQueue, syncDlq, syncDownloadQueue, syncDownloadDlq } from "../../alchemy.run.ts";
+import { withAlchemyStateStore } from "../../alchemy-options.ts";
 
-const app = await alchemy("dashboard", {
+const app = await alchemy("dashboard", withAlchemyStateStore({
   password: process.env.ALCHEMY_PASSWORD ?? "dev-only-alchemy-password",
-});
+}));
 
 const dashboardUrl = app.local
   ? (process.env.BETTER_AUTH_URL ?? "http://localhost:3000")
