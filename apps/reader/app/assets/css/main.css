@@ -340,7 +340,8 @@
   transition: opacity 200ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-.scanline:hover::after {
+.scanline:hover::after,
+.group:hover .scanline::after {
   opacity: 1;
   animation: scan-sweep 1.5s ease-in-out;
 }
@@ -353,8 +354,8 @@
   opacity: 0;
   transition: opacity 200ms cubic-bezier(0.4, 0, 0.2, 1);
   background-image:
-    linear-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+    linear-gradient(color-mix(in srgb, var(--color-primary-500) 18%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--color-primary-500) 18%, transparent) 1px, transparent 1px);
   background-size: 20px 20px;
 }
 
@@ -431,8 +432,13 @@ body {
     transition: none;
   }
 
-  .scanline:hover::after {
+  .scanline:hover::after,
+  .group:hover .scanline::after {
     opacity: 0;
     animation: none;
+  }
+
+  .group:hover .cover-grid {
+    opacity: 0;
   }
 }

@@ -115,6 +115,9 @@ export default defineNuxtConfig({
     '/downloads': {
       robots: 'noindex, nofollow'
     },
+    '/profile': {
+      robots: 'noindex, nofollow'
+    },
     '/read/**': {
       robots: 'noindex, nofollow'
     },
@@ -125,7 +128,7 @@ export default defineNuxtConfig({
       sitemap: { priority: 0.9, changefreq: 'daily' }
     },
     '/search': {
-      sitemap: { priority: 0.6, changefreq: 'weekly' }
+      redirect: { to: '/browse', statusCode: 301 }
     },
     '/manga/**': {
       sitemap: { priority: 0.8, changefreq: 'weekly' }
@@ -159,9 +162,9 @@ export default defineNuxtConfig({
   },
 
   // Personal, auth, API proxy/pages, and chapter-reader surfaces stay out of the index.
-  // Public catalog pages (/ , /browse, /search, /manga/**) remain crawlable when indexable.
+  // Public catalog pages (/ , /browse, /manga/**) remain crawlable when indexable.
   robots: {
-    disallow: ['/api/proxy', '/api/pages', '/auth', '/library', '/shelf', '/downloads', '/read']
+    disallow: ['/api/proxy', '/api/pages', '/auth', '/library', '/shelf', '/downloads', '/profile', '/read']
   },
 
   schemaOrg: {
@@ -180,7 +183,7 @@ export default defineNuxtConfig({
   },
 
   sitemap: {
-    exclude: ['/api/**', '/auth/**', '/library/**', '/shelf/**', '/downloads/**', '/read/**'],
+    exclude: ['/api/**', '/auth/**', '/library/**', '/shelf/**', '/downloads/**', '/profile/**', '/read/**'],
     sources: ['/api/__sitemap__/urls']
   }
 })

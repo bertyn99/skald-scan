@@ -6,7 +6,7 @@ Public reader for end users. Server-side: stateless BFF proxy only. Client-side:
 
 | Feature | Guest (no account) | Authenticated user |
 |---|---|---|
-| Browse catalog (`/browse`, `/search`) | ✅ Public | ✅ Public |
+| Browse catalog (`/browse`) | ✅ Public | ✅ Public |
 | My library (`/library`) | Sign-in CTA | ✅ Starred titles |
 | Read chapters (`/read/:mangaId/:chapterId`) | ✅ Public | ✅ Public |
 | Download for offline (`useOfflineCache`, CBZ) | Sign-in CTA | ✅ Device-local cache |
@@ -14,6 +14,7 @@ Public reader for end users. Server-side: stateless BFF proxy only. Client-side:
 | Reading progress sync (server PUT) | ❌ Skipped silently | ✅ Debounced 500ms |
 | Resume from saved position | ❌ Starts page 1 | ✅ Fetches `GET /reading-progress/:id` |
 | Bookshelf (`/shelf`) | Sign-in CTA | ✅ Server progress list |
+| Profile (`/profile`) | Sign-in CTA | ✅ Stats + Library / History / Downloads tabs |
 | Language preference persistence | Cookie only | ✅ Server + cookie |
 
 Guests can read everything freely online. Auth-gated features are **offline downloads**, the **downloads library**, **server-side progress tracking**, and the **bookshelf**.
@@ -30,13 +31,13 @@ Guests can read everything freely online. Auth-gated features are **offline down
 
 | Route | Notes |
 |-------|-------|
-| `/browse` | Full catalog browse with genre filter + sort (public) |
+| `/browse` | Catalog search + category filters + sort (public). `/search` redirects here. |
 | `/library` | Personal starred manga (**auth** for list; guests see sign-in CTA) |
-| `/search` | Library search (public, no auth) |
 | `/manga/:id` | Detail + chapters + offline badges (public online; offline shows downloaded chapters only) |
 | `/read/:mangaId/:chapterId` | Fullscreen reader. Guests read freely online; authenticated users get progress sync + resume. Offline reads only downloaded chapters. |
 | `/shelf` | Continue reading. **Auth-only** — guests see sign-in CTA, users see progress list. |
 | `/downloads` | **Auth-only** offline library — list/remove cached chapters on this device. |
+| `/profile` | Account hub — stats + Library / History / Downloads tabs. **Auth-only** CTA for guests. |
 | `/auth/sign-in`, `/auth/sign-up` | Auth forms — not linked from header nav |
 
 ## Composables

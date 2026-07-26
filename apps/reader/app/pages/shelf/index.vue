@@ -1,6 +1,7 @@
 <template>
   <UContainer class="py-8 space-y-8">
     <ReaderPageHeader
+      overline="Resume"
       title="Continue Reading"
       description="Pick up where you left off across devices"
     />
@@ -18,12 +19,12 @@
 
     <div
       v-else-if="pending"
-      class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-6"
+      class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"
     >
       <USkeleton
         v-for="i in 6"
         :key="i"
-        class="aspect-[2/3] rounded-sm"
+        class="h-28 clip-cut-sm"
       />
     </div>
 
@@ -45,32 +46,24 @@
 
     <div
       v-else
-      class="space-y-8"
+      class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"
     >
       <ReaderContinueCard
-        v-if="continueItem"
-        :manga-id="continueItem.mangaId"
-        :title="continueItem.title"
-        :cover-url="continueItem.coverUrl"
-        :chapter-id="continueItem.chapterId"
-        :chapter-number="continueItem.chapterNumber"
-        :last-page-read="continueItem.lastPageRead"
+        v-for="item in mangaList"
+        :key="item.mangaId"
+        :manga-id="item.mangaId"
+        :title="item.title"
+        :cover-url="item.coverUrl"
+        :chapter-id="item.chapterId"
+        :chapter-number="item.chapterNumber"
+        :last-page-read="item.lastPageRead"
+        :chapter-count="chapterCounts[item.mangaId]"
       />
-      <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-6">
-        <ReaderMangaCard
-          v-for="item in mangaList"
-          :key="item.mangaId"
-          :manga="toCard(item)"
-          :to="`/read/${item.mangaId}/${item.chapterId}`"
-        />
-      </div>
     </div>
   </UContainer>
 </template>
 
 <script setup lang="ts">
-import type { MangaListItem } from '@skald-scan/shared'
-
 useSeoMeta({
   title: 'Continue Reading',
   description: 'Pick up where you left off on Skald Scan.',
@@ -93,9 +86,9 @@ const { loggedIn } = useAuthSession()
 const { authedFetch } = useAuthedFetch()
 
 const mangaList = ref<ProgressItem[]>([])
+const chapterCounts = ref<Record<string, number>>({})
 const pending = ref(false)
 const error = ref(false)
-const continueItem = computed(() => mangaList.value[0] ?? null)
 
 async function loadShelf() {
   if (!loggedIn.value) return
@@ -104,6 +97,19 @@ async function loadShelf() {
   try {
     const data = await authedFetch<{ items: ProgressItem[] }>(dashboardApi('/reading-progress'))
     mangaList.value = data.items
+
+    const counts: Record<string, number> = {}
+    await Promise.all(data.items.map(async (item) => {
+      try {
+        const detail = await $fetch<{ manga: { chapterCount: number } }>(
+          `/api/proxy/manga/${item.mangaId}`
+        )
+        counts[item.mangaId] = detail.manga.chapterCount
+      } catch {
+        counts[item.mangaId] = 0
+      }
+    }))
+    chapterCounts.value = counts
   } catch {
     error.value = true
   } finally {
@@ -112,16 +118,4 @@ async function loadShelf() {
 }
 
 onMounted(() => loadShelf())
-
-function toCard(item: ProgressItem): MangaListItem {
-  return {
-    id: item.mangaId,
-    title: item.title,
-    coverUrl: item.coverUrl,
-    status: item.status as MangaListItem['status'],
-    chapterCount: 0,
-    updatedAt: item.lastReadAt,
-    lastReadChapter: item.chapterNumber
-  }
-}
 </script>

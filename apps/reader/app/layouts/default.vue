@@ -4,60 +4,78 @@ import type { DropdownMenuItem, NavigationMenuItem } from '@nuxt/ui'
 const route = useRoute()
 const { token, signOut, user } = useAuthSession()
 const { initTheme } = useEmberTheme()
-const siteSettingsOpen = ref(false)
+const { toggleSearch } = useSearchCommand()
+const siteSettingsOpen = useState('site-settings-open', () => false)
 
 onMounted(() => {
   initTheme()
 })
+
+defineShortcuts({
+  meta_k: () => {
+    toggleSearch()
+  }
+})
+
+const displayName = computed(() =>
+  user.value?.name || user.value?.email?.split('@')[0] || 'Account'
+)
+
+const accountRole = computed(() => user.value?.role || 'reader')
 
 const navItems = computed<NavigationMenuItem[]>(() => [
   {
     label: 'Browse',
     icon: 'i-lucide-compass',
     to: '/browse',
-    active: route.path.startsWith('/browse')
+    active: route.path.startsWith('/browse') || route.path.startsWith('/search')
   },
   {
     label: 'Favorites',
     icon: 'i-lucide-star',
     to: '/library',
     active: route.path.startsWith('/library')
-  },
-  {
-    label: 'Search',
-    icon: 'i-lucide-search',
-    to: '/search',
-    active: route.path.startsWith('/search')
   }
 ])
 
-const menuItems = computed<DropdownMenuItem[][]>(() => {
-  if (token.value) {
-    return [
-      [{
-        label: user.value?.name || user.value?.email || 'Account',
-        type: 'label'
-      }],
-      [
-        { label: 'Favorites', icon: 'i-lucide-star', to: '/library' },
-        { label: 'Continue', icon: 'i-lucide-bookmark', to: '/shelf' },
-        { label: 'Downloads', icon: 'i-lucide-download', to: '/downloads' }
-      ],
-      [{
-        label: 'Sign Out',
-        icon: 'i-lucide-log-out',
-        color: 'error',
-        onSelect: () => signOut()
-      }]
-    ]
-  }
-  return [
-    [
-      { label: 'Sign In', icon: 'i-lucide-log-in', to: '/auth/sign-in' },
-      { label: 'Sign Up', icon: 'i-lucide-user-plus', to: '/auth/sign-up' }
-    ]
-  ]
-})
+function openSiteSettings() {
+  siteSettingsOpen.value = true
+}
+
+const menuItems = computed<DropdownMenuItem[][]>(() => [
+  [{
+    label: displayName.value,
+    description: user.value?.email,
+    avatar: {
+      alt: displayName.value,
+      color: 'primary'
+    },
+    type: 'label'
+  }],
+  [
+    {
+      label: 'Profile',
+      icon: 'i-lucide-user',
+      to: '/profile'
+    },
+    {
+      label: 'Settings',
+      icon: 'i-lucide-settings',
+      onSelect: () => openSiteSettings()
+    }
+  ],
+  [
+    { label: 'Favorites', icon: 'i-lucide-star', to: '/library' },
+    { label: 'Continue', icon: 'i-lucide-bookmark', to: '/shelf' },
+    { label: 'Downloads', icon: 'i-lucide-download', to: '/downloads' }
+  ],
+  [{
+    label: 'Sign Out',
+    icon: 'i-lucide-log-out',
+    color: 'error',
+    onSelect: () => signOut()
+  }]
+])
 </script>
 
 <template>
@@ -92,24 +110,73 @@ const menuItems = computed<DropdownMenuItem[][]>(() => {
 
       <template #right>
         <div class="flex items-center gap-1">
-          <ReaderRavenButton
-            variant="ghost"
+          <UButton
+            icon="i-lucide-search"
             color="neutral"
-            icon="i-lucide-settings"
+            variant="ghost"
             square
-            aria-label="Site settings"
-            @click="siteSettingsOpen = true"
+            aria-label="Search titles"
+            class="hidden sm:inline-flex"
+            @click="toggleSearch"
           />
 
-          <UDropdownMenu :items="menuItems">
+          <UButton
+            icon="i-lucide-settings"
+            color="neutral"
+            variant="ghost"
+            square
+            aria-label="Site settings"
+            @click="openSiteSettings"
+          />
+
+          <UDropdownMenu
+            v-if="token"
+            :items="menuItems"
+            :content="{ align: 'end', side: 'bottom', sideOffset: 8 }"
+            :ui="{ content: 'w-56' }"
+          >
             <UButton
-              variant="ghost"
               color="neutral"
-              icon="i-lucide-user"
-              square
+              variant="ghost"
               aria-label="Account menu"
-            />
+              class="gap-2 px-1.5"
+            >
+              <UAvatar
+                :alt="displayName"
+                color="primary"
+                size="sm"
+                :ui="{ root: 'clip-cut-sm rounded-sm' }"
+              />
+              <span class="hidden sm:flex flex-col items-start text-left leading-tight">
+                <span class="text-sm font-medium text-highlighted">
+                  {{ displayName }}
+                </span>
+                <span class="font-mono text-[10px] text-toned lowercase">
+                  {{ accountRole }}
+                </span>
+              </span>
+              <UIcon
+                name="i-lucide-chevron-down"
+                class="hidden sm:block size-3.5 text-toned"
+              />
+            </UButton>
           </UDropdownMenu>
+
+          <UButton
+            v-else
+            to="/auth/sign-in"
+            color="neutral"
+            variant="ghost"
+            square
+            aria-label="Sign in"
+          >
+            <UAvatar
+              icon="i-lucide-user"
+              color="neutral"
+              size="sm"
+              :ui="{ root: 'clip-cut-sm rounded-sm' }"
+            />
+          </UButton>
         </div>
       </template>
 
@@ -121,6 +188,8 @@ const menuItems = computed<DropdownMenuItem[][]>(() => {
         />
       </template>
     </UHeader>
+
+    <ReaderSearchCommandPalette />
 
     <ReaderSiteSettingsPanel
       :open="siteSettingsOpen"

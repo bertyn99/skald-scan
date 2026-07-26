@@ -358,9 +358,13 @@ export class MangaHereSource implements MangaSource {
 
     const key = this.extractAshxKey(html)
 
-    const $ = load(html)
-    const lastPageLink = $.find('body > div').eq(5).find('> div > span').children('a').last()
-    const pageCount = Number.parseInt(lastPageLink.prev().attr('data-page') ?? '0', 10)
+    const imageCountMatch = html.match(/imagecount\s*=\s*(\d+)/)
+    let pageCount = Number.parseInt(imageCountMatch?.[1] ?? '0', 10)
+    if (!Number.isFinite(pageCount) || pageCount <= 0) {
+      const $ = load(html)
+      const lastPageLink = $.find('body > div').eq(5).find('> div > span').children('a').last()
+      pageCount = Number.parseInt(lastPageLink.prev().attr('data-page') ?? '0', 10)
+    }
     if (!Number.isFinite(pageCount) || pageCount <= 0) {
       throw new SourceError('MangaHere: could not determine total page count', 'PARSE_ERROR')
     }
@@ -401,7 +405,9 @@ export class MangaHereSource implements MangaSource {
         try {
           const unpacked = unpackPacker(text)
           const baseLinkMatch = unpacked.match(/pix\s*=\s*['"]([^'"]+)['"]/)
-          const imageLinkMatch = unpacked.match(/pvalue\s*=\s*\[[^\]]*['"]([^'"]+)['"]/)
+          // Current ashx payloads use `pvalue=["/current.jpg","/next.jpg"]`.
+          // Prefer the first path (current page); fall back to a scalar string.
+          const imageLinkMatch = unpacked.match(/pvalue\s*=\s*\[\s*['"]([^'"]+)['"]/)
             || unpacked.match(/pvalue\s*=\s*['"]([^'"]+)['"]/)
           if (baseLinkMatch && imageLinkMatch) {
             const base = (baseLinkMatch[1] ?? '').replace(/\/$/, '')
@@ -430,6 +436,10 @@ export class MangaHereSource implements MangaSource {
   /**
    * Extract the AJAX signing key from the reader page's packed bootstrap script.
    *
+   * Current MangaHere pages unpack to:
+   *   `var guidkey=''+'8'+'e'+...;$("#dm5_key").val(guidkey);`
+   * Older pages unpacked to a trailing quoted string.
+   *
    * @param html - Full HTML of the reader page.
    * @returns The signing key string.
    * @throws {SourceError} 'PARSE_ERROR' if the key cannot be extracted.
@@ -449,12 +459,11 @@ export class MangaHereSource implements MangaSource {
       throw new SourceError('MangaHere: failed to unpack key script', 'PARSE_ERROR', err)
     }
 
-    // The unpacked bootstrap evaluates to a single quoted string (the key).
-    const keyMatch = unpacked.match(/['"]([^'"]+)['"]\s*;?\s*$/)
-    if (!keyMatch) {
+    const key = extractSigningKeyFromUnpacked(unpacked)
+    if (key == null) {
       throw new SourceError('MangaHere: signing key not found in unpacked script', 'PARSE_ERROR')
     }
-    return keyMatch[1] ?? ''
+    return key
   }
 
   /**
@@ -533,6 +542,25 @@ function extractVolume(title: string | null): string | null {
   if (!title) return null
   const match = title.match(/vol\.?\s*(\d+)/i)
   return match?.[1] ?? null
+}
+
+/**
+ * Pull the chapterfun signing key out of an unpacked bootstrap script.
+ *
+ * Supports:
+ * - `var guidkey=''+'a'+'b'+...;` (current MangaHere)
+ * - a trailing quoted string (legacy)
+ */
+function extractSigningKeyFromUnpacked(unpacked: string): string | null {
+  const guidExpr = unpacked.match(/guidkey\s*=\s*((?:''|'[^']*'|\s*\+\s*)+)\s*;/i)
+  if (guidExpr?.[1]) {
+    const parts = [...guidExpr[1].matchAll(/'([^']*)'/g)].map(m => m[1] ?? '')
+    const key = parts.join('')
+    if (key.length > 0) return key
+  }
+
+  const legacy = unpacked.match(/['"]([^'"]+)['"]\s*;?\s*$/)
+  return legacy?.[1] ?? null
 }
 
 /**

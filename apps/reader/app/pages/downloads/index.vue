@@ -1,6 +1,7 @@
 <template>
   <UContainer class="py-8 space-y-8">
     <ReaderPageHeader
+      overline="Offline"
       title="Downloads"
       description="Chapters saved on this device for offline reading"
     />
@@ -43,7 +44,7 @@
         <p class="font-mono text-xs uppercase tracking-wide text-muted">
           {{ totalChapters }} chapter{{ totalChapters === 1 ? '' : 's' }} · {{ formatCacheSize(totalSize) }}
         </p>
-        <UButton
+        <ReaderRavenButton
           color="error"
           variant="outline"
           size="sm"
@@ -52,7 +53,7 @@
           @click="confirmClear"
         >
           Clear all
-        </UButton>
+        </ReaderRavenButton>
       </div>
 
       <div class="space-y-8">
@@ -129,7 +130,7 @@
 </template>
 
 <script setup lang="ts">
-import type { CachedMangaGroup } from '~/composables/useOfflineCache'
+import type { CachedMangaGroup } from '~/utils/offline-cache-db'
 import { formatCacheSize } from '~/utils/offline-cache-db'
 import { mangaCoverUrl } from '~/utils/mangaCover'
 
@@ -150,7 +151,7 @@ const removingId = ref<string | null>(null)
 const totalSize = ref(0)
 
 const totalChapters = computed(() =>
-  groups.value.reduce((sum, group) => sum + group.chapters.length, 0)
+  groups.value.reduce((sum: number, group: CachedMangaGroup) => sum + group.chapters.length, 0)
 )
 
 function coverUrl(group: CachedMangaGroup): string | null {

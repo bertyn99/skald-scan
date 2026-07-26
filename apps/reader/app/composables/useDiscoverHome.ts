@@ -1,35 +1,93 @@
-import type { DiscoverResponse } from '@skald-scan/shared'
+import type { DiscoverResponse, MangaFull } from '@skald-scan/shared'
+
+export type ContinueProgressItem = {
+  mangaId: string
+  title: string
+  coverUrl: string | null
+  status: string
+  chapterId: string
+  chapterNumber: number
+  lastPageRead: number
+  lastReadAt: number
+  chapterCount?: number
+}
 
 export function useDiscoverHome() {
   const { fetchEngagement } = useEngagement()
-  const { loggedIn, authedFetch } = useAuthSession()
+  const { loggedIn } = useAuthSession()
+  const { authedFetch } = useAuthedFetch()
 
   const { data: discover, pending: discoverPending } = useFetch<DiscoverResponse>(
     '/api/proxy/discover',
     { key: 'discover-home' }
   )
 
-  const continueItem = ref<Awaited<ReturnType<typeof loadContinue>> | null>(null)
+  const continueItems = ref<ContinueProgressItem[]>([])
   const continuePending = ref(false)
 
-  async function loadContinue() {
-    if (!loggedIn.value) return null
-    const progress = await authedFetch<{ manga: Array<{ mangaId: string, chapterId: string, lastPageRead: number }> }>(
-      '/api/proxy/reading-progress'
-    )
-    const first = progress.manga?.[0]
-    if (!first) return null
-    return first
-  }
+  const featuredManga = computed(() => discover.value?.popular[0] ?? null)
 
-  onMounted(async () => {
-    if (!loggedIn.value) return
+  const featuredId = computed(() => featuredManga.value?.id ?? null)
+
+  const { data: featuredDetail } = useAsyncData(
+    () => (featuredId.value ? `featured-${featuredId.value}` : 'featured-none'),
+    async () => {
+      if (!featuredId.value) return null
+      const response = await $fetch<{ manga: MangaFull }>(
+        `/api/proxy/manga/${featuredId.value}`
+      )
+      return response.manga
+    },
+    { watch: [featuredId] }
+  )
+
+  const featuredDescription = computed(() => featuredDetail.value?.description ?? null)
+
+  const featuredProgress = computed(() =>
+    continueItems.value.find(item => item.mangaId === featuredId.value) ?? null
+  )
+
+  const featuredContinueTo = computed(() => {
+    if (featuredProgress.value) {
+      return `/read/${featuredProgress.value.mangaId}/${featuredProgress.value.chapterId}`
+    }
+    if (featuredManga.value) {
+      return `/manga/${featuredManga.value.id}`
+    }
+    return undefined
+  })
+
+  const featuredContinueLabel = computed(() => {
+    if (featuredProgress.value) {
+      return `Continue Ch.${featuredProgress.value.chapterNumber}`
+    }
+    return 'Start reading'
+  })
+
+  async function loadContinue() {
+    if (!loggedIn.value) {
+      continueItems.value = []
+      return
+    }
     continuePending.value = true
     try {
-      continueItem.value = await loadContinue()
+      const data = await authedFetch<{ items: ContinueProgressItem[] }>(
+        dashboardApi('/reading-progress')
+      )
+      continueItems.value = data.items ?? []
+    } catch {
+      continueItems.value = []
     } finally {
       continuePending.value = false
     }
+  }
+
+  onMounted(() => {
+    loadContinue()
+  })
+
+  watch(loggedIn, () => {
+    loadContinue()
   })
 
   watch(discover, async (feed) => {
@@ -45,8 +103,14 @@ export function useDiscoverHome() {
   return {
     discover,
     discoverPending,
-    continueItem,
+    continueItems,
     continuePending,
-    loggedIn
+    loggedIn,
+    featuredManga,
+    featuredDescription,
+    featuredContinueTo,
+    featuredContinueLabel,
+    featuredProgress,
+    loadContinue
   }
 }

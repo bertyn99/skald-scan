@@ -24,7 +24,7 @@ export default defineAppConfig({
     },
     card: {
       slots: {
-        root: 'rounded-sm bg-elevated ring ring-default divide-y divide-default',
+        root: 'rounded-sm bg-elevated ring ring-default divide-y divide-default clip-cut-sm',
         header: 'p-4 sm:px-6',
         body: 'p-4 sm:p-6',
         footer: 'p-4 sm:px-6'
@@ -37,23 +37,23 @@ export default defineAppConfig({
     },
     input: {
       slots: {
-        base: 'rounded-sm'
+        base: 'rounded-none clip-cut-sm bg-muted'
       }
     },
     select: {
       slots: {
-        base: 'rounded-sm'
+        base: 'rounded-none clip-cut-sm bg-muted'
       }
     },
     selectMenu: {
       slots: {
-        base: 'rounded-sm',
-        content: 'rounded-sm'
+        base: 'rounded-none clip-cut-sm',
+        content: 'rounded-sm clip-cut-sm'
       }
     },
     textarea: {
       slots: {
-        base: 'rounded-sm'
+        base: 'rounded-none clip-cut-sm bg-muted'
       }
     },
     skeleton: {
@@ -75,7 +75,7 @@ export default defineAppConfig({
     },
     navigationMenu: {
       slots: {
-        link: 'rounded-none'
+        link: 'rounded-none font-display text-sm font-medium uppercase tracking-wider'
       }
     },
     dropdownMenu: {

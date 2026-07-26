@@ -12,7 +12,10 @@ import { readEventQuery, requireAdminRole } from '../../utils/storage'
 
 const registry = createDefaultRegistry(BUILTIN_SOURCES)
 
-const SEARCH_TIMEOUT_MS = 10_000
+const SEARCH_TIMEOUT_MS = 8_000
+/** Keep total request under the import UI $fetch timeout (30s). */
+const ENRICH_BUDGET_MS = 12_000
+
 export interface SourceSearchBatch {
   sourceId: string
   sourceName: string
@@ -24,6 +27,20 @@ export interface SourceSearchBatch {
 export interface SourceSearchResponse {
   batches: SourceSearchBatch[]
   groups: MangaSearchGroup[]
+}
+
+async function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(message)), ms)
+      })
+    ])
+  } finally {
+    if (timer) clearTimeout(timer)
+  }
 }
 
 export default defineEventHandler(async (event): Promise<SourceSearchResponse> => {
@@ -45,12 +62,11 @@ export default defineEventHandler(async (event): Promise<SourceSearchResponse> =
   const settled = await Promise.allSettled(
     sources.map(async (source) => {
       const start = Date.now()
-      const result = await Promise.race([
+      const result = await withTimeout(
         source.searchManga(q, { limit }),
-        new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error('Search timeout')), SEARCH_TIMEOUT_MS)
-        )
-      ])
+        SEARCH_TIMEOUT_MS,
+        'Search timeout'
+      )
       return {
         sourceId: source.id,
         sourceName: source.name,
@@ -75,6 +91,7 @@ export default defineEventHandler(async (event): Promise<SourceSearchResponse> =
   })
 
   const trimmedQuery = q.trim()
+  const enrichDeadline = Date.now() + ENRICH_BUDGET_MS
 
   const enrichedBatches = await Promise.all(
     batches.map(async (batch, i) => {
@@ -82,7 +99,11 @@ export default defineEventHandler(async (event): Promise<SourceSearchResponse> =
         return []
       }
       const source = sources[i]!
-      return enrichSearchBatch(source, batch.results, trimmedQuery)
+      return enrichSearchBatch(source, batch.results, trimmedQuery, {
+        deadlineMs: enrichDeadline,
+        fetchChapters: false,
+        maxDetailFetches: 3
+      })
     })
   )
 

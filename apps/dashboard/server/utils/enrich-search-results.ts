@@ -187,9 +187,13 @@ export function propagateMetadata(entries: EnrichedSearchResult[]): EnrichedSear
 
 async function enrichWithDetail(
   source: MangaSource,
-  result: EnrichedSearchResult
+  result: EnrichedSearchResult,
+  options: { fetchChapters: boolean, deadlineMs?: number }
 ): Promise<EnrichedSearchResult> {
   if (isEnrichmentComplete(result)) {
+    return result
+  }
+  if (options.deadlineMs != null && Date.now() >= options.deadlineMs) {
     return result
   }
 
@@ -210,7 +214,11 @@ async function enrichWithDetail(
       titles
     )
 
-    if (enriched.chapterCount == null) {
+    if (
+      options.fetchChapters
+      && enriched.chapterCount == null
+      && (options.deadlineMs == null || Date.now() < options.deadlineMs)
+    ) {
       try {
         const chapters = await withTimeout(
           source.getMangaChapters(result.id),
@@ -249,20 +257,41 @@ async function mapWithConcurrency<T, R>(
   return results
 }
 
+export type EnrichSearchBatchOptions = {
+  /** Wall-clock deadline; detail fetches are skipped once reached. */
+  deadlineMs?: number
+  /** When false (default for import search), skip chapter-list round-trips. */
+  fetchChapters?: boolean
+  /** Cap expensive detail fetches per source batch. */
+  maxDetailFetches?: number
+}
+
 export async function enrichSearchBatch(
   source: MangaSource,
   results: SourceSearchResult[],
-  query?: string
+  query?: string,
+  options: EnrichSearchBatchOptions = {}
 ): Promise<EnrichedSearchResult[]> {
+  const fetchChapters = options.fetchChapters === true
+  const maxDetailFetches = options.maxDetailFetches ?? 3
   const preliminary = results.map(r =>
     enrichFromLocaleTitles(r, source.id, source.name)
   )
 
-  const needsDetail = preliminary.filter((r) => {
+  let needsDetail = preliminary.filter((r) => {
     if (isEnrichmentComplete(r)) return false
     if (!query?.trim()) return true
     return scoreEntryRelevance(r, query) >= 15
   })
+
+  if (query?.trim()) {
+    needsDetail = [...needsDetail]
+      .sort((a, b) => scoreEntryRelevance(b, query) - scoreEntryRelevance(a, query))
+      .slice(0, maxDetailFetches)
+  } else {
+    needsDetail = needsDetail.slice(0, maxDetailFetches)
+  }
+
   if (needsDetail.length === 0) {
     return preliminary
   }
@@ -271,7 +300,10 @@ export async function enrichSearchBatch(
   const enrichedNeedsDetail = await mapWithConcurrency(
     needsDetail,
     ENRICH_CONCURRENCY,
-    r => enrichWithDetail(source, r)
+    r => enrichWithDetail(source, r, {
+      fetchChapters,
+      deadlineMs: options.deadlineMs
+    })
   )
   for (const entry of enrichedNeedsDetail) {
     detailByKey.set(`${entry.sourceId}:${entry.id}`, entry)

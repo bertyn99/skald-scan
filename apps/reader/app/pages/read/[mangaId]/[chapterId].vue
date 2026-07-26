@@ -165,7 +165,7 @@
 <script setup lang="ts">
 import { ReadingMode } from '@skald-scan/shared'
 import type { MangaFull, ChapterSummary } from '@skald-scan/shared'
-import type { ChapterCacheMeta } from '~/composables/useOfflineCache'
+import type { ChapterCacheMeta } from '~/utils/offline-cache-db'
 
 definePageMeta({ layout: false })
 

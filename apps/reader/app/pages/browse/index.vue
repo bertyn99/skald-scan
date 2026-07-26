@@ -1,60 +1,86 @@
 <template>
   <UContainer class="py-8 space-y-8">
     <ReaderPageHeader
-      title="Catalog"
+      overline="Discover"
+      title="Browse"
       :description="totalCount > 0
-        ? `Browse every title on this instance · ${totalCount} total`
-        : 'Browse every title on this instance'"
-    >
-      <template #actions>
+        ? `${totalCount} titles in the archive`
+        : 'Browse and search every title on this instance'"
+    />
+
+    <div class="flex flex-col gap-4 max-w-2xl">
+      <UInput
+        v-model="search"
+        icon="i-lucide-search"
+        size="xl"
+        color="neutral"
+        variant="subtle"
+        placeholder="Search titles..."
+        aria-label="Search catalog"
+        :ui="{
+          root: 'w-full',
+          base: 'clip-cut-sm bg-muted ring-default text-highlighted placeholder:text-dimmed focus-visible:ring-primary',
+          leadingIcon: 'text-toned',
+          trailing: 'pe-2.5'
+        }"
+      >
+        <template #trailing>
+          <button
+            type="button"
+            class="hidden sm:inline-flex items-center gap-0.5 shrink-0"
+            aria-label="Open search command palette"
+            @click="openSearch"
+          >
+            <UKbd
+              value="meta"
+              size="sm"
+            />
+            <UKbd
+              value="K"
+              size="sm"
+            />
+          </button>
+        </template>
+      </UInput>
+
+      <div class="flex flex-wrap items-center gap-3">
+        <span class="font-mono text-[10px] uppercase tracking-widest text-muted">Sort</span>
         <USelect
           v-model="sort"
           :items="sortOptions"
           value-key="value"
-          class="w-full sm:w-44"
+          class="w-full sm:w-48"
           aria-label="Sort catalog"
-        />
-        <UInput
-          v-model="search"
-          icon="i-lucide-search"
-          placeholder="Search catalog..."
-          class="w-full sm:max-w-xs"
-          aria-label="Search catalog"
-        />
-      </template>
-    </ReaderPageHeader>
-
-    <div
-      v-if="genres.length > 0"
-      class="space-y-3"
-    >
-      <p class="font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
-        Genres
-      </p>
-      <div class="flex flex-wrap gap-2">
-        <ReaderFilterPill
-          label="All"
-          :active="!selectedGenre"
-          @click="setGenre('')"
-        />
-        <ReaderFilterPill
-          v-for="genre in genres"
-          :key="genre"
-          :label="genre"
-          :active="selectedGenre === genre"
-          @click="setGenre(genre)"
+          :ui="{
+            base: 'clip-cut-sm bg-muted border-default focus-visible:border-primary focus-visible:ring-1 focus-visible:ring-primary/30'
+          }"
         />
       </div>
     </div>
 
+    <div class="flex flex-wrap gap-2">
+      <ReaderFilterPill
+        label="All"
+        :active="!selectedCategory"
+        @click="onCategory('')"
+      />
+      <ReaderFilterPill
+        v-for="cat in categories"
+        :key="cat.slug"
+        :label="cat.label"
+        :active="selectedCategory === cat.slug"
+        @click="onCategory(cat.slug)"
+      />
+    </div>
+
     <div
       v-if="pending && mangaList.length === 0"
-      class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-6"
+      class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4"
     >
       <USkeleton
         v-for="i in 12"
         :key="i"
-        class="aspect-[2/3] rounded-sm"
+        class="aspect-[2/3] clip-cut-sm"
       />
     </div>
 
@@ -69,17 +95,17 @@
     <UEmpty
       v-else-if="mangaList.length === 0"
       icon="i-lucide-book-open"
-      :title="search || selectedGenre ? 'No matches' : 'Empty archive'"
-      :description="search || selectedGenre
-        ? 'No manga match your filters. Clear search or try another genre.'
+      :title="search || selectedCategory ? 'No matches' : 'Empty archive'"
+      :description="search || selectedCategory
+        ? 'No manga match your filters. Clear search or try another category.'
         : 'No manga has been added to this catalog yet.'"
-      :actions="!search && !selectedGenre
+      :actions="!search && !selectedCategory
         ? [{ label: 'Back to home', icon: 'i-lucide-home', to: '/' }]
         : undefined"
     />
 
     <template v-else>
-      <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-6">
+      <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
         <ReaderMangaCard
           v-for="manga in mangaList"
           :key="manga.id"
@@ -91,21 +117,21 @@
         v-if="canLoadMore"
         class="flex justify-center pt-4"
       >
-        <UButton
+        <ReaderRavenButton
           variant="outline"
           color="neutral"
           :loading="pending"
           @click="loadMore"
         >
           Load more
-        </UButton>
+        </ReaderRavenButton>
       </div>
     </template>
   </UContainer>
 </template>
 
 <script setup lang="ts">
-import type { MangaGenresResponse, MangaListItem } from '@skald-scan/shared'
+import type { MangaListItem } from '@skald-scan/shared'
 
 useSeoMeta({
   title: 'Catalog',
@@ -129,11 +155,23 @@ useSchemaOrg([
 
 const PAGE_SIZE = 48
 
+const route = useRoute()
+const router = useRouter()
 const { language, init } = useReaderLanguage()
+const { openSearch } = useSearchCommand()
 await init()
 
-const search = ref('')
-const selectedGenre = ref('')
+const initialCategory = typeof route.query.category === 'string'
+  ? route.query.category
+  : typeof route.query.genre === 'string'
+    ? route.query.genre
+    : ''
+
+const { categories, selectedCategory, setCategory } = useCatalogCategoryFilters(initialCategory)
+
+const search = ref(
+  typeof route.query.q === 'string' ? route.query.q : ''
+)
 const sort = ref<'updated' | 'title_asc' | 'title_desc'>('updated')
 const listOffset = ref(0)
 const mangaList = ref<MangaListItem[]>([])
@@ -145,13 +183,10 @@ const sortOptions = [
   { label: 'Z → A', value: 'title_desc' as const }
 ]
 
-const { data: genresData } = await useFetch<MangaGenresResponse>('/api/proxy/manga/genres')
-const genres = computed(() => genresData.value?.genres ?? [])
-
 const listQuery = computed(() => ({
   q: search.value.trim() || undefined,
   lang: language.value,
-  genre: selectedGenre.value || undefined,
+  category: selectedCategory.value || undefined,
   sort: sort.value === 'updated' ? undefined : sort.value,
   limit: PAGE_SIZE,
   offset: listOffset.value
@@ -187,11 +222,15 @@ function resetAndRefresh() {
   return refresh()
 }
 
-function setGenre(genre: string) {
-  if (selectedGenre.value === genre) {
-    return
-  }
-  selectedGenre.value = genre
+function onCategory(slug: string) {
+  if (!setCategory(slug)) return
+  router.replace({
+    query: {
+      ...route.query,
+      category: slug || undefined,
+      genre: undefined
+    }
+  })
   resetAndRefresh()
 }
 
@@ -209,6 +248,14 @@ const debouncedSearch = useDebounceFn(() => {
 
 watch(search, () => {
   debouncedSearch()
+})
+
+watch(() => route.query.category, (value) => {
+  const next = typeof value === 'string' ? value : ''
+  if (next !== selectedCategory.value) {
+    setCategory(next)
+    resetAndRefresh()
+  }
 })
 
 function loadMore() {

@@ -3,11 +3,11 @@
     type="button"
     :disabled="disabled"
     :aria-pressed="active"
-    class="clip-cut-sm rounded-none px-3 py-1.5 text-xs font-medium transition-colors outline-none focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+    class="font-display uppercase tracking-wider text-xs px-4 py-2 clip-cut-sm transition-all duration-200 outline-none focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 active:scale-95 motion-reduce:active:scale-100"
     :class="[
       active
-        ? 'bg-primary text-inverted'
-        : 'bg-transparent ring-1 ring-inset ring-accented text-muted hover:bg-primary/10 hover:text-default',
+        ? 'bg-primary text-inverted font-semibold'
+        : 'bg-muted text-muted font-medium border border-default hover:border-primary hover:text-primary',
       disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
     ]"
     @click="handleClick"

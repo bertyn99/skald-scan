@@ -176,7 +176,8 @@ async function doSearch() {
   try {
     const response = await $fetch<SourceSearchResponse>('/api/sources/search', {
       params: { q },
-      timeout: 30000
+      // Server budgets ~8s search + ~12s enrichment; keep headroom for slow networks.
+      timeout: 45_000
     })
     results.value = response.batches
     groups.value = response.groups

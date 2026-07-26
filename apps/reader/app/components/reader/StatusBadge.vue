@@ -27,7 +27,7 @@ const props = withDefaults(defineProps<{
 
 const statusConfig: Record<StatusValue, { color: BadgeColor, label: string }> = {
   ongoing: { color: 'primary', label: 'Ongoing' },
-  completed: { color: 'success', label: 'Completed' },
+  completed: { color: 'neutral', label: 'Completed' },
   hiatus: { color: 'warning', label: 'Hiatus' },
   cancelled: { color: 'error', label: 'Cancelled' },
   read: { color: 'success', label: 'Read' },

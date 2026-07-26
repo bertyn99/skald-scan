@@ -108,7 +108,7 @@ Guests (no account) can browse, search, read, and download freely. Only **server
 
 | Reader feature | Guest | Authenticated |
 |---|---|---|
-| Browse `/library`, `/search`, `/manga/:id` | ✅ Public | ✅ Public |
+| Browse `/library`, `/browse`, `/manga/:id` | ✅ Public | ✅ Public |
 | Read `/read/:mangaId/:chapterId` | ✅ Starts page 1 | ✅ Resumes saved position |
 | Download/offline (`useOfflineCache`) | Sign-in CTA | ✅ Device-local cache + `/downloads` |
 | Progress sync (`useProgressSync`) | ❌ Skips (no token) | ✅ Debounced PUT |

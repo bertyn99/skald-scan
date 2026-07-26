@@ -1,6 +1,7 @@
 <template>
   <UContainer class="py-8 space-y-8">
     <ReaderPageHeader
+      overline="Library"
       title="Favorites"
       description="Manga you starred and saved for yourself"
     >
