@@ -1,8 +1,13 @@
 import { createError, defineEventHandler, setResponseHeader } from 'h3'
 
 import { removeLike } from '../../../services/engagement/likes'
+import {
+  assertLikeWriteAllowed,
+  createEngagementRateLimitStore
+} from '../../../utils/engagement-rate-limit'
 import { invalidateEngagementCaches } from '../../../utils/nitro-cache'
 import {
+  getCloudflareStorageEnv,
   readEventParam,
   requireAuthenticatedSession,
   useDrizzle
@@ -18,6 +23,13 @@ export default defineEventHandler(async (event) => {
   }
 
   const userId = event.context.authSession!.user!.id
+  const env = getCloudflareStorageEnv(event)
+  await assertLikeWriteAllowed(
+    createEngagementRateLimitStore(env.CACHE),
+    userId,
+    mangaId
+  )
+
   const db = useDrizzle(event)
   const result = await removeLike(db, userId, mangaId)
   await invalidateEngagementCaches()

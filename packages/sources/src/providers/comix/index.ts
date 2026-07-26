@@ -288,6 +288,9 @@ export class ComixSource implements MangaSource {
       artist: artistNames[0] ?? null,
       coverUrl: manga.poster?.large ?? null,
       translations: buildTranslations(manga),
+      popularity: typeof manga.follows_total === 'number' && manga.follows_total > 0
+        ? { signals: [{ kind: 'follows', value: manga.follows_total }] }
+        : undefined
     }
   }
 

@@ -38,6 +38,8 @@ export interface MangaDexMangaAttributes {
   altTitles?: MangaDexLocalizedString[]
   description?: MangaDexLocalizedString
   status?: string
+  /** ISO 639-1 original publication language when known. */
+  originalLanguage?: string | null
   contentRating?: MangaDexContentRating
   year?: number | null
   lastVolume?: string | null

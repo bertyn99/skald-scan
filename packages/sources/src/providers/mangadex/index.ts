@@ -36,6 +36,19 @@ export function mapMangaDexStatus(status?: string): MangaStatus {
   }
 }
 
+function mapMangaDexOriginalLanguage(
+  lang: string | null | undefined
+): SourceManga['originFormat'] {
+  if (!lang) return null
+  const base = lang.toLowerCase().split('-')[0]
+  switch (base) {
+    case 'ja': return 'manga'
+    case 'ko': return 'manhwa'
+    case 'zh': return 'manhua'
+    default: return null
+  }
+}
+
 // Pick the best localized string from a MangaDex localized map.
 // Preference order: en → ja-ro → ja → first available.
 export function pickLocalized(values: MangaDexLocalizedString): string | null {
@@ -218,6 +231,17 @@ export class MangaDexSource implements MangaSource {
       ?.map(tag => pickLocalized(tag.attributes.name))
       .filter((name): name is string => Boolean(name)) ?? []
 
+    const structuredTags = (attrs.tags ?? [])
+      .map(tag => {
+        const name = pickLocalized(tag.attributes.name)
+        if (!name) return null
+        return {
+          name,
+          group: tag.attributes.group
+        }
+      })
+      .filter((tag): tag is { name: string, group: string } => tag != null)
+
     const { author, artist } = await resolveRelationshipNames(this.client, mdManga)
 
     const coverRel = resolveCoverRelationship(mdManga)
@@ -238,6 +262,16 @@ export class MangaDexSource implements MangaSource {
       }
     }
 
+    let follows = 0
+    try {
+      const stats = await this.client.getMangaStatistics(mdManga.id)
+      follows = stats.follows
+    } catch {
+      // statistics are best-effort for seed scoring
+    }
+
+    const originFormat = mapMangaDexOriginalLanguage(attrs.originalLanguage)
+
     return {
       id: mdManga.id,
       title,
@@ -248,7 +282,14 @@ export class MangaDexSource implements MangaSource {
       artist,
       coverUrl,
       translations: buildTranslations(attrs),
-      startYear: attrs.year ?? null
+      startYear: attrs.year ?? null,
+      originFormat,
+      isWebtoon: originFormat === 'manhwa',
+      contentRating: attrs.contentRating ?? null,
+      structuredTags,
+      popularity: follows > 0
+        ? { signals: [{ kind: 'follows', value: follows }] }
+        : undefined
     }
     } catch (err) {
       if (err instanceof MangaDexClientError) {

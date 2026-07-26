@@ -311,6 +311,10 @@ export class FlameComicsSource implements MangaSource {
       artist,
       coverUrl,
       translations: buildTranslations(title, description, altTitles, tags),
+      // FlameComics is English scanlation of Japanese titles — seed stays 0.
+      originFormat: 'manga',
+      isWebtoon: false,
+      contentRating: 'safe'
     }
   }
 

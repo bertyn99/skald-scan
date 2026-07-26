@@ -55,6 +55,34 @@ function mapComickStatus(status: number | null | undefined): MangaStatus {
   }
 }
 
+function mapComickCountry(country: string | null | undefined): SourceManga['originFormat'] {
+  if (!country) return null
+  switch (country.trim().toLowerCase()) {
+    case 'jp':
+    case 'ja': return 'manga'
+    case 'kr':
+    case 'ko': return 'manhwa'
+    case 'cn':
+    case 'zh':
+    case 'hk':
+    case 'tw': return 'manhua'
+    default: return null
+  }
+}
+
+function mapComickContentRating(
+  rating: string | null | undefined
+): SourceManga['contentRating'] {
+  if (!rating) return null
+  switch (rating.trim().toLowerCase()) {
+    case 'safe': return 'safe'
+    case 'suggestive': return 'suggestive'
+    case 'erotica': return 'erotica'
+    case 'pornographic': return 'pornographic'
+    default: return null
+  }
+}
+
 /** Options accepted by the ComicK source constructor. */
 export interface ComickSourceOptions {
   /** Override the base URL (default `https://comick.art`). Used by self-hosters / tests. */
@@ -444,6 +472,10 @@ export class ComickSource implements MangaSource {
       artist: null,
       coverUrl: comic.default_thumbnail ?? null,
       translations: buildTranslations(comic),
+      originFormat: mapComickCountry(comic.country),
+      isWebtoon: mapComickCountry(comic.country) === 'manhwa',
+      contentRating: mapComickContentRating(comic.content_rating),
+      startYear: comic.year ?? null
     }
   }
 

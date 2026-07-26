@@ -192,7 +192,8 @@ describe('MangaDexSource', () => {
 
       const manga = await source.getManga('manga-uuid-1')
       expect(manga.id).toBe('manga-uuid-1')
-      expect(callCount).toBe(2) // first failed, second succeeded
+      // 1) 429 manga, 2) success manga, 3) statistics (best-effort seed)
+      expect(callCount).toBe(3)
     })
   })
 })

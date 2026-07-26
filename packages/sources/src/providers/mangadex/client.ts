@@ -134,6 +134,28 @@ export class MangaDexClient {
     )
   }
 
+  async getMangaStatistics(mangaId: string): Promise<{
+    follows: number
+    ratingAverage: number | null
+  }> {
+    type StatsResponse = {
+      statistics?: Record<string, {
+        follows?: number
+        rating?: { average?: number | null }
+      }>
+    }
+    const response = await this.request<StatsResponse>(
+      `/statistics/manga/${encodeURIComponent(mangaId)}`,
+    )
+    const stats = response.statistics?.[mangaId]
+    return {
+      follows: Number(stats?.follows ?? 0),
+      ratingAverage: typeof stats?.rating?.average === 'number'
+        ? stats.rating.average
+        : null
+    }
+  }
+
   async getMangaChapters(
     mangaId: string,
     options: MangaChapterOptions = {},
