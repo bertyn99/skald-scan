@@ -1,6 +1,7 @@
 import { manga, mangaSources, SourceId } from '@skald-scan/shared'
 import { and, eq } from 'drizzle-orm'
 
+import { migrateEngagementOnMerge } from './popularity/taxonomy-write'
 import type { useDrizzle } from '../utils/drizzle'
 
 export type DrizzleDb = ReturnType<typeof useDrizzle>
@@ -153,6 +154,8 @@ export async function mergeImportStubIntoOwner(
         .where(eq(mangaSources.id, stubSourceRow.id))
     }
   }
+
+  await migrateEngagementOnMerge(db, stubMangaId, ownerMangaId)
 
   await db.delete(manga)
     .where(eq(manga.id, stubMangaId))

@@ -107,6 +107,14 @@
       "tag": "0013_add_user_cascade",
       "breakpoints": true,
       "manual": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1784500000000,
+      "tag": "0014_popularity_discover",
+      "breakpoints": true,
+      "manual": true
     }
   ]
 }

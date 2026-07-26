@@ -10,6 +10,8 @@ describe('catalog-list query parsing', () => {
     expect(parseCatalogListSort(undefined)).toBe('updated')
     expect(parseCatalogListSort('title_asc')).toBe('title_asc')
     expect(parseCatalogListSort('title_desc')).toBe('title_desc')
+    expect(parseCatalogListSort('popular')).toBe('popular')
+    expect(parseCatalogListSort('trending')).toBe('trending')
   })
 
   it('rejects invalid sort', () => {

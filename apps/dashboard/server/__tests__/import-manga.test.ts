@@ -61,7 +61,8 @@ vi.mock('../utils/cover', () => ({
 }))
 
 vi.mock('../utils/nitro-cache', () => ({
-  invalidateCatalogListCache: vi.fn().mockResolvedValue(undefined)
+  invalidateCatalogListCache: vi.fn().mockResolvedValue(undefined),
+  invalidateEngagementCaches: vi.fn().mockResolvedValue(undefined)
 }))
 
 vi.mock('../services/resolve-manga-import', () => ({
@@ -71,6 +72,10 @@ vi.mock('../services/resolve-manga-import', () => ({
   findSourceRowOnManga: mockFindSourceRowOnManga,
   mergeImportStubIntoOwner: mockMergeImportStubIntoOwner,
   resolveImportMangaId: mockResolveImportMangaId
+}))
+
+vi.mock('../services/popularity/taxonomy-write', () => ({
+  applyTaxonomyFromImport: vi.fn().mockResolvedValue(undefined)
 }))
 
 vi.mock('drizzle-orm/d1', () => ({

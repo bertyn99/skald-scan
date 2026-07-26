@@ -12,6 +12,9 @@ export function queueBindingForMessage(message: SyncQueueMessage): SyncQueueBind
     case 'import-manga':
     case 'sync-chapters':
     case 'resolve-fallback':
+    case 'backfill-taxonomy':
+    case 'refresh-source-seed':
+    case 'recompute-manga-scores':
       return 'SYNC_QUEUE'
     case 'download-pages':
     case 'extract-zip':

@@ -64,6 +64,22 @@ export interface SourceManga {
   /** Original publication / debut year when known. */
   startYear?: number | null
   translations: SourceMangaTranslations
+  originFormat?: 'manga' | 'manhwa' | 'manhua' | null
+  isWebtoon?: boolean | null
+  contentRating?: 'safe' | 'suggestive' | 'erotica' | 'pornographic' | 'mature' | null
+  structuredTags?: Array<{ name: string, group?: string }>
+  popularity?: SourcePopularity
+}
+
+export type SourcePopularitySignal = {
+  kind: 'follows' | 'favourites' | 'likes' | 'views' | 'bookmarks' | 'rating'
+  value: number
+  unit?: string
+}
+
+export type SourcePopularity = {
+  signals: SourcePopularitySignal[]
+  tier?: 'top10' | 'top100' | 'top500'
 }
 
 // Per-language metadata for the translations table + FTS.

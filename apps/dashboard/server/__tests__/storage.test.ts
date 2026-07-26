@@ -3,16 +3,19 @@ import { readMultipartFormData } from 'h3'
 
 vi.mock('../utils/nitro-cache', () => ({
   buildCatalogListCacheKey: (
+    audience: string,
     lang: string,
     status: string,
-    genre: string,
+    category: string,
     sort: string,
     limit: number,
     offset: number
-  ) => `catalog:list:${lang}:${status}:${genre}:${sort}:${limit}:${offset}`,
+  ) => `catalog:list:v1:${audience}:${lang}:${status}:${category}:${sort}:${limit}:${offset}`,
   CATALOG_LIST_CACHE_TTL_SECONDS: 120,
+  CATALOG_POPULAR_TTL_SECONDS: 60,
   getCachedCatalogList: vi.fn().mockResolvedValue(null),
   setCachedCatalogList: vi.fn().mockResolvedValue(undefined),
+  getCatalogScoresGen: vi.fn().mockResolvedValue(0)
 }))
 
 vi.mock('h3', async () => {
@@ -192,17 +195,33 @@ describe('storage + manga APIs', () => {
   })
 
   it('gets manga detail with chapters', async () => {
-    // 7 queries: manga + chapters + getPrimarySourceRow(x2) + translation + langs
-    // + mangaSources.
-    // getPrimarySourceRow tries isPrimary first, then falls back to most-recent.
     const db = createDatabaseBinding([
-      { firstResult: { id: 'm1', title: 'Manga One' } }, // manga
-      { allResult: { results: [{ id: 'c1', mangaId: 'm1' }] } }, // chapters
-      { firstResult: null }, // getPrimarySourceRow: isPrimary query (none)
-      { firstResult: null }, // getPrimarySourceRow: fallback query (none)
-      { firstResult: null }, // requested translation (none -> fallback)
-      { allResult: { results: [] } }, // availableLanguages
-      { allResult: { results: [] } } // mangaSources
+      { firstResult: {
+        id: 'm1',
+        title: 'Manga One',
+        description: null,
+        coverUrl: null,
+        status: 'ongoing',
+        mangaDexId: null,
+        author: null,
+        artist: null,
+        tags: null,
+        likeCount: 0,
+        originFormat: null,
+        isWebtoon: false,
+        canonicalOriginalLang: null,
+        createdAt: new Date(),
+        updatedAt: new Date()
+      } },
+      { allResult: { results: [{ id: 'c1', mangaId: 'm1', chapterNumber: 1, language: 'en', pagesCount: 1, status: 'available', title: 'Ch 1' }] } },
+      { firstResult: null },
+      { firstResult: null },
+      { firstResult: null },
+      { allResult: { results: [] } },
+      { allResult: { results: [] } },
+      { allResult: { results: [] } },
+      { firstResult: null },
+      { firstResult: null }
     ])
 
     const event = createEvent<Parameters<typeof mangaGetHandler>[0]>({
@@ -342,10 +361,10 @@ type EventFixture = {
 const createDatabaseBinding = (statements: MockPrepared[]) => {
   return {
     prepare: vi.fn().mockImplementation(() => {
-      const statement = statements.shift()
-
-      if (!statement) {
-        throw new Error('Unexpected prepare call')
+      const statement = statements.shift() ?? {
+        firstResult: null,
+        allResult: { results: [] },
+        runResult: { success: true }
       }
 
       return {

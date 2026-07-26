@@ -2,15 +2,19 @@ import { vi } from 'vitest'
 
 vi.mock('../utils/nitro-cache', () => ({
   buildCatalogListCacheKey: (
+    audience: string,
     lang: string,
     status: string,
-    genre: string,
+    category: string,
     sort: string,
     limit: number,
     offset: number
-  ) => `catalog:list:${lang}:${status}:${genre}:${sort}:${limit}:${offset}`,
+  ) => `catalog:list:v1:${audience}:${lang}:${status}:${category}:${sort}:${limit}:${offset}`,
   CATALOG_LIST_CACHE_TTL_SECONDS: 120,
+  CATALOG_POPULAR_TTL_SECONDS: 60,
   getCachedCatalogList: vi.fn().mockResolvedValue(null),
   setCachedCatalogList: vi.fn().mockResolvedValue(undefined),
-  invalidateCatalogListCache: vi.fn().mockResolvedValue(undefined)
+  invalidateCatalogListCache: vi.fn().mockResolvedValue(undefined),
+  invalidateEngagementCaches: vi.fn().mockResolvedValue(undefined),
+  getCatalogScoresGen: vi.fn().mockResolvedValue(0)
 }))

@@ -80,7 +80,10 @@ export default defineEventHandler(async (event) => {
   }
 })
 
-function myLibraryOrderBy(sort: CatalogListSort, resolvedTitle: SQL) {
+function myLibraryOrderBy(
+  sort: CatalogListSort,
+  resolvedTitle: Parameters<typeof asc>[0]
+): SQL[] {
   switch (sort) {
     case 'title_asc':
       return [asc(resolvedTitle), asc(manga.title), asc(manga.id)]
@@ -88,6 +91,10 @@ function myLibraryOrderBy(sort: CatalogListSort, resolvedTitle: SQL) {
       return [desc(resolvedTitle), desc(manga.title), desc(manga.id)]
     case 'updated':
       return [desc(sql`max(${collectionManga.addedAt})`), desc(manga.updatedAt)]
+    case 'popular':
+      return [desc(manga.popularityScore), asc(manga.id)]
+    case 'trending':
+      return [desc(manga.trendingScore), asc(manga.id)]
     default: {
       const _exhaustive: never = sort
       return _exhaustive

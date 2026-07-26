@@ -32,11 +32,37 @@ export interface MangaListItem {
   chapterCount: number;
   lastReadChapter?: number;
   updatedAt: number;
-  // Resolved language actually used for this response (query param, user pref,
-  // Accept-Language, or 'en' fallback). Lets clients show "Viewing in: fr".
   resolvedLanguage?: string;
-  // Set when the requested language had no translation and the response fell back.
   languageFallback?: boolean;
+  originFormat?: string | null;
+  isWebtoon?: boolean;
+  suggestedReadingMode?: string | null;
+}
+
+export interface DiscoverResponse {
+  popular: MangaListItem[];
+  rising: MangaListItem[];
+  byCategory: Array<{
+    category: string;
+    facet: 'genre';
+    label: string;
+    manga: MangaListItem[];
+  }>;
+  resolvedLanguage: string;
+  generatedAt: number;
+}
+
+export interface MangaCategoriesResponse {
+  categories: Array<{ slug: string; facet: string; label: string }>;
+}
+
+export interface EngagementResponse {
+  items: Array<{ mangaId: string; likedByMe: boolean }>;
+}
+
+export interface LikeStatusResponse {
+  liked: boolean;
+  likeCount: number;
 }
 
 // GET /api/manga/:id
@@ -56,6 +82,11 @@ export interface MangaFull {
   tags: string | null;
   mangaDexId: string | null;
   chapterCount: number;
+  likeCount?: number;
+  originFormat?: string | null;
+  isWebtoon?: boolean;
+  suggestedReadingMode?: string | null;
+  categories?: Array<{ facet: string; category: string }>;
   createdAt: number;
   updatedAt: number;
   resolvedLanguage?: string;

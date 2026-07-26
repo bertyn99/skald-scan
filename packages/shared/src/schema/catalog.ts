@@ -10,6 +10,7 @@ import {
 } from 'drizzle-orm/sqlite-core'
 
 import { ChapterStatus, Language, MangaStatus, SourceId, SyncStatus } from '../constants'
+import { users } from './auth'
 
 const now = () => new Date()
 
@@ -36,7 +37,25 @@ export const manga = sqliteTable(
     // Publish/hide state. Visible=true -> reader can see it.
     published: integer('published', { mode: 'boolean' }).notNull().default(true),
     // Merge tracking. When non-null, this manga was merged INTO the referenced mangaId.
-    mergedIntoId: text('merged_into_id')
+    mergedIntoId: text('merged_into_id'),
+    // Popularity / engagement counters (recounted on mutation, never ±1).
+    likeCount: integer('like_count').notNull().default(0),
+    favoritesCount: integer('favorites_count').notNull().default(0),
+    likeFavoritesOverlapCount: integer('like_favorites_overlap_count').notNull().default(0),
+    // Hybrid popularity: seed (first-write-wins) + organic engagement.
+    sourceSeedScore: real('source_seed_score').notNull().default(0),
+    sourceSeedOverride: real('source_seed_override'),
+    sourceSeedSetAt: integer('source_seed_set_at', { mode: 'timestamp_ms' }),
+    popularityScore: real('popularity_score').notNull().default(0),
+    trendingScore: real('trending_score').notNull().default(0),
+    scoresUpdatedAt: integer('scores_updated_at', { mode: 'timestamp_ms' }),
+    popularityHidden: integer('popularity_hidden', { mode: 'boolean' }).notNull().default(false),
+    popularityBoostUntil: integer('popularity_boost_until', { mode: 'timestamp_ms' }),
+    popularityBoostFactor: real('popularity_boost_factor').notNull().default(1),
+    // Format metadata (orthogonal to categories).
+    originFormat: text('origin_format'),
+    isWebtoon: integer('is_webtoon', { mode: 'boolean' }).notNull().default(false),
+    contentRating: text('content_rating').notNull().default('general')
   },
   (table) => [
     index('manga_status_idx').on(table.status),
@@ -44,7 +63,44 @@ export const manga = sqliteTable(
     index('manga_title_idx').on(table.title),
     index('manga_match_key_idx').on(table.canonicalMatchKey),
     index('manga_published_idx').on(table.published),
-    index('manga_merged_into_idx').on(table.mergedIntoId)
+    index('manga_merged_into_idx').on(table.mergedIntoId),
+    index('manga_popularity_idx').on(table.published, table.popularityHidden, table.popularityScore),
+    index('manga_trending_idx').on(table.published, table.popularityHidden, table.trendingScore),
+    index('manga_content_rating_idx').on(table.contentRating),
+    index('manga_boost_until_idx').on(table.popularityBoostUntil)
+  ]
+)
+
+export const mangaLikes = sqliteTable(
+  'manga_likes',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    mangaId: text('manga_id')
+      .notNull()
+      .references(() => manga.id, { onDelete: 'cascade' }),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).$defaultFn(now)
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.mangaId] }),
+    index('manga_likes_manga_created_idx').on(table.mangaId, table.createdAt),
+    index('manga_likes_user_idx').on(table.userId)
+  ]
+)
+
+export const mangaCategories = sqliteTable(
+  'manga_categories',
+  {
+    mangaId: text('manga_id')
+      .notNull()
+      .references(() => manga.id, { onDelete: 'cascade' }),
+    facet: text('facet').notNull(),
+    category: text('category').notNull()
+  },
+  (table) => [
+    primaryKey({ columns: [table.mangaId, table.facet, table.category] }),
+    index('manga_categories_facet_category_idx').on(table.facet, table.category, table.mangaId)
   ]
 )
 

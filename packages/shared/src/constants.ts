@@ -162,5 +162,52 @@ export enum ImageQuality {
   High = 'high'
 }
 
+export enum ContentRating {
+  General = 'general',
+  Suggestive = 'suggestive',
+  Mature = 'mature',
+  Adult = 'adult'
+}
+
+export enum OriginFormat {
+  Manga = 'manga',
+  Manhwa = 'manhwa',
+  Manhua = 'manhua'
+}
+
+export enum CategoryFacet {
+  Genre = 'genre',
+  Demographic = 'demographic',
+  Content = 'content'
+}
+
+export enum CollectionKind {
+  Favorites = 'favorites',
+  Custom = 'custom'
+}
+
+/** Minimum likes+favorites for Popular / sort=popular confidence gate. */
+export const POPULAR_CONFIDENCE_MIN = 3
+
+/** Fixed genre rail order for discover (first 6 with ≥8 inventory). */
+export const DISCOVER_GENRE_RAIL_ORDER = [
+  'action',
+  'romance',
+  'fantasy',
+  'comedy',
+  'drama',
+  'adventure',
+  'slice-of-life',
+  'mystery',
+  'horror',
+  'sci-fi',
+  'sports',
+  'supernatural',
+  'psychological',
+  'isekai',
+  'school',
+  'martial-arts'
+] as const
+
 /** Per-user collection auto-created for starred manga in the reader. */
 export const FAVORITES_COLLECTION_NAME = 'Favorites' as const

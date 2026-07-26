@@ -119,6 +119,8 @@
           @resync="triggerSync"
         />
 
+        <AdminLibraryDetailPopularityManagement :manga-id="mangaId" />
+
         <AdminLibraryDetailSourceManagement
           :manga-id="mangaId"
           :sources="sourceList"

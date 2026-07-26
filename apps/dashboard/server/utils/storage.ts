@@ -48,12 +48,35 @@ export type ResolveFallbackQueueMessage = {
   chapterIds?: string[]
 }
 
+export type BackfillTaxonomyQueueMessage = {
+  type: 'backfill-taxonomy'
+  jobId: string
+  mangaIds: string[]
+}
+
+export type RefreshSourceSeedQueueMessage = {
+  type: 'refresh-source-seed'
+  jobId: string
+  mangaId: string
+  sourceId: string
+  sourceMangaId: string
+}
+
+export type RecomputeMangaScoresQueueMessage = {
+  type: 'recompute-manga-scores'
+  jobId: string
+  mangaIds: string[]
+}
+
 export type SyncQueueMessage
   = | ExtractZipQueueMessage
     | ImportMangaQueueMessage
     | SyncChaptersQueueMessage
     | DownloadPagesQueueMessage
     | ResolveFallbackQueueMessage
+    | BackfillTaxonomyQueueMessage
+    | RefreshSourceSeedQueueMessage
+    | RecomputeMangaScoresQueueMessage
 
 type QueueBinding = {
   send: (message: SyncQueueMessage) => Promise<void>
@@ -243,6 +266,10 @@ export const requireAdminRole = (event: H3Event): void => {
   if (role !== 'admin') {
     throw createError({ statusCode: 403, statusMessage: 'Admin access required' })
   }
+}
+
+export const isCatalogAdmin = (event: H3Event): boolean => {
+  return event.context.authSession?.user?.role === 'admin'
 }
 
 export const readEventBody = async <T>(event: H3Event): Promise<T> => {

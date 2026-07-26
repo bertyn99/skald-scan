@@ -19,7 +19,8 @@ import { useDrizzle } from '../utils/drizzle'
 import { refreshTranslationsFromSource } from '../utils/translations'
 import { getSource } from '../utils/sources'
 import { markMangaSourceImportError } from './prepare-manga-import'
-import { invalidateCatalogListCache } from '../utils/nitro-cache'
+import { invalidateCatalogListCache, invalidateEngagementCaches } from '../utils/nitro-cache'
+import { applyTaxonomyFromImport } from './popularity/taxonomy-write'
 import {
   ensureMangaReadyForImport,
   findMangaIdByCanonicalMatchKey,
@@ -203,6 +204,16 @@ export async function handleImportManga(
 
     await refreshTranslationsFromSource(db, mangaId, sourceManga.translations, languages)
 
+    await applyTaxonomyFromImport(db, mangaId, {
+      tags: sourceManga.tags,
+      originFormat: sourceManga.originFormat ?? undefined,
+      isWebtoon: sourceManga.isWebtoon ?? undefined,
+      contentRating: sourceManga.contentRating ?? undefined,
+      popularity: sourceManga.popularity,
+      canonicalOriginalLang: originalLang,
+      sourceId: message.sourceId
+    })
+
     try {
       await dispatchSyncQueueMessage(env, {
         type: 'sync-chapters',
@@ -224,6 +235,7 @@ export async function handleImportManga(
 
     await completeQueueJob(env.DB, message.jobId, { mangaId })
     await invalidateCatalogListCache()
+    await invalidateEngagementCaches()
   } catch (error) {
     const failedMangaId = mangaId ?? message.libraryMangaId
     if (failedMangaId) {

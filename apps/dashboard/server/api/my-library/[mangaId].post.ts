@@ -1,7 +1,9 @@
-import { collectionManga, manga } from '@skald-scan/shared'
-import { and, eq, isNull } from 'drizzle-orm'
+import { collectionManga } from '@skald-scan/shared'
 import { createError, defineEventHandler } from 'h3'
 
+import { invalidateEngagementCaches } from '../../utils/nitro-cache'
+import { recomputeMangaPopularity } from '../../services/popularity/recompute-manga'
+import { assertEngageableManga } from '../../utils/engageable-manga'
 import { ensureUserFavoritesCollection } from '../../utils/favorites-collection'
 import { useDrizzle, readEventParam, requireAuthenticatedSession } from '../../utils/storage'
 
@@ -18,15 +20,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const db = useDrizzle(event)
-
-  const item = await db.select({ id: manga.id })
-    .from(manga)
-    .where(and(eq(manga.id, mangaId), isNull(manga.deletedAt)))
-    .get()
-
-  if (!item) {
-    throw createError({ statusCode: 404, statusMessage: 'Manga not found' })
-  }
+  await assertEngageableManga(db, mangaId)
 
   const collectionId = await ensureUserFavoritesCollection(db, userId)
 
@@ -34,6 +28,9 @@ export default defineEventHandler(async (event) => {
     collectionId,
     mangaId
   }).onConflictDoNothing()
+
+  await recomputeMangaPopularity(db, mangaId)
+  await invalidateEngagementCaches()
 
   return { saved: true }
 })

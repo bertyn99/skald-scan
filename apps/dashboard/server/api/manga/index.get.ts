@@ -4,17 +4,22 @@ import { createError, defineEventHandler, setResponseHeader, type H3Event } from
 
 import {
   catalogGenreFilter,
+  parseCatalogCategory,
   parseCatalogGenre,
   parseCatalogListSort,
   type CatalogListSort
 } from '../../utils/catalog-list'
-import { useDrizzle, readEventQuery } from '../../utils/storage'
+import { catalogVisibilityFilters } from '../../utils/catalog-visibility'
+import { isCatalogAdmin, useDrizzle, readEventQuery } from '../../utils/storage'
 import { resolveResponseLanguage } from '../../utils/language'
 import {
   buildCatalogListCacheKey,
   CATALOG_LIST_CACHE_TTL_SECONDS,
+  CATALOG_POPULAR_TTL_SECONDS,
   getCachedCatalogList,
+  getCatalogScoresGen,
   setCachedCatalogList,
+  type CatalogAudience
 } from '../../utils/nitro-cache'
 
 const DEFAULT_LIMIT = 100
@@ -37,7 +42,10 @@ export default defineEventHandler(async (event) => {
   const search = typeof query.q === 'string' ? query.q.trim() : ''
   const status = typeof query.status === 'string' ? query.status.trim() : ''
   const genre = parseCatalogGenre(query.genre)
+  const category = parseCatalogCategory(query.category ?? query.genre)
   const sort = parseCatalogListSort(query.sort)
+  const isAdmin = isCatalogAdmin(event)
+  const audience: CatalogAudience = isAdmin ? 'admin' : 'reader'
 
   if (limit < 1 || limit > DEFAULT_LIMIT) {
     throw createError({ statusCode: 400, statusMessage: `limit must be between 1 and ${DEFAULT_LIMIT}` })
@@ -55,15 +63,18 @@ export default defineEventHandler(async (event) => {
   // table name verbatim (no alias), so we reference `manga_translations.title`.
   const resolvedTitle = sql<string>`coalesce(${mangaTranslations.title}, ${manga.title})`.as('resolved_title')
 
-  const baseFilters = [isNull(manga.deletedAt)]
+  const baseFilters = [
+    ...catalogVisibilityFilters(isAdmin, sort === 'popular')
+  ]
   if (status) {
     baseFilters.push(eq(manga.status, status))
   }
-  if (genre) {
-    baseFilters.push(catalogGenreFilter(genre))
+  const facetFilter = category || genre
+  if (facetFilter) {
+    baseFilters.push(catalogGenreFilter(facetFilter))
   }
 
-  const orderBy = catalogListOrderBy(sort, resolvedTitle)
+  const orderBy = catalogListOrderBy(sort, resolvedTitle) as SQL[]
 
   const translationsJoin = and(
     eq(mangaTranslations.mangaId, manga.id),
@@ -110,19 +121,25 @@ export default defineEventHandler(async (event) => {
       .leftJoin(chapters, eq(chapters.mangaId, manga.id))
       .where(and(...baseFilters))
       .groupBy(manga.id)
-      .orderBy(sql`MIN(matches.rank)`)
+      .orderBy(
+        ...(sort === 'popular' || sort === 'trending'
+          ? [...catalogListOrderBy(sort, resolvedTitle), sql`MIN(matches.rank)`]
+          : [sql`MIN(matches.rank)`])
+      )
       .limit(limit)
       .offset(offset)
       .all()
 
-    return buildListResponse(event, resolvedLang, rows, limit, offset)
+    const response = buildListResponse(event, resolvedLang, rows, limit, offset, sort, audience, category || genre)
+    await applyCacheHeaders(event, resolvedLang, sort, audience, category || genre)
+    return response
   }
 
   // Non-search path: LEFT JOIN translations for the resolved language only.
-  const cacheKey = buildCatalogListCacheKey(resolvedLang, status, genre, sort, limit, offset)
+  const cacheKey = buildCatalogListCacheKey(audience, resolvedLang, status, category || genre, sort, limit, offset)
   const cached = await getCachedCatalogList<ReturnType<typeof buildListResponse>>(cacheKey)
   if (cached) {
-    applyCacheHeaders(event, resolvedLang)
+    await applyCacheHeaders(event, resolvedLang, sort, audience, category || genre)
     return cached
   }
 
@@ -146,7 +163,11 @@ export default defineEventHandler(async (event) => {
     .all()
 
   const response = buildListResponse(event, resolvedLang, rows, limit, offset)
-  await setCachedCatalogList(cacheKey, response, CATALOG_LIST_CACHE_TTL_SECONDS)
+  const ttl = sort === 'popular' || sort === 'trending'
+    ? CATALOG_POPULAR_TTL_SECONDS
+    : CATALOG_LIST_CACHE_TTL_SECONDS
+  await setCachedCatalogList(cacheKey, response, ttl)
+  await applyCacheHeaders(event, resolvedLang, sort, audience, category || genre)
   return response
 })
 
@@ -155,10 +176,12 @@ function buildListResponse(
   lang: string,
   rows: Array<{ total: number | null } & Record<string, unknown>>,
   limit: number,
-  offset: number
+  offset: number,
+  sort: CatalogListSort = 'updated',
+  audience: CatalogAudience = 'reader',
+  category = ''
 ) {
   const total = rows.length > 0 ? Number(rows[0]?.total ?? 0) : 0
-  applyCacheHeaders(event, lang)
 
   return {
     manga: rows.map(({ total: _t, updatedAt, ...row }) => ({
@@ -177,14 +200,23 @@ function buildListResponse(
   }
 }
 
-function applyCacheHeaders(event: H3Event, lang: string): void {
-  setResponseHeader(event, 'Cache-Control', CACHE_CONTROL)
-  // Vary by Accept-Language AND Accept-Encoding so CDNs don't serve a French
-  // user a cached English response when the URL path is identical.
-  setResponseHeader(event, 'Vary', 'Accept-Language, Accept-Encoding')
-  // ETag includes the resolved language so revalidation from a different lang
-  // correctly misses.
-  setResponseHeader(event, 'ETag', `"list:${lang}"`)
+function applyCacheHeaders(
+  event: H3Event,
+  lang: string,
+  sort: CatalogListSort,
+  audience: CatalogAudience,
+  category: string
+): Promise<void> {
+  const scoresGenPromise = getCatalogScoresGen()
+  return scoresGenPromise.then((scoresGen) => {
+    setResponseHeader(
+      event,
+      'Cache-Control',
+      audience === 'admin' ? 'private, no-store' : CACHE_CONTROL
+    )
+    setResponseHeader(event, 'Vary', 'Accept-Language, Accept-Encoding')
+    setResponseHeader(event, 'ETag', `"list:v1:${audience}:${lang}:${sort}:${category}:${scoresGen}"`)
+  })
 }
 
 const parseIntegerQuery = (value: unknown, fallback: number): number => {
@@ -200,8 +232,8 @@ const parseIntegerQuery = (value: unknown, fallback: number): number => {
 
 function catalogListOrderBy(
   sort: CatalogListSort,
-  resolvedTitle: SQL
-) {
+  resolvedTitle: Parameters<typeof asc>[0]
+): SQL[] {
   switch (sort) {
     case 'title_asc':
       return [asc(resolvedTitle), asc(manga.title), asc(manga.id)]
@@ -209,6 +241,10 @@ function catalogListOrderBy(
       return [desc(resolvedTitle), desc(manga.title), desc(manga.id)]
     case 'updated':
       return [desc(manga.updatedAt), desc(manga.createdAt)]
+    case 'popular':
+      return [desc(manga.popularityScore), asc(manga.id)]
+    case 'trending':
+      return [desc(manga.trendingScore), asc(manga.id)]
     default: {
       const _exhaustive: never = sort
       return _exhaustive

@@ -35,6 +35,13 @@
           />
 
           <div
+            class="absolute top-2 left-2 z-10"
+            @click.stop.prevent
+          >
+            <ReaderLikeButton :manga-id="manga.id" />
+          </div>
+
+          <div
             v-if="manga.lastReadChapter != null"
             class="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/85 via-black/40 to-transparent p-2.5 z-10"
           >

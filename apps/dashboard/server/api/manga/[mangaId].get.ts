@@ -1,4 +1,4 @@
-import { chapters, ChapterStatus, Language, manga, mangaSources, mangaTranslations, parseLanguageList } from '@skald-scan/shared'
+import { chapters, ChapterStatus, Language, manga, mangaCategories, mangaSources, mangaTranslations, OriginFormat, parseLanguageList, suggestedReadingModeFromFormat } from '@skald-scan/shared'
 import { and, asc, eq, isNull } from 'drizzle-orm'
 import { createError, defineEventHandler, setResponseHeader } from 'h3'
 
@@ -27,7 +27,7 @@ export default defineEventHandler(async (event) => {
   // Parallel queries: canonical manga row + chapters list + sync row +
   // translation for the requested language + distinct available languages +
   // all source rows.
-  const [item, chapterItems, syncRow, requestedTranslation, availableLangs, sourceRows] = await Promise.all([
+  const [item, chapterItems, syncRow, requestedTranslation, availableLangs, sourceRows, categoryRows] = await Promise.all([
     db.select({
       id: manga.id,
       title: manga.title,
@@ -38,6 +38,10 @@ export default defineEventHandler(async (event) => {
       author: manga.author,
       artist: manga.artist,
       tags: manga.tags,
+      likeCount: manga.likeCount,
+      originFormat: manga.originFormat,
+      isWebtoon: manga.isWebtoon,
+      canonicalOriginalLang: manga.canonicalOriginalLang,
       createdAt: manga.createdAt,
       updatedAt: manga.updatedAt
     })
@@ -88,6 +92,14 @@ export default defineEventHandler(async (event) => {
     })
       .from(mangaSources)
       .where(eq(mangaSources.mangaId, mangaId))
+      .all(),
+
+    db.select({
+      facet: mangaCategories.facet,
+      category: mangaCategories.category
+    })
+      .from(mangaCategories)
+      .where(eq(mangaCategories.mangaId, mangaId))
       .all()
   ])
 
@@ -125,10 +137,16 @@ export default defineEventHandler(async (event) => {
 
   setResponseHeader(event, 'Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=600')
   setResponseHeader(event, 'Vary', 'Accept-Language, Accept-Encoding')
-  setResponseHeader(event, 'ETag', `"${mangaId}:${requestedLang}:${updatedAtMs}"`)
+  setResponseHeader(event, 'ETag', `"${mangaId}:${requestedLang}:${updatedAtMs}:${item.likeCount ?? 0}"`)
   if (languageFallback) {
     setResponseHeader(event, 'X-Language-Fallback', Language.En)
   }
+
+  const suggestedReadingMode = suggestedReadingModeFromFormat(
+    item.originFormat as OriginFormat | null,
+    item.isWebtoon ?? false,
+    item.canonicalOriginalLang
+  )
 
   return {
     manga: {
@@ -142,6 +160,14 @@ export default defineEventHandler(async (event) => {
       tags: resolvedTags,
       mangaDexId: item.mangaDexId,
       chapterCount: chapterItems.length,
+      likeCount: item.likeCount ?? 0,
+      originFormat: item.originFormat,
+      isWebtoon: item.isWebtoon ?? false,
+      suggestedReadingMode,
+      categories: categoryRows.map(row => ({
+        facet: row.facet,
+        category: row.category
+      })),
       createdAt: createdAtMs,
       updatedAt: updatedAtMs,
       resolvedLanguage: requestedLang,

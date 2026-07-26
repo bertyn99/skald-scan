@@ -1,6 +1,9 @@
+import { handleBackfillTaxonomy } from '../services/backfill-taxonomy'
 import { handleDownloadPages } from '../services/download-pages'
 import { handleExtractZip } from '../services/extract-zip'
 import { handleImportManga } from '../services/import-manga'
+import { handleRecomputeMangaScores } from '../services/recompute-manga-scores'
+import { handleRefreshSourceSeed } from '../services/refresh-source-seed'
 import { handleResolveFallback } from '../services/resolve-fallback'
 import { handleSyncChapters } from '../services/sync-chapters'
 
@@ -34,7 +37,10 @@ const handlerRegistry: {
   'sync-chapters': handleSyncChapters,
   'download-pages': handleDownloadPages,
   'extract-zip': handleExtractZip,
-  'resolve-fallback': handleResolveFallback
+  'resolve-fallback': handleResolveFallback,
+  'backfill-taxonomy': handleBackfillTaxonomy,
+  'refresh-source-seed': handleRefreshSourceSeed,
+  'recompute-manga-scores': handleRecomputeMangaScores
 }
 
 /**
@@ -79,6 +85,12 @@ function isQueueMessageShape(message: unknown): message is SyncQueueMessage {
       return typeof m.mangaId === 'string' && typeof m.chapterId === 'string' && typeof m.tempR2Key === 'string'
     case 'resolve-fallback':
       return typeof m.mangaId === 'string'
+    case 'backfill-taxonomy':
+      return Array.isArray(m.mangaIds)
+    case 'refresh-source-seed':
+      return typeof m.mangaId === 'string' && typeof m.sourceId === 'string' && typeof m.sourceMangaId === 'string'
+    case 'recompute-manga-scores':
+      return Array.isArray(m.mangaIds)
     default:
       return false
   }

@@ -259,6 +259,9 @@ export class AniListSource implements MangaSource {
           siteUrl
           averageScore
           meanScore
+          favourites
+          countryOfOrigin
+          isAdult
           startDate { year month day }
           endDate { year month day }
           staff(perPage: 5) {
@@ -304,6 +307,9 @@ export class AniListSource implements MangaSource {
   /** Convert a raw AniList media object into our SourceManga shape. */
   private toSourceManga(media: AniListMedia & {
     staff?: { edges?: Array<{ role?: string | null, node?: { name?: { full?: string | null } | null } | null }> }
+    countryOfOrigin?: string | null
+    isAdult?: boolean | null
+    favourites?: number | null
   }): SourceManga {
     return {
       id: `${ANILIST_ID_PREFIX}${media.id}`,
@@ -315,7 +321,12 @@ export class AniListSource implements MangaSource {
       artist: null,
       coverUrl: media.coverImage?.extraLarge ?? media.coverImage?.large ?? media.coverImage?.medium ?? null,
       translations: buildTranslations(media),
-      startYear: media.startDate?.year ?? null
+      startYear: media.startDate?.year ?? null,
+      originFormat: mapAniListCountry(media.countryOfOrigin),
+      contentRating: media.isAdult ? 'mature' : 'safe',
+      popularity: media.favourites
+        ? { signals: [{ kind: 'favourites', value: media.favourites }] }
+        : undefined
     }
   }
 
@@ -357,6 +368,16 @@ export class AniListSource implements MangaSource {
         err,
       )
     }
+  }
+}
+
+function mapAniListCountry(country: string | null | undefined): SourceManga['originFormat'] {
+  switch (country) {
+    case 'JP': return 'manga'
+    case 'KR': return 'manhwa'
+    case 'CN':
+    case 'TW': return 'manhua'
+    default: return null
   }
 }
 

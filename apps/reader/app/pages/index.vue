@@ -1,86 +1,42 @@
 <template>
-  <section class="relative min-h-[calc(100dvh-var(--ui-header-height))] overflow-hidden">
-    <div class="absolute inset-0 z-0">
-      <img
-        src="/ember-raven-hero-atmosphere.jpg"
-        alt=""
-        class="w-full h-full object-cover opacity-40"
-      >
-      <div class="absolute inset-0 bg-gradient-to-r from-default via-default/90 to-default/40" />
-      <div class="absolute inset-0 bg-gradient-to-t from-default via-transparent to-default/60" />
-      <div class="absolute inset-0 dot-grid opacity-[0.08] text-primary pointer-events-none" />
+  <UContainer class="py-8 space-y-10">
+    <ReaderContinueStrip
+      v-if="continueItem"
+      :manga-id="continueItem.mangaId"
+      :chapter-id="continueItem.chapterId"
+    />
+
+    <div v-if="discoverPending" class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <USkeleton v-for="n in 8" :key="n" class="h-52" />
     </div>
 
-    <UContainer class="relative z-10 grid lg:grid-cols-12 gap-10 lg:gap-12 items-center py-16 md:py-20 min-h-[calc(100dvh-var(--ui-header-height))]">
-      <div class="lg:col-span-6 space-y-6 max-w-xl">
-        <div class="section-accent" />
-
-        <h1 class="font-display text-4xl md:text-5xl lg:text-6xl font-bold tracking-tight leading-[1.1]">
-          <span class="text-highlighted">Skald</span>
-          <span class="text-gradient-primary"> Scan</span>
-        </h1>
-
-        <p class="text-base md:text-lg text-muted leading-relaxed max-w-[40ch]">
-          Self-hosted manga archive. Fast pages, offline cache, and a HUD that stays out of the way.
-        </p>
-
-        <div class="flex flex-wrap gap-3 pt-2">
-          <ReaderRavenButton
-            size="lg"
-            color="primary"
-            to="/browse"
-            icon="i-lucide-compass"
-            glow
-          >
-            Browse catalog
-          </ReaderRavenButton>
-          <ReaderRavenButton
-            size="lg"
-            variant="outline"
-            color="neutral"
-            to="/library"
-            icon="i-lucide-star"
-          >
-            Favorites
-          </ReaderRavenButton>
-        </div>
-      </div>
-
-      <div class="lg:col-span-6 relative hidden md:block">
-        <div class="relative mx-auto max-w-md corners scanline">
-          <span class="corner-tr" />
-          <span class="corner-bl" />
-          <div class="aspect-[4/5] overflow-hidden bg-elevated ring ring-default">
-            <img
-              src="/ember-raven-logo-v6.svg"
-              alt="Ember Raven mark"
-              class="w-full h-full object-contain p-16 opacity-90"
-            >
-            <div class="cover-grid !opacity-40" />
-          </div>
-          <div class="absolute -bottom-3 -right-3 clip-cut-sm bg-primary px-3 py-1.5 font-mono text-[10px] uppercase tracking-widest text-inverted">
-            Archive online
-          </div>
-        </div>
-      </div>
-    </UContainer>
-  </section>
+    <template v-else-if="discover">
+      <ReaderTitleRail
+        title="Popular"
+        :manga="discover.popular"
+        see-all-to="/browse?sort=popular"
+      />
+      <ReaderTitleRail
+        title="Rising"
+        :manga="discover.rising"
+        see-all-to="/browse?sort=trending"
+      />
+      <ReaderTitleRail
+        v-for="rail in discover.byCategory"
+        :key="rail.category"
+        :title="rail.label"
+        :manga="rail.manga"
+        :see-all-to="`/browse?category=${rail.category}`"
+      />
+    </template>
+  </UContainer>
 </template>
 
 <script setup lang="ts">
+const { discover, discoverPending, continueItem } = useDiscoverHome()
+
 useSeoMeta({
   title: 'Skald Scan',
-  description: 'Self-hosted manga archive. Fast pages, offline cache, and a HUD that stays out of the way.',
-  ogTitle: 'Skald Scan',
-  ogDescription: 'Self-hosted manga archive. Fast pages, offline cache, and a HUD that stays out of the way.',
-  ogImage: '/ember-raven-hero-atmosphere.jpg',
-  twitterImage: '/ember-raven-hero-atmosphere.jpg'
+  description: 'Discover popular manga, rising titles, and genre collections.'
 })
-
-useSchemaOrg([
-  defineWebPage({
-    name: 'Skald Scan',
-    description: 'Self-hosted manga archive. Fast pages, offline cache, and a HUD that stays out of the way.'
-  })
-])
 </script>

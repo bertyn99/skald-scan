@@ -90,6 +90,10 @@
               </div>
             </div>
             <div class="flex items-center gap-2 shrink-0">
+              <ReaderLikeButton
+                v-if="mangaData"
+                :manga-id="mangaData.id"
+              />
               <UButton
                 v-if="loggedIn"
                 icon="i-lucide-star"

@@ -20,7 +20,10 @@ const JOB_TYPE_LABELS: Record<SyncQueueMessage['type'], string> = {
   'sync-chapters': 'Sync chapters',
   'download-pages': 'Download pages',
   'extract-zip': 'Extract ZIP',
-  'resolve-fallback': 'Fallback discovery'
+  'resolve-fallback': 'Fallback discovery',
+  'backfill-taxonomy': 'Backfill taxonomy',
+  'refresh-source-seed': 'Refresh source seed',
+  'recompute-manga-scores': 'Recompute scores'
 }
 
 const QUEUE_LABELS: Record<JobQueue, string> = {

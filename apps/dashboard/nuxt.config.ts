@@ -37,6 +37,7 @@ export default defineNuxtConfig({
     },
     scheduledTasks: {
       "*/30 * * * *": ["sync-chapters"],
+      "15,45 * * * *": ["maintain-popularity"],
       "0 3 * * *": ["prune-processed-jobs"],
     },
   },

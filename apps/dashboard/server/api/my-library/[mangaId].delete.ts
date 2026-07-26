@@ -2,6 +2,8 @@ import { collectionManga } from '@skald-scan/shared'
 import { and, eq } from 'drizzle-orm'
 import { createError, defineEventHandler } from 'h3'
 
+import { invalidateEngagementCaches } from '../../utils/nitro-cache'
+import { recomputeMangaPopularity } from '../../services/popularity/recompute-manga'
 import { ensureUserFavoritesCollection } from '../../utils/favorites-collection'
 import { useDrizzle, readEventParam, requireAuthenticatedSession } from '../../utils/storage'
 
@@ -25,6 +27,9 @@ export default defineEventHandler(async (event) => {
       eq(collectionManga.collectionId, collectionId),
       eq(collectionManga.mangaId, mangaId)
     ))
+
+  await recomputeMangaPopularity(db, mangaId)
+  await invalidateEngagementCaches()
 
   return { saved: false }
 })

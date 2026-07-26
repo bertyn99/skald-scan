@@ -6,7 +6,9 @@ import {
   collectionManga,
   collections,
   manga,
+  mangaCategories,
   mangaDexSync,
+  mangaLikes,
   mangaSources,
   mangaTranslations,
   pages,
@@ -31,6 +33,12 @@ export type InsertSession = InferInsertModel<typeof sessions>
 
 export type Manga = InferSelectModel<typeof manga>
 export type InsertManga = InferInsertModel<typeof manga>
+
+export type MangaLike = InferSelectModel<typeof mangaLikes>
+export type InsertMangaLike = InferInsertModel<typeof mangaLikes>
+
+export type MangaCategory = InferSelectModel<typeof mangaCategories>
+export type InsertMangaCategory = InferInsertModel<typeof mangaCategories>
 
 export type Chapter = InferSelectModel<typeof chapters>
 export type InsertChapter = InferInsertModel<typeof chapters>

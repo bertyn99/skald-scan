@@ -29,6 +29,10 @@ vi.mock('drizzle-orm/d1', () => ({
   })
 }))
 
+vi.mock('../services/popularity/taxonomy-write', () => ({
+  migrateEngagementOnMerge: vi.fn().mockResolvedValue(undefined)
+}))
+
 describe('resolve-manga-import', () => {
   const db = drizzle({} as D1Database)
 

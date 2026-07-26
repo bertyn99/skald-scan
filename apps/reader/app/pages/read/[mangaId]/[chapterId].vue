@@ -208,13 +208,26 @@ const progressSync = useProgressSync(
 const { currentPrefs, fetch: fetchPrefs } = useReadingPreferences(() => mangaId.value)
 const { isOnline, getCachedChapter, listCachedChapters } = useOfflineCache()
 
+const suggestedMode = computed(() => {
+  const raw = response.value?.manga?.suggestedReadingMode
+  if (!raw) return null
+  return Object.values(ReadingMode).includes(raw as ReadingMode)
+    ? raw as ReadingMode
+    : null
+})
+
+const { effectiveMode } = useEffectiveReadingMode(
+  suggestedMode,
+  computed(() => currentPrefs.value.readingMode)
+)
+
 const readingMode = useReadingMode(
-  computed(() => currentPrefs.value.readingMode),
+  effectiveMode,
   scrollContainer
 )
 
 const innerClass = computed(() => {
-  const mode = currentPrefs.value.readingMode
+  const mode = effectiveMode.value
   if (mode === ReadingMode.RtlPaged || mode === ReadingMode.LtrPaged) {
     return 'flex w-full'
   }
@@ -401,7 +414,7 @@ onMounted(async () => {
     const action = readingMode.handleKey(e, {
       currentPage: currentPage.value,
       totalPages: totalPages.value,
-      mode: currentPrefs.value.readingMode
+      mode: effectiveMode.value
     })
     if (action !== 'none') e.preventDefault()
     switch (action) {

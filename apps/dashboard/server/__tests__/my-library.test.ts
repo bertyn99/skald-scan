@@ -59,7 +59,7 @@ describe('my-library API', () => {
 
   it('adds manga to favorites collection', async () => {
     const db = createMockD1([
-      { firstResult: { id: 'm1' } },
+      { firstResult: { id: 'm1', published: true, mergedIntoId: null, deletedAt: null } },
       { firstResult: null },
       { runResult: { success: true } },
       { runResult: { success: true } }
