@@ -4,6 +4,7 @@ import type { DropdownMenuItem, NavigationMenuItem } from '@nuxt/ui'
 const route = useRoute()
 const { token, signOut, user } = useAuthSession()
 const { initTheme } = useEmberTheme()
+const siteSettingsOpen = ref(false)
 
 onMounted(() => {
   initTheme()
@@ -90,13 +91,15 @@ const menuItems = computed<DropdownMenuItem[][]>(() => {
       />
 
       <template #right>
-        <div class="flex items-center gap-2">
-          <ClientOnly>
-            <ReaderThemeSwitcher />
-            <template #fallback>
-              <div class="h-8 w-28" />
-            </template>
-          </ClientOnly>
+        <div class="flex items-center gap-1">
+          <ReaderRavenButton
+            variant="ghost"
+            color="neutral"
+            icon="i-lucide-settings"
+            square
+            aria-label="Site settings"
+            @click="siteSettingsOpen = true"
+          />
 
           <UDropdownMenu :items="menuItems">
             <UButton
@@ -118,6 +121,11 @@ const menuItems = computed<DropdownMenuItem[][]>(() => {
         />
       </template>
     </UHeader>
+
+    <ReaderSiteSettingsPanel
+      :open="siteSettingsOpen"
+      @close="siteSettingsOpen = false"
+    />
 
     <main class="flex-1 flex flex-col">
       <slot />
