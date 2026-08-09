@@ -196,5 +196,42 @@ Reader has no DB/auth of its own. `apps/reader/server/api/proxy/[...].ts` forwar
 
 - **[README.md](README.md)** — quick start and repo overview
 - **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** — full architecture reference
-- **[docs/IMAGE-CDN.md](docs/IMAGE-CDN.md)** — media CDN query contract + security rules (dashboard-only jSquash)
 - **[packages/sources/README.md](packages/sources/README.md)** — provider library docs
+
+---
+
+## NOTION TRACKING
+
+> Suivi du projet dans Notion, DB "Client project".
+
+### Page projet
+
+- **Page Notion**: https://app.notion.com/p/Skaldscan-3b3827538c8a812e9db3c0fce3039a88
+- **Page ID**: `3b382753-8c8a-812e-9db3-c0fce3039a88`
+
+### Mettre a jour la page
+
+```bash
+# Lire la page (statut, notes)
+ntn api v1/pages/3b382753-8c8a-812e-9db3-c0fce3039a88
+
+# Mettre a jour le statut et les notes
+ntn api v1/pages/3b382753-8c8a-812e-9db3-c0fce3039a88 -X PATCH properties:='{"Status":{"status":{"name":"Dev"}},"Notes":{"rich_text":[{"text":{"content":"..."}}]}}'
+
+# Ajouter un block au body (heading_2, paragraph, bulleted_list_item...)
+ntn api v1/blocks/3b382753-8c8a-812e-9db3-c0fce3039a88/children -X PATCH 'children[0][type]=heading_2' 'children[0][heading_2][rich_text][0][text][content]=Stat'
+```
+
+### Ajouter une tache a la todo globale (DB Taches)
+
+Toute tache a faire se cree dans la DB Taches (`35782753-8c8a-8165-9068-eb0a4899acc6`) avec la relation `Projet` vers cette page. Elle apparait alors sur le kanban du projet.
+
+```bash
+ntn api v1/pages -X POST \
+  parent[data_source_id]=35782753-8c8a-8108-99cd-000b85e41234 \
+  properties:='{"Name":{"title":[{"text":{"content":"Titre de la tache"}}]},"Statut":{"status":{"name":"À faire"}},"Projet":{"relation":[{"id":"3b382753-8c8a-812e-9db3-c0fce3039a88"}]},"Priorité":{"select":{"name":"Moyenne"}},"Type":{"select":{"name":"Projet"}}}'
+```
+
+Statuts: À faire, En cours, En attente, Fait, Annulé. Priorites: Urgent, Haute, Moyenne, Basse. Types: Projet, Opérationnel, Contenu, Administratif.
+
+Prochaine tache connue: voir backlog Linear workspace `yggdraz`.
