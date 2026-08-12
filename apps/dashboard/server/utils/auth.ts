@@ -126,17 +126,35 @@ export const createAuth = (env?: AuthCloudflareEnv, requestOrigin?: string) => {
     ...(cache
       ? {
           secondaryStorage: {
-            get: async (key) => {
+            get: async (key: string) => {
               const v = await cache.get(`auth:rl:${key}`, 'text')
               return typeof v === 'string' ? v : null
             },
-            set: async (key, value, ttl) => {
+            getAndDelete: async (key: string) => {
+              const storageKey = `auth:rl:${key}`
+              const v = await cache.get(storageKey, 'text')
+              await cache.delete(storageKey)
+              return typeof v === 'string' ? v : null
+            },
+            increment: async (key: string, ttl: number) => {
+              const storageKey = `auth:rl:${key}`
+              const raw = await cache.get(storageKey, 'text')
+              const current = typeof raw === 'string' ? Number.parseInt(raw, 10) : 0
+              const next = (Number.isFinite(current) ? current : 0) + 1
+              const options = {
+                expirationTtl: Math.max(ttl, KV_MIN_EXPIRATION_TTL_SECONDS)
+              }
+              // Apply TTL on every write: Workers KV has no create-only TTL.
+              await cache.put(storageKey, String(next), options)
+              return next
+            },
+            set: async (key: string, value: string, ttl?: number) => {
               const options = ttl
                 ? { expirationTtl: Math.max(ttl, KV_MIN_EXPIRATION_TTL_SECONDS) }
                 : undefined
               await cache.put(`auth:rl:${key}`, value, options)
             },
-            delete: async (key) => { await cache.delete(`auth:rl:${key}`) }
+            delete: async (key: string) => { await cache.delete(`auth:rl:${key}`) }
           }
         }
       : {}),

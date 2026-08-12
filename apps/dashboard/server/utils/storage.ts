@@ -107,6 +107,23 @@ export type StorageBucketBinding = {
   ) => Promise<unknown>
   get: (key: string) => Promise<StorageObject | null>
   delete?: (key: string) => Promise<void>
+  list?: (options?: {
+    prefix?: string
+    cursor?: string
+    limit?: number
+    delimiter?: string
+    include?: Array<'httpMetadata' | 'customMetadata'>
+  }) => Promise<{
+    objects: Array<{
+      key: string
+      size: number
+      uploaded: Date | string | number
+      httpMetadata?: { contentType?: string }
+    }>
+    truncated: boolean
+    cursor?: string | null
+    delimitedPrefixes: string[]
+  }>
   createPresignedUrl?: (key: string, options?: PresignedUrlOptions) => Promise<string | URL>
 }
 

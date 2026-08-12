@@ -112,7 +112,9 @@ async function runRecomputeAll() {
   try {
     const result = await $fetch('/api/admin/popularity/recompute', { method: 'POST', body: {} })
     toast.add({ title: 'Recompute started', color: 'success' })
-    const firstJobId = !result.inline ? result.jobIds?.[0] : null
+    const firstJobId = !result.inline && 'jobIds' in result
+      ? result.jobIds?.[0] ?? null
+      : null
     if (firstJobId) await pollJob(firstJobId)
   } finally {
     recomputeAllLoading.value = false

@@ -9,21 +9,26 @@ import {
 
 const EDGE_CACHE_HEADER = 'X-Skald-Edge-Cache'
 
-type CacheStorage = {
-  match: (request: Request) => Promise<Response | undefined>
-  put: (request: Request, response: Response) => Promise<void>
-  delete: (request: Request) => Promise<boolean>
+type WorkersCacheStorage = {
+  default?: {
+    match: (request: Request) => Promise<Response | undefined>
+    put: (request: Request, response: Response) => Promise<void>
+    delete: (request: Request) => Promise<boolean>
+  }
 }
+
+type EdgeCache = NonNullable<WorkersCacheStorage['default']>
 
 export function isMediaEdgeCacheAvailable(): boolean {
-  return typeof caches !== 'undefined' && typeof caches.default?.match === 'function'
+  const workerCaches = caches as unknown as WorkersCacheStorage
+  return typeof caches !== 'undefined' && typeof workerCaches.default?.match === 'function'
 }
 
-const getDefaultCache = (): CacheStorage | null => {
+const getDefaultCache = (): EdgeCache | null => {
   if (!isMediaEdgeCacheAvailable()) {
     return null
   }
-  return caches.default
+  return (caches as unknown as WorkersCacheStorage).default ?? null
 }
 
 /**

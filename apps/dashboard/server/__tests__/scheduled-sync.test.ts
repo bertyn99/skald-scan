@@ -50,16 +50,20 @@ vi.mock('drizzle-orm/d1', () => ({
   })
 }))
 
-vi.mock('drizzle-orm', () => ({
-  eq: vi.fn((_col, _val) => 'eq'),
-  and: vi.fn((..._args) => 'and'),
-  lt: vi.fn((_col, _val) => 'lt'),
-  asc: vi.fn(_col => 'asc'),
-  not: vi.fn(_val => 'not'),
-  isNotNull: vi.fn(_col => 'isNotNull'),
-  isNull: vi.fn(_col => 'isNull'),
-  or: vi.fn((..._args) => 'or')
-}))
+vi.mock('drizzle-orm', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('drizzle-orm')>()
+  return {
+    ...actual,
+    eq: vi.fn((_col, _val) => 'eq'),
+    and: vi.fn((..._args) => 'and'),
+    lt: vi.fn((_col, _val) => 'lt'),
+    asc: vi.fn(_col => 'asc'),
+    not: vi.fn(_val => 'not'),
+    isNotNull: vi.fn(_col => 'isNotNull'),
+    isNull: vi.fn(_col => 'isNull'),
+    or: vi.fn((..._args) => 'or')
+  }
+})
 
 vi.mock('@skald-scan/shared', () => ({
   manga: {

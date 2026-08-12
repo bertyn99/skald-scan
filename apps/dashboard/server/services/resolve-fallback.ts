@@ -255,6 +255,7 @@ export async function handleResolveFallback(
     const enrichTargets = preliminary
       .filter(({ candidate }) => needsDetailEnrichment(candidate))
       .slice(0, ENRICH_TOP_N)
+      .map(({ candidate }) => candidate)
 
     const enrichedByKey = new Map<string, WorkingCandidate>()
     if (enrichTargets.length > 0) {

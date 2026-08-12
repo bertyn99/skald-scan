@@ -61,7 +61,9 @@ const readBodyBytes = async (body: StoredObjectBody): Promise<ArrayBuffer> => {
     return body
   }
   if (ArrayBuffer.isView(body)) {
-    return body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength)
+    const view = body
+    const copy = view.buffer.slice(view.byteOffset, view.byteOffset + view.byteLength)
+    return copy instanceof ArrayBuffer ? copy : new Uint8Array(copy).buffer
   }
   return new Response(body).arrayBuffer()
 }

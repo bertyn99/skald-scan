@@ -60,7 +60,7 @@
 </template>
 
 <script setup lang="ts">
-import type { MangaListItem } from '@skald-scan/shared'
+import { MangaStatus, type MangaListItem } from '@skald-scan/shared'
 
 const props = defineProps<{
   manga: MangaListItem
@@ -70,10 +70,10 @@ const displayCoverUrl = computed(() => mangaCoverUrl(props.manga.id, props.manga
 
 const statusColor = computed(() => {
   switch (props.manga.status) {
-    case 'completed': return 'success'
-    case 'ongoing': return 'primary'
-    case 'hiatus': return 'warning'
-    case 'cancelled': return 'error'
+    case MangaStatus.Completed: return 'success'
+    case MangaStatus.Ongoing: return 'primary'
+    case MangaStatus.Hiatus: return 'warning'
+    case MangaStatus.Cancelled: return 'error'
     default: {
       const _exhaustive: never = props.manga.status
       void _exhaustive

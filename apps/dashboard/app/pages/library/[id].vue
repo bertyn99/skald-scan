@@ -416,7 +416,7 @@ async function handleSaveMetadata(data: {
     const tagsJson = data.tags.trim()
       ? JSON.stringify(data.tags.split(',').map(t => t.trim()).filter(Boolean))
       : null
-    await $fetch(`/api/manga/${mangaId}`, {
+    await $fetch(`/api/manga/${mangaId}` as string, {
       method: 'PUT',
       body: {
         title: data.title.trim(),
@@ -458,7 +458,7 @@ async function handleZipUpload(file: File, chapterNumber: number) {
 async function confirmDelete() {
   deleting.value = true
   try {
-    await $fetch(`/api/manga/${mangaId}`, { method: 'DELETE' })
+    await $fetch(`/api/manga/${mangaId}` as string, { method: 'DELETE' })
     toast.add({ title: 'Manga deleted', color: 'success' })
     await router.push('/library')
   } catch (err) {

@@ -1,4 +1,4 @@
-import { mangaSources, processedJobs } from '@skald-scan/shared'
+import { mangaSources, processedJobs, ProcessedJobStatus } from '@skald-scan/shared'
 import { desc, eq, isNotNull } from 'drizzle-orm'
 import { defineEventHandler, getQuery } from 'h3'
 
@@ -29,6 +29,23 @@ function isJobStatus(value: string | undefined): value is JobStatus {
     || value === 'cancelled'
 }
 
+function toProcessedJobStatus(status: JobStatus): ProcessedJobStatus {
+  switch (status) {
+    case 'processing':
+      return ProcessedJobStatus.Processing
+    case 'completed':
+      return ProcessedJobStatus.Completed
+    case 'failed':
+      return ProcessedJobStatus.Failed
+    case 'cancelled':
+      return ProcessedJobStatus.Cancelled
+    default: {
+      const _exhaustive: never = status
+      return _exhaustive
+    }
+  }
+}
+
 export default defineEventHandler(async (event) => {
   requireAdminRole(event)
 
@@ -48,7 +65,7 @@ export default defineEventHandler(async (event) => {
     .$dynamic()
 
   if (isJobStatus(statusFilter)) {
-    jobsQuery = jobsQuery.where(eq(processedJobs.status, statusFilter))
+    jobsQuery = jobsQuery.where(eq(processedJobs.status, toProcessedJobStatus(statusFilter)))
   }
 
   const jobs = await jobsQuery

@@ -29,7 +29,7 @@ export function isJobClaimStale(
 export async function findJobsForChapter(
   database: D1Binding,
   chapterId: string,
-  statuses: ProcessedJobStatusValue[] = [
+  statuses: ProcessedJobStatus[] = [
     ProcessedJobStatus.Processing,
     ProcessedJobStatus.Failed,
     ProcessedJobStatus.Cancelled
