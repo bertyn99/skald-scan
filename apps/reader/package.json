@@ -22,6 +22,7 @@
     "@skald-scan/shared": "workspace:*",
     "@vueuse/core": "^14.3.0",
     "@vueuse/nuxt": "^14.3.0",
+    "better-auth": "1.4.16",
     "h3": "^1.15.11",
     "nuxt": "4.4.8",
     "tailwindcss": "^4.2.2"
