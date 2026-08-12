@@ -198,6 +198,20 @@ Reader has no DB/auth of its own. `apps/reader/server/api/proxy/[...].ts` forwar
 - **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** — full architecture reference
 - **[packages/sources/README.md](packages/sources/README.md)** — provider library docs
 
+## Agent skills
+
+### Issue tracker
+
+Linear workspace `yggdraz` (team `YGG`) via the **Linear CLI only** — not Linear MCP. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context layout (`CONTEXT.md` + `docs/adr/` when present; always read `AGENTS.md`). See `docs/agents/domain.md`.
+
 ---
 
 ## NOTION TRACKING

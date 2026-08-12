@@ -1,0 +1,6 @@
+# linear cli
+# https://github.com/schpet/linear-cli
+
+workspace = "yggdraz"
+team_id = "YGG"
+issue_sort = "manual"
