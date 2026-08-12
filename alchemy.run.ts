@@ -10,7 +10,7 @@ const app = await alchemy("skald-scan-infra", withAlchemyStateStore());
 
 export const db = await D1Database("skald-db", {
   name: `skald-scan-${app.stage}-db`,
-  migrationsDir: resolve(repoRoot, "packages/shared/drizzle"),
+  migrationsDir: resolve(repoRoot, "packages/shared/drizzle-d1"),
 });
 
 // Note: Cloudflare Polish is not currently configurable via Alchemy.

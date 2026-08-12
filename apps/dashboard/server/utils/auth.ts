@@ -1,12 +1,9 @@
 import {
   UserRole,
-  accounts as sharedAccounts,
-  sessions as sharedSessions,
-  users as sharedUsers,
-  verifications as sharedVerifications
+  authSchema
 } from '@skald-scan/shared'
 import { betterAuth } from 'better-auth'
-import { drizzleAdapter } from 'better-auth/adapters/drizzle'
+import { drizzleAdapter } from '@better-auth/drizzle-adapter/relations-v2'
 import { bearer } from 'better-auth/plugins'
 import { memoryAdapter } from 'better-auth/adapters/memory'
 import type { H3Event } from 'h3'
@@ -35,12 +32,7 @@ const createDatabaseAdapter = (env?: AuthCloudflareEnv) => {
 
     return drizzleAdapter(db, {
       provider: 'sqlite',
-      schema: {
-        users: sharedUsers,
-        sessions: sharedSessions,
-        accounts: sharedAccounts,
-        verifications: sharedVerifications
-      }
+      schema: authSchema
     })
   }
 

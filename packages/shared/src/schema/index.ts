@@ -1,4 +1,5 @@
 export * from './auth'
+export * from './auth-relations'
 export * from './catalog'
 export * from './library'
 export * from './jobs'

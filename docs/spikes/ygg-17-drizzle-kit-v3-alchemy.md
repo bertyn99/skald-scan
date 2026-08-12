@@ -24,15 +24,15 @@ Secondary risk: `0006b_*` shares numeric prefix `6` with `0006_*`; nested paths 
 
 ## Decision for YGG-16 / YGG-19
 
-1. **Do not run `drizzle-kit up`** as part of landing RC5 until there is an explicit name-bridge (or a fresh DB only).
-2. **Keep flat SQL + `_journal.json`** as the Alchemy apply source of truth for existing stages.
-3. If kit RC5 refuses to `generate` without v3 folders, stop and add a follow-up (flat mirror dir, or rename map in `d1_migrations`) — do not convert blindly.
-4. Amend ADR 0002 accordingly (spike overturns “convert after spike if proven”).
+1. **Do not point Alchemy at kit-v3 folders** — name continuity breaks existing D1.
+2. **Split dirs:** Alchemy applies `packages/shared/drizzle-d1/` (flat, stable names). Kit generate stays on `packages/shared/drizzle/`.
+3. A naive `drizzle-kit up` on our journal hit “No snapshot was found” / partial convert — **do not** convert the kit folder until snapshots are repaired in a follow-up. Kit RC5 blocks `generate` until then.
+4. New D1 SQL must be copied into `drizzle-d1/` under a new sequential filename Alchemy has not applied.
+5. ADR 0002 amended for the dual-dir bridge.
 
 ## Deploy order (dual day with YGG-12)
 
 **Apps first (YGG-16), then Alchemy v2 adopt (YGG-12).**
 
-- YGG-16 needs no migration-folder rewrite, so it does not depend on infra cutover.
+- YGG-16 only retargets `migrationsDir` to `drizzle-d1` with identical filenames — no re-apply.
 - Rolling back app Workers stays independent of Alchemy adopt (ADR 0002).
-- Infra-first only helps if YGG-16 required Alchemy apply-path changes — it does not, given this verdict.

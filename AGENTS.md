@@ -122,8 +122,8 @@ Reader proxy: `/api/proxy/<path>` → `dashboardUrl/api/<path>` (proxy normalize
 
 - Schema lives in `packages/shared/src/schema/` — single source of truth.
 - Dialect: `sqlite` (D1). Enums are string literals from `packages/shared/src/constants.ts`.
-- Generate migrations: `pnpm --filter @skald-scan/shared generate` (runs `drizzle-kit generate`). Output goes to `packages/shared/drizzle/`. Existing migrations committed (`0000`…`0008`).
-- Alchemy applies migrations on `pnpm deploy:infra` via `migrationsDir` in root `alchemy.run.ts`.
+- Generate migrations: `pnpm --filter @skald-scan/shared generate` (runs `drizzle-kit generate`). Kit output lives in `packages/shared/drizzle/`. **Alchemy applies** from `packages/shared/drizzle-d1/` (flat filenames for `d1_migrations` continuity — see ADR 0002 / YGG-17). Kit RC5 may require `drizzle-kit up` before generate; do not point Alchemy at kit-v3 folders.
+- Alchemy applies migrations on `pnpm deploy:infra` via `migrationsDir` → `packages/shared/drizzle-d1` in root `alchemy.run.ts`.
 - `manga_fts` / `manga_translations_fts` are **manual FTS5 virtual tables** with triggers — NOT managed by drizzle-kit. Apply those raw statements separately if you set up a fresh DB.
 - `processedJobs` table is the idempotency store for queue workers — every worker must check it before doing work (see `handleImportManga`).
 
