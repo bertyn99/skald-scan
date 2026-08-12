@@ -300,8 +300,8 @@ describe('POST /api/manga/:mangaId/sync-range', () => {
           })
         }
       },
-      { firstResult: null }, // readJobMetadata before fail
-      { runResult: { success: true } }, // failQueueJob
+      { firstResult: null }, // readJobMetadata before cancel
+      { runResult: { success: true } }, // cancelQueueJob update
       { allResult: { results: [] } }, // purge pages select
       { runResult: { success: true } }, // purge delete
       { runResult: { success: true } } // update chapter

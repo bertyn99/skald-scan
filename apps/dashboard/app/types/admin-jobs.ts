@@ -1,4 +1,4 @@
-export type JobStatus = 'processing' | 'completed' | 'failed'
+export type JobStatus = 'processing' | 'completed' | 'failed' | 'cancelled'
 export type JobQueue = 'control' | 'download'
 
 export type JobRow = {

@@ -25,7 +25,7 @@ describe('my-library API', () => {
     await expectThrowWithStatus(401)(() => myLibraryGetHandler(event))
   })
 
-  it('creates favorites collection and returns empty list', async () => {
+  it('creates library collection and returns empty list', async () => {
     const db = createMockD1([
       { firstResult: null },
       { runResult: { success: true } },
@@ -57,7 +57,7 @@ describe('my-library API', () => {
     await expect(myLibraryStatusGetHandler(event)).resolves.toEqual({ saved: true })
   })
 
-  it('adds manga to favorites collection', async () => {
+  it('adds manga to library collection', async () => {
     const db = createMockD1([
       { firstResult: { id: 'm1', published: true, mergedIntoId: null, deletedAt: null } },
       { firstResult: null },
@@ -74,7 +74,7 @@ describe('my-library API', () => {
     await expect(myLibraryPostHandler(event)).resolves.toEqual({ saved: true })
   })
 
-  it('removes manga from favorites collection', async () => {
+  it('removes manga from library collection', async () => {
     const db = createMockD1([
       { firstResult: { id: 'col-fav' } },
       { runResult: { success: true } }

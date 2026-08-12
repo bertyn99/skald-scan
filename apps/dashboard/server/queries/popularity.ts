@@ -21,8 +21,8 @@ export type PopularityRecomputeRow = Pick<Manga,
 export type AdminPopularityRow = Pick<Manga,
   | 'id'
   | 'likeCount'
-  | 'favoritesCount'
-  | 'likeFavoritesOverlapCount'
+  | 'libraryCount'
+  | 'likeLibraryOverlapCount'
   | 'popularityScore'
   | 'trendingScore'
   | 'sourceSeedScore'
@@ -35,8 +35,8 @@ export type AdminPopularityRow = Pick<Manga,
 
 export type MangaScoreUpdate = Pick<InsertManga,
   | 'likeCount'
-  | 'favoritesCount'
-  | 'likeFavoritesOverlapCount'
+  | 'libraryCount'
+  | 'likeLibraryOverlapCount'
   | 'popularityScore'
   | 'trendingScore'
   | 'scoresUpdatedAt'
@@ -75,8 +75,8 @@ export async function getAdminPopularityRow(
   const row = await db.select({
     id: manga.id,
     likeCount: manga.likeCount,
-    favoritesCount: manga.favoritesCount,
-    likeFavoritesOverlapCount: manga.likeFavoritesOverlapCount,
+    libraryCount: manga.libraryCount,
+    likeLibraryOverlapCount: manga.likeLibraryOverlapCount,
     popularityScore: manga.popularityScore,
     trendingScore: manga.trendingScore,
     sourceSeedScore: manga.sourceSeedScore,

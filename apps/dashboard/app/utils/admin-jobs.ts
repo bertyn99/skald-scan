@@ -1,6 +1,6 @@
 import type { JobQueue, JobStatus } from '~/types/admin-jobs'
 
-export function statusColor(status: JobStatus): 'warning' | 'success' | 'error' {
+export function statusColor(status: JobStatus): 'warning' | 'success' | 'error' | 'neutral' {
   switch (status) {
     case 'processing':
       return 'warning'
@@ -8,6 +8,8 @@ export function statusColor(status: JobStatus): 'warning' | 'success' | 'error' 
       return 'success'
     case 'failed':
       return 'error'
+    case 'cancelled':
+      return 'neutral'
     default: {
       const unhandled: never = status
       throw new Error(`Unknown job status: ${unhandled}`)
@@ -62,5 +64,6 @@ export const STATUS_FILTER_ITEMS = [
   { label: 'All statuses', value: 'all' },
   { label: 'Processing', value: 'processing' },
   { label: 'Completed', value: 'completed' },
-  { label: 'Failed', value: 'failed' }
+  { label: 'Failed', value: 'failed' },
+  { label: 'Cancelled', value: 'cancelled' }
 ] as const

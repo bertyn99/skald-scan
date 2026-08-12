@@ -16,7 +16,8 @@ const queueCards = computed(() => [
     stats: [
       { key: 'processing', label: 'Processing', value: props.summary.control.processing },
       { key: 'completed', label: 'Completed', value: props.summary.control.completed },
-      { key: 'failed', label: 'Failed', value: props.summary.control.failed }
+      { key: 'failed', label: 'Failed', value: props.summary.control.failed },
+      { key: 'cancelled', label: 'Cancelled', value: props.summary.control.cancelled }
     ]
   },
   {
@@ -28,7 +29,8 @@ const queueCards = computed(() => [
     stats: [
       { key: 'processing', label: 'Processing', value: props.summary.download.processing },
       { key: 'completed', label: 'Completed', value: props.summary.download.completed },
-      { key: 'failed', label: 'Failed', value: props.summary.download.failed }
+      { key: 'failed', label: 'Failed', value: props.summary.download.failed },
+      { key: 'cancelled', label: 'Cancelled', value: props.summary.download.cancelled }
     ]
   }
 ])
@@ -67,7 +69,7 @@ const queueCards = computed(() => [
           </div>
         </template>
 
-        <div class="grid grid-cols-3 gap-3">
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <div
             v-for="stat in queueCard.stats"
             :key="stat.key"

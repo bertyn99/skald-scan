@@ -31,7 +31,7 @@ const navItems = computed<NavigationMenuItem[]>(() => [
     active: route.path.startsWith('/browse') || route.path.startsWith('/search')
   },
   {
-    label: 'Favorites',
+    label: 'Library',
     icon: 'i-lucide-star',
     to: '/library',
     active: route.path.startsWith('/library')
@@ -65,7 +65,7 @@ const menuItems = computed<DropdownMenuItem[][]>(() => [
     }
   ],
   [
-    { label: 'Favorites', icon: 'i-lucide-star', to: '/library' },
+    { label: 'Library', icon: 'i-lucide-star', to: '/library' },
     { label: 'Continue', icon: 'i-lucide-bookmark', to: '/shelf' },
     { label: 'Downloads', icon: 'i-lucide-download', to: '/downloads' }
   ],

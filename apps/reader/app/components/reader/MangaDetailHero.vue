@@ -101,7 +101,7 @@ function formatDate(ts: number): string {
               :variant="savedInLibrary ? 'solid' : 'outline'"
               square
               :loading="savingLibrary"
-              :aria-label="savedInLibrary ? 'Remove from favorites' : 'Add to favorites'"
+              :aria-label="savedInLibrary ? 'Remove from Library' : 'Add to Library'"
               @click="emit('toggleLibrary')"
             />
             <UButton
@@ -110,7 +110,7 @@ function formatDate(ts: number): string {
               variant="outline"
               color="neutral"
               square
-              aria-label="Sign in to save to favorites"
+              aria-label="Sign in to save to Library"
               :to="signInRedirect"
             />
           </div>

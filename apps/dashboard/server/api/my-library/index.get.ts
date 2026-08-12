@@ -11,7 +11,7 @@ import {
   parseCatalogListSort,
   type CatalogListSort
 } from '../../utils/catalog-list'
-import { ensureUserFavoritesCollection } from '../../utils/favorites-collection'
+import { ensureUserLibraryCollection } from '../../utils/library-collection'
 import { resolveResponseLanguage } from '../../utils/language'
 import { useDrizzle, readEventQuery, requireAuthenticatedSession } from '../../utils/storage'
 
@@ -28,7 +28,7 @@ export default defineEventHandler(async (event) => {
   const sort = parseCatalogListSort(query.sort)
 
   const db = useDrizzle(event)
-  const collectionId = await ensureUserFavoritesCollection(db, userId)
+  const collectionId = await ensureUserLibraryCollection(db, userId)
   const { language: resolvedLang } = resolveResponseLanguage(event)
 
   const resolvedTitle = sql<string>`coalesce(${mangaTranslations.title}, ${manga.title})`.as('resolved_title')

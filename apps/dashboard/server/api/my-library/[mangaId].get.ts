@@ -2,7 +2,7 @@ import { collectionManga } from '@skald-scan/shared'
 import { and, eq } from 'drizzle-orm'
 import { createError, defineEventHandler, setResponseHeader } from 'h3'
 
-import { ensureUserFavoritesCollection } from '../../utils/favorites-collection'
+import { ensureUserLibraryCollection } from '../../utils/library-collection'
 import { useDrizzle, readEventParam, requireAuthenticatedSession } from '../../utils/storage'
 
 export default defineEventHandler(async (event) => {
@@ -18,7 +18,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const db = useDrizzle(event)
-  const collectionId = await ensureUserFavoritesCollection(db, userId)
+  const collectionId = await ensureUserLibraryCollection(db, userId)
 
   const row = await db.select({ mangaId: collectionManga.mangaId })
     .from(collectionManga)

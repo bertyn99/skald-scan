@@ -15,7 +15,7 @@ import { and, eq, gt, inArray, isNull, sql } from 'drizzle-orm'
 
 import type { DrizzleD1Database } from '../utils/drizzle'
 
-const favoritesFilter = sql`(${collections.kind} = ${CollectionKind.Favorites} OR lower(${collections.name}) = 'favorites')`
+const libraryFilter = sql`(${collections.kind} = ${CollectionKind.Library} OR lower(${collections.name}) = 'library')`
 
 export type EngageableMangaRow = Pick<Manga, 'id' | 'published' | 'mergedIntoId' | 'deletedAt'>
 
@@ -150,7 +150,7 @@ export async function deleteCollectionLinksForManga(
 
 export type EngagementCounters = {
   likes: number
-  favorites: number
+  libraryCount: number
   overlap: number
 }
 
@@ -158,33 +158,33 @@ function countFromBatchRow(row: { count: number } | undefined): number {
   return Number(row?.count ?? 0)
 }
 
-/** Recount lifetime likes/favorites/overlap in one D1 batch. */
+/** Recount lifetime likes/library/overlap in one D1 batch. */
 export async function countEngagementCounters(
   db: DrizzleD1Database,
   mangaId: string
 ): Promise<EngagementCounters> {
-  const [likeRow, favRow, overlapRow] = await db.batch([
+  const [likeRow, libraryRow, overlapRow] = await db.batch([
     db.select({ count: sql<number>`count(*)` })
       .from(mangaLikes)
       .where(eq(mangaLikes.mangaId, mangaId)),
     db.select({ count: sql<number>`count(*)` })
       .from(collectionManga)
       .innerJoin(collections, eq(collections.id, collectionManga.collectionId))
-      .where(and(eq(collectionManga.mangaId, mangaId), favoritesFilter)),
+      .where(and(eq(collectionManga.mangaId, mangaId), libraryFilter)),
     db.select({ count: sql<number>`count(distinct ${mangaLikes.userId})` })
       .from(mangaLikes)
       .innerJoin(collectionManga, eq(collectionManga.mangaId, mangaLikes.mangaId))
       .innerJoin(collections, eq(collections.id, collectionManga.collectionId))
       .where(and(
         eq(mangaLikes.mangaId, mangaId),
-        favoritesFilter,
+        libraryFilter,
         eq(collections.userId, mangaLikes.userId)
       ))
   ] as unknown as [BatchItem<'sqlite'>, BatchItem<'sqlite'>, BatchItem<'sqlite'>])
 
   return {
     likes: countFromBatchRow((likeRow as { count: number }[])?.[0]),
-    favorites: countFromBatchRow((favRow as { count: number }[])?.[0]),
+    libraryCount: countFromBatchRow((libraryRow as { count: number }[])?.[0]),
     overlap: countFromBatchRow((overlapRow as { count: number }[])?.[0])
   }
 }
@@ -197,7 +197,7 @@ export async function countTrending7dForManga(
 ): Promise<EngagementCounters> {
   const cutoff = new Date(nowMs - 7 * 86_400_000)
 
-  const [likeRow, favRow, overlapRow] = await db.batch([
+  const [likeRow, libraryRow, overlapRow] = await db.batch([
     db.select({ count: sql<number>`count(*)` })
       .from(mangaLikes)
       .where(and(eq(mangaLikes.mangaId, mangaId), gt(mangaLikes.createdAt, cutoff))),
@@ -207,7 +207,7 @@ export async function countTrending7dForManga(
       .where(and(
         eq(collectionManga.mangaId, mangaId),
         gt(collectionManga.addedAt, cutoff),
-        favoritesFilter
+        libraryFilter
       )),
     db.select({ count: sql<number>`count(distinct ${mangaLikes.userId})` })
       .from(mangaLikes)
@@ -216,14 +216,14 @@ export async function countTrending7dForManga(
       .where(and(
         eq(mangaLikes.mangaId, mangaId),
         gt(mangaLikes.createdAt, cutoff),
-        favoritesFilter,
+        libraryFilter,
         eq(collections.userId, mangaLikes.userId)
       ))
   ] as unknown as [BatchItem<'sqlite'>, BatchItem<'sqlite'>, BatchItem<'sqlite'>])
 
   return {
     likes: countFromBatchRow((likeRow as { count: number }[])?.[0]),
-    favorites: countFromBatchRow((favRow as { count: number }[])?.[0]),
+    libraryCount: countFromBatchRow((libraryRow as { count: number }[])?.[0]),
     overlap: countFromBatchRow((overlapRow as { count: number }[])?.[0])
   }
 }
@@ -252,7 +252,7 @@ export async function listLikes7dByManga(
   }))
 }
 
-export async function listFavorites7dByManga(
+export async function listLibraryAdds7dByManga(
   db: DrizzleD1Database,
   cutoffMs: number
 ): Promise<Trending7dAggregate[]> {
@@ -264,7 +264,7 @@ export async function listFavorites7dByManga(
     .innerJoin(collections, eq(collections.id, collectionManga.collectionId))
     .where(and(
       gt(collectionManga.addedAt, new Date(cutoffMs)),
-      favoritesFilter
+      libraryFilter
     ))
     .groupBy(collectionManga.mangaId)
     .all()
@@ -291,7 +291,7 @@ export async function listOverlap7dByManga(
     ))
     .where(and(
       gt(mangaLikes.createdAt, new Date(cutoffMs)),
-      favoritesFilter
+      libraryFilter
     ))
     .groupBy(mangaLikes.mangaId)
     .all()

@@ -72,8 +72,13 @@ describe('timestamp_ms round-trip', () => {
   })
 
   it('query comparison: stored epoch ms > cutoff epoch ms', () => {
+    const recent = new Date()
+    sqlite.prepare(
+      'INSERT INTO users (id, email, created_at, updated_at) VALUES (?, ?, ?, ?)'
+    ).run('ts-cmp', 'ts-cmp@example.com', createdAt.mapToDriverValue(recent), updatedAt.mapToDriverValue(recent))
+
     const cutoff = Date.now() - 60_000
     const rows = sqlite.prepare('SELECT id FROM users WHERE updated_at > ?').all(cutoff) as Array<{ id: string }>
-    expect(rows.map(r => r.id)).toContain('ts-1')
+    expect(rows.map(r => r.id)).toContain('ts-cmp')
   })
 })

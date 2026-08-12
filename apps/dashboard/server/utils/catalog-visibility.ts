@@ -14,7 +14,7 @@ export function readerVisibilityFilters(confidenceGate = false): SQL[] {
   ]
 
   if (confidenceGate) {
-    filters.push(sql`(${manga.likeCount} + ${manga.favoritesCount}) >= 3`)
+    filters.push(sql`(${manga.likeCount} + ${manga.libraryCount}) >= 3`)
   }
 
   return filters
@@ -28,8 +28,8 @@ export function catalogVisibilityFilters(isAdmin: boolean, confidenceGate = fals
   return isAdmin ? adminVisibilityFilters() : readerVisibilityFilters(confidenceGate)
 }
 
-export function passesConfidence(likes: number, favorites: number): boolean {
-  return passesPopularConfidence(likes, favorites)
+export function passesConfidence(likes: number, libraryCount: number): boolean {
+  return passesPopularConfidence(likes, libraryCount)
 }
 
 /**

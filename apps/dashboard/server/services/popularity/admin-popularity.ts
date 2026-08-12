@@ -28,8 +28,8 @@ export async function getAdminPopularitySnapshot(
   return {
     mangaId: row.id,
     likeCount: row.likeCount ?? 0,
-    favoritesCount: row.favoritesCount ?? 0,
-    likeFavoritesOverlapCount: row.likeFavoritesOverlapCount ?? 0,
+    libraryCount: row.libraryCount ?? 0,
+    likeLibraryOverlapCount: row.likeLibraryOverlapCount ?? 0,
     popularityScore: row.popularityScore ?? 0,
     trendingScore: row.trendingScore ?? 0,
     sourceSeedScore: row.sourceSeedScore ?? 0,

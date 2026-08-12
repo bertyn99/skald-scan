@@ -40,8 +40,8 @@ export const manga = sqliteTable(
     mergedIntoId: text('merged_into_id'),
     // Popularity / engagement counters (recounted on mutation, never ±1).
     likeCount: integer('like_count').notNull().default(0),
-    favoritesCount: integer('favorites_count').notNull().default(0),
-    likeFavoritesOverlapCount: integer('like_favorites_overlap_count').notNull().default(0),
+    libraryCount: integer('library_count').notNull().default(0),
+    likeLibraryOverlapCount: integer('like_library_overlap_count').notNull().default(0),
     // Hybrid popularity: seed (first-write-wins) + organic engagement.
     sourceSeedScore: real('source_seed_score').notNull().default(0),
     sourceSeedOverride: real('source_seed_override'),

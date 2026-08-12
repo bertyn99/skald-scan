@@ -1,9 +1,11 @@
-import { mangaSources, processedJobs } from '@skald-scan/shared'
+import { mangaSources, processedJobs, ProcessedJobStatus } from '@skald-scan/shared'
 import { and, asc, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm'
 import { formatJobError } from './format-job-error'
 import { buildJobClaimMetadata, parseJobMetadata, type ParsedJobMetadata } from './parse-job-metadata'
 import { type D1Binding, useDrizzle } from './drizzle'
 import type { SyncQueueMessage } from './storage'
+
+export type ProcessedJobStatusValue = `${ProcessedJobStatus}`
 
 // Reclaim stuck processing rows after this threshold (15 min).
 // Workers evicted mid-handler (CPU limit, OOM, deploy) leave rows stuck at 'processing'.
@@ -27,12 +29,16 @@ export function isJobClaimStale(
 export async function findJobsForChapter(
   database: D1Binding,
   chapterId: string,
-  statuses: Array<'processing' | 'failed' | 'completed'> = ['processing', 'failed']
+  statuses: ProcessedJobStatusValue[] = [
+    ProcessedJobStatus.Processing,
+    ProcessedJobStatus.Failed,
+    ProcessedJobStatus.Cancelled
+  ]
 ): Promise<Array<{
   jobId: string
   claimedAt: Date | number | null
   type: string
-  status: 'processing' | 'failed' | 'completed'
+  status: ProcessedJobStatusValue
 }>> {
   const db = useDrizzle(database)
   // Query by chapterId in JSON metadata — do not scan a global newest-N window
@@ -55,15 +61,18 @@ export async function findJobsForChapter(
     jobId: string
     claimedAt: Date | number | null
     type: string
-    status: 'processing' | 'failed' | 'completed'
+    status: ProcessedJobStatusValue
   }> = []
 
   for (const row of rows) {
     // Status is already constrained by the SQL `inArray` filter. Mocks (and some
     // D1 drivers) may omit the mapped `status` field — don't drop those rows.
-    const status = row.status === 'failed' || row.status === 'completed'
-      ? row.status
-      : 'processing'
+    const status: ProcessedJobStatusValue
+      = row.status === ProcessedJobStatus.Failed
+        || row.status === ProcessedJobStatus.Completed
+        || row.status === ProcessedJobStatus.Cancelled
+        ? row.status
+        : ProcessedJobStatus.Processing
     const parsed = parseJobMetadata(row.metadata, status)
     if (parsed.chapterId !== chapterId) continue
     matches.push({
@@ -84,7 +93,7 @@ export async function findProcessingJobsForChapter(
   database: D1Binding,
   chapterId: string
 ): Promise<Array<{ jobId: string, claimedAt: Date | number | null, type: string }>> {
-  const jobs = await findJobsForChapter(database, chapterId, ['processing'])
+  const jobs = await findJobsForChapter(database, chapterId, [ProcessedJobStatus.Processing])
   return jobs.map(({ jobId, claimedAt, type }) => ({ jobId, claimedAt, type }))
 }
 
@@ -143,8 +152,9 @@ export type JobClaimContext = {
  *   3. Job is 'processing' but claimed > STUCK_CUTOFF_MS (15 min) ago
  *      -> UPDATE back to 'processing', claim granted (reclaims rows from
  *      Workers that were evicted mid-handler).
- *   4. Job is 'processing' (recent) or 'completed' -> claim denied
- *      (protects against concurrent redeliveries and double-processing).
+ *   4. Job is 'processing' (recent), 'completed', or 'cancelled' -> claim denied
+ *      (protects against concurrent redeliveries, double-processing, and
+ *      intentional cancels — cancelled is not retried).
  *
  * Used by import-manga.ts, sync-chapters.ts, download-pages.ts, extract-zip.ts.
  */
@@ -155,7 +165,7 @@ export const claimQueueJob = async (
 ): Promise<boolean> => {
   // processed_jobs schema requires processed_at + claimed_at + status (NOT NULL).
   // Bind all three params; the UPSERT's WHERE clause gates reclaim to failed
-  // rows and stuck processing rows (STUCK_CUTOFF_MS).
+  // rows and stuck processing rows (STUCK_CUTOFF_MS). Cancelled is terminal.
   const now = Date.now()
   const cutoff = now - STUCK_CUTOFF_MS
   const claimMetadata = context ? buildJobClaimMetadata(context) : null
@@ -215,7 +225,7 @@ export const completeQueueJob = async (
 
   await db.update(processedJobs)
     .set({
-      status: 'completed',
+      status: ProcessedJobStatus.Completed,
       metadata: Object.keys(merged).length > 0 ? JSON.stringify(merged) : null
     })
     .where(eq(processedJobs.jobId, jobId))
@@ -236,7 +246,7 @@ export const failQueueJob = async (
   const existing = await readJobMetadata(database, jobId)
   await db.update(processedJobs)
     .set({
-      status: 'failed',
+      status: ProcessedJobStatus.Failed,
       metadata: JSON.stringify({
         ...existing,
         error: formatJobError(error),
@@ -251,8 +261,9 @@ export type CancelQueueJobResult =
   | { ok: false, reason: 'not_found' | 'not_processing' }
 
 /**
- * Mark a stuck `processing` job as failed so workers stop treating it as active.
+ * Mark a stuck `processing` job as cancelled so workers stop treating it as active.
  * Does not reset related manga/chapter rows — callers handle that separately.
+ * Cancelled is terminal: claimQueueJob will not auto-retry it.
  */
 export const cancelQueueJob = async (
   database: D1Binding,
@@ -271,12 +282,21 @@ export const cancelQueueJob = async (
   if (!row) {
     return { ok: false, reason: 'not_found' }
   }
-  if (row.status !== 'processing') {
+  if (row.status !== ProcessedJobStatus.Processing) {
     return { ok: false, reason: 'not_processing' }
   }
 
-  const metadata = parseJobMetadata(row.metadata, row.status)
-  await failQueueJob(database, jobId, new Error(reason), { cancelled: true })
+  const metadata = parseJobMetadata(row.metadata, ProcessedJobStatus.Processing)
+  const existing = await readJobMetadata(database, jobId)
+  await db.update(processedJobs)
+    .set({
+      status: ProcessedJobStatus.Cancelled,
+      metadata: JSON.stringify({
+        ...existing,
+        error: reason
+      })
+    })
+    .where(eq(processedJobs.jobId, jobId))
 
   return { ok: true, metadata }
 }

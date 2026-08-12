@@ -3,7 +3,7 @@ import { parseJobErrorFromMetadata } from './format-job-error'
 import type { SyncQueueMessage } from './storage'
 
 export type JobQueue = 'control' | 'download'
-export type JobStatus = 'processing' | 'completed' | 'failed'
+export type JobStatus = 'processing' | 'completed' | 'failed' | 'cancelled'
 export type JobType = SyncQueueMessage['type'] | 'unknown'
 
 export type ParsedJobMetadata = {
@@ -109,7 +109,7 @@ export function parseJobMetadata(
       ...(buildJobDetail(parsed) ? { detail: buildJobDetail(parsed) } : {})
     }
 
-    if (status === 'failed') {
+    if (status === 'failed' || status === 'cancelled') {
       const error = parseJobErrorFromMetadata(metadata)
       if (error) {
         result.error = error
@@ -121,7 +121,7 @@ export function parseJobMetadata(
     return {
       type: 'unknown',
       queue: 'control',
-      ...(status === 'failed' ? { error: metadata } : {})
+      ...(status === 'failed' || status === 'cancelled' ? { error: metadata } : {})
     }
   }
 }
@@ -143,8 +143,8 @@ export type JobSummaryCounts = Record<JobQueue, Record<JobStatus, number>>
 
 export function emptyJobSummary(): JobSummaryCounts {
   return {
-    control: { processing: 0, completed: 0, failed: 0 },
-    download: { processing: 0, completed: 0, failed: 0 }
+    control: { processing: 0, completed: 0, failed: 0, cancelled: 0 },
+    download: { processing: 0, completed: 0, failed: 0, cancelled: 0 }
   }
 }
 

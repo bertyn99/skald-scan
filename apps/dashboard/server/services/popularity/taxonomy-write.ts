@@ -183,12 +183,12 @@ export async function migrateEngagementOnMerge(
   }
   await deleteLikesForManga(db, stubMangaId)
 
-  const stubFavorites = await listCollectionLinksForManga(db, stubMangaId)
-  for (const fav of stubFavorites) {
+  const stubLibraryLinks = await listCollectionLinksForManga(db, stubMangaId)
+  for (const link of stubLibraryLinks) {
     await insertCollectionLinkIgnoreConflict(db, {
-      collectionId: fav.collectionId,
+      collectionId: link.collectionId,
       mangaId: ownerMangaId,
-      addedAt: fav.addedAt ?? new Date()
+      addedAt: link.addedAt ?? new Date()
     })
   }
   await deleteCollectionLinksForManga(db, stubMangaId)

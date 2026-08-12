@@ -10,11 +10,11 @@ export function conversionRate(overlap: number, likes: number): number {
   return Math.min(1, Math.max(0, overlap / likes))
 }
 
-export function engagementScore(likes: number, favorites: number, overlap: number): number {
+export function engagementScore(likes: number, libraryCount: number, overlap: number): number {
   const c = conversionRate(overlap, likes)
   return (
     1.0 * log1p(likes)
-    + 2.5 * log1p(favorites)
+    + 2.5 * log1p(libraryCount)
     + 2.0 * c * log1p(likes)
   )
 }
@@ -43,7 +43,7 @@ export function activeBoost(factor: number, untilMs: number | null, nowMs: numbe
 
 export function computePopularityScore(input: {
   likes: number
-  favorites: number
+  libraryCount: number
   overlap: number
   seed: number
   override: number | null
@@ -54,7 +54,7 @@ export function computePopularityScore(input: {
   nowMs: number
 }): number {
   if (input.hidden) return 0
-  const eng = engagementScore(input.likes, input.favorites, input.overlap)
+  const eng = engagementScore(input.likes, input.libraryCount, input.overlap)
   const ageDays = input.seedSetAtMs != null
     ? (input.nowMs - input.seedSetAtMs) / 86_400_000
     : 0
@@ -70,17 +70,17 @@ export function computePopularityScore(input: {
 
 export function computeTrendingScore(
   likes7d: number,
-  favorites7d: number,
+  library7d: number,
   overlap7d: number
 ): number {
   const c = conversionRate(overlap7d, likes7d)
   const raw =
     1.0 * log1p(likes7d)
-    + 2.5 * log1p(favorites7d)
+    + 2.5 * log1p(library7d)
     + 2.0 * c * log1p(likes7d)
   return Math.round(raw * 1e6) / 1e6
 }
 
-export function passesPopularConfidence(likes: number, favorites: number): boolean {
-  return likes + favorites >= 3
+export function passesPopularConfidence(likes: number, libraryCount: number): boolean {
+  return likes + libraryCount >= 3
 }

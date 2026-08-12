@@ -11,6 +11,14 @@ export enum SyncStatus {
   Error = 'error',
 }
 
+/** Terminal / in-flight states for `processed_jobs` (queue Job status). */
+export enum ProcessedJobStatus {
+  Processing = 'processing',
+  Completed = 'completed',
+  Failed = 'failed',
+  Cancelled = 'cancelled',
+}
+
 export enum UserRole {
   Admin = 'admin',
   Reader = 'reader',
@@ -182,11 +190,11 @@ export enum CategoryFacet {
 }
 
 export enum CollectionKind {
-  Favorites = 'favorites',
+  Library = 'library',
   Custom = 'custom'
 }
 
-/** Minimum likes+favorites for Popular / sort=popular confidence gate. */
+/** Minimum likes+library saves for Popular / sort=popular confidence gate. */
 export const POPULAR_CONFIDENCE_MIN = 3
 
 /** Fixed genre rail order for discover (first 6 with ≥8 inventory). */
@@ -209,5 +217,5 @@ export const DISCOVER_GENRE_RAIL_ORDER = [
   'martial-arts'
 ] as const
 
-/** Per-user collection auto-created for starred manga in the reader. */
-export const FAVORITES_COLLECTION_NAME = 'Favorites' as const
+/** Per-user collection auto-created for Library (starred) manga in the reader. */
+export const LIBRARY_COLLECTION_NAME = 'Library' as const

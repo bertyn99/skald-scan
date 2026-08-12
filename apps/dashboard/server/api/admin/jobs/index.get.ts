@@ -23,7 +23,10 @@ function isJobQueue(value: string | undefined): value is JobQueue {
 }
 
 function isJobStatus(value: string | undefined): value is JobStatus {
-  return value === 'failed' || value === 'completed' || value === 'processing'
+  return value === 'failed'
+    || value === 'completed'
+    || value === 'processing'
+    || value === 'cancelled'
 }
 
 export default defineEventHandler(async (event) => {
@@ -75,11 +78,12 @@ export default defineEventHandler(async (event) => {
     .all()
 
   const enrichedJobs = jobs.map((job) => {
-    const parsed = parseJobMetadata(job.metadata, job.status)
+    const status = job.status as JobStatus
+    const parsed = parseJobMetadata(job.metadata, status)
 
     return {
       jobId: job.jobId,
-      status: job.status,
+      status,
       type: parsed.type,
       typeLabel: jobTypeLabel(parsed.type),
       queue: parsed.queue,
@@ -101,7 +105,10 @@ export default defineEventHandler(async (event) => {
   })
 
   return {
-    summary: summarizeJobs(summarySample),
+    summary: summarizeJobs(summarySample.map(row => ({
+      status: row.status as JobStatus,
+      metadata: row.metadata
+    }))),
     summarySampleSize: summarySample.length,
     jobs: filteredJobs,
     syncErrors: syncErrorRows.map(row => ({

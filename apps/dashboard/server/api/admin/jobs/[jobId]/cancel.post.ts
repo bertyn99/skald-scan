@@ -46,7 +46,7 @@ export default defineEventHandler(async (event) => {
 
   return {
     jobId,
-    status: 'failed' as const,
+    status: 'cancelled' as const,
     chapterId: result.metadata.chapterId ?? null,
     mangaId: result.metadata.mangaId ?? null,
     chapterReleased

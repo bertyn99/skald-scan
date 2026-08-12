@@ -1,7 +1,7 @@
 import { computeTrendingScore } from '@skald-scan/shared'
 
 import {
-  listFavorites7dByManga,
+  listLibraryAdds7dByManga,
   listLikes7dByManga,
   listOverlap7dByManga
 } from '../queries/engagement'
@@ -35,25 +35,25 @@ export async function maintainPopularity(
   let decayUpdated = 0
   let truncated = false
 
-  const [likes7d, favorites7d, overlap7d] = await Promise.all([
+  const [likes7d, library7d, overlap7d] = await Promise.all([
     listLikes7dByManga(db, cutoff),
-    listFavorites7dByManga(db, cutoff),
+    listLibraryAdds7dByManga(db, cutoff),
     listOverlap7dByManga(db, cutoff)
   ])
 
-  const trendingMap = new Map<string, { likes: number, favorites: number, overlap: number }>()
+  const trendingMap = new Map<string, { likes: number, libraryCount: number, overlap: number }>()
   for (const row of likes7d) {
-    const entry = trendingMap.get(row.mangaId) ?? { likes: 0, favorites: 0, overlap: 0 }
+    const entry = trendingMap.get(row.mangaId) ?? { likes: 0, libraryCount: 0, overlap: 0 }
     entry.likes = Number(row.count)
     trendingMap.set(row.mangaId, entry)
   }
-  for (const row of favorites7d) {
-    const entry = trendingMap.get(row.mangaId) ?? { likes: 0, favorites: 0, overlap: 0 }
-    entry.favorites = Number(row.count)
+  for (const row of library7d) {
+    const entry = trendingMap.get(row.mangaId) ?? { likes: 0, libraryCount: 0, overlap: 0 }
+    entry.libraryCount = Number(row.count)
     trendingMap.set(row.mangaId, entry)
   }
   for (const row of overlap7d) {
-    const entry = trendingMap.get(row.mangaId) ?? { likes: 0, favorites: 0, overlap: 0 }
+    const entry = trendingMap.get(row.mangaId) ?? { likes: 0, libraryCount: 0, overlap: 0 }
     entry.overlap = Number(row.count)
     trendingMap.set(row.mangaId, entry)
   }
@@ -69,7 +69,7 @@ export async function maintainPopularity(
     const chunk = activeIds.slice(i, i + TRENDING_PAGE_SIZE)
     for (const mangaId of chunk) {
       const stats = trendingMap.get(mangaId)!
-      const score = computeTrendingScore(stats.likes, stats.favorites, stats.overlap)
+      const score = computeTrendingScore(stats.likes, stats.libraryCount, stats.overlap)
       await updateTrendingScore(db, mangaId, score, scoresUpdatedAt)
       trendingUpdated++
       writes++

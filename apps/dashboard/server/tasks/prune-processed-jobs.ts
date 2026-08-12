@@ -20,7 +20,7 @@ function parseRetentionDays(value: string | undefined, fallback: number): number
 }
 
 export default defineTask({
-  meta: { description: 'Prune old processed_jobs rows (completed + failed retention)' },
+  meta: { description: 'Prune old processed_jobs rows (completed / failed / cancelled retention)' },
   async run({ context }) {
     const ctx = context as CloudflareTaskContext
     const env = ctx.cloudflare?.env
@@ -44,7 +44,7 @@ export default defineTask({
       logger.info('prune-processed-jobs completed', result)
 
       return {
-        result: `deleted ${result.deletedCompleted} completed, ${result.deletedFailed} failed`
+        result: `deleted ${result.deletedCompleted} completed, ${result.deletedFailed} failed, ${result.deletedCancelled} cancelled`
       }
     } catch (error) {
       logger.error('prune-processed-jobs failed', { error: String(error) })

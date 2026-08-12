@@ -67,7 +67,7 @@ export async function buildDiscoverFeed(
   const popularGated = (await listDiscoverManga(
     db,
     lang,
-    and(baseFilters, sql`(${manga.likeCount} + ${manga.favoritesCount}) >= 3`),
+    and(baseFilters, sql`(${manga.likeCount} + ${manga.libraryCount}) >= 3`),
     [desc(manga.popularityScore), asc(manga.id)],
     POPULAR_LIMIT
   )).map(mapDiscoverRow)

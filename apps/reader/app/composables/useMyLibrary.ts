@@ -1,7 +1,7 @@
 import type { MyLibraryMangaStatusResponse } from '@skald-scan/shared'
 
 /**
- * Personal starred manga (backed by the per-user Favorites collection).
+ * Personal Library (starred Manga list for the signed-in Member).
  */
 export function useMyLibrary() {
   const { loggedIn } = useAuthSession()

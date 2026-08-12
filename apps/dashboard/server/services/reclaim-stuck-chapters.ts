@@ -45,6 +45,7 @@ function shouldReclaimChapter(args: {
   const hasAbandonedJobEvidence = jobs.some(
     job =>
       job.status === 'failed'
+      || job.status === 'cancelled'
       || (job.status === 'processing' && isJobClaimStale(job.claimedAt, now))
   )
   if (hasAbandonedJobEvidence) {
@@ -70,7 +71,7 @@ function shouldReclaimChapter(args: {
  *
  * Reclaim when:
  * - status is Processing and updatedAt is older than STUCK_JOB_CUTOFF_MS, AND
- * - there is a failed or stale processing job for the chapter, OR
+ * - there is a failed, cancelled, or stale processing job for the chapter, OR
  * - there is no job row at all and updatedAt exceeds QUEUE_PENDING_GRACE_MS
  *   (avoids racing unclaimed CF queue messages).
  */
@@ -102,7 +103,11 @@ export async function reclaimStuckProcessingChapters(
   const toReclaim: string[] = []
 
   for (const candidate of candidates) {
-    const jobs = await findJobsForChapter(env.DB, candidate.id, ['processing', 'failed'])
+    const jobs = await findJobsForChapter(env.DB, candidate.id, [
+      'processing',
+      'failed',
+      'cancelled'
+    ])
     if (!shouldReclaimChapter({
       updatedAt: candidate.updatedAt ?? null,
       jobs,

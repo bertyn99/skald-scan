@@ -15,7 +15,7 @@ import { chapters, manga } from './catalog'
 
 const now = () => new Date()
 
-// Per-user favorites / curated lists of manga.
+// Per-user Library / curated lists of manga.
 export const collections = sqliteTable('collections', {
   id: text('id').primaryKey(),
   userId: text('user_id')
@@ -31,9 +31,9 @@ export const collections = sqliteTable('collections', {
   (table) => [
     // Hot path: WHERE user_id = ? (all per-user collection listings).
     index('collections_user_id_idx').on(table.userId),
-    uniqueIndex('collections_user_favorites_uniq')
+    uniqueIndex('collections_user_library_uniq')
       .on(table.userId)
-      .where(sql`kind = 'favorites'`)
+      .where(sql`kind = 'library'`)
   ]
 )
 export const collectionManga = sqliteTable(

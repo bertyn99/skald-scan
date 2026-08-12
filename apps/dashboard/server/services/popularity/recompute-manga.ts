@@ -16,8 +16,8 @@ import type { DrizzleD1Database } from '../../utils/drizzle'
 export type PopularitySnapshot = {
   mangaId: string
   likeCount: number
-  favoritesCount: number
-  likeFavoritesOverlapCount: number
+  libraryCount: number
+  likeLibraryOverlapCount: number
   popularityScore: number
   trendingScore: number
   sourceSeedScore: number
@@ -38,18 +38,18 @@ export async function recomputeMangaPopularity(
     return null
   }
 
-  const { likes, favorites, overlap } = await countEngagementCounters(db, mangaId)
+  const { likes, libraryCount, overlap } = await countEngagementCounters(db, mangaId)
   const trending7d = await countTrending7dForManga(db, mangaId, nowMs)
   const trendingScore = computeTrendingScore(
     trending7d.likes,
-    trending7d.favorites,
+    trending7d.libraryCount,
     trending7d.overlap
   )
 
   const boostUntilMs = row.popularityBoostUntil?.getTime() ?? null
   const popularityScore = computePopularityScore({
     likes,
-    favorites,
+    libraryCount,
     overlap,
     seed: row.sourceSeedScore ?? 0,
     override: row.sourceSeedOverride ?? null,
@@ -63,8 +63,8 @@ export async function recomputeMangaPopularity(
   const scoresUpdatedAt = new Date(nowMs)
   await updatePopularityScores(db, mangaId, {
     likeCount: likes,
-    favoritesCount: favorites,
-    likeFavoritesOverlapCount: overlap,
+    libraryCount,
+    likeLibraryOverlapCount: overlap,
     popularityScore,
     trendingScore,
     scoresUpdatedAt
@@ -73,8 +73,8 @@ export async function recomputeMangaPopularity(
   return {
     mangaId,
     likeCount: likes,
-    favoritesCount: favorites,
-    likeFavoritesOverlapCount: overlap,
+    libraryCount,
+    likeLibraryOverlapCount: overlap,
     popularityScore,
     trendingScore,
     sourceSeedScore: row.sourceSeedScore ?? 0,

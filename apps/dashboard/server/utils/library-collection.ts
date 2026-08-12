@@ -1,9 +1,9 @@
-import { collections, CollectionKind, FAVORITES_COLLECTION_NAME } from '@skald-scan/shared'
+import { collections, CollectionKind, LIBRARY_COLLECTION_NAME } from '@skald-scan/shared'
 import { and, eq, or } from 'drizzle-orm'
 
 import type { DrizzleD1Database } from './drizzle'
 
-export async function ensureUserFavoritesCollection(
+export async function ensureUserLibraryCollection(
   db: DrizzleD1Database,
   userId: string
 ): Promise<string> {
@@ -12,8 +12,8 @@ export async function ensureUserFavoritesCollection(
     .where(and(
       eq(collections.userId, userId),
       or(
-        eq(collections.kind, CollectionKind.Favorites),
-        eq(collections.name, FAVORITES_COLLECTION_NAME)
+        eq(collections.kind, CollectionKind.Library),
+        eq(collections.name, LIBRARY_COLLECTION_NAME)
       )
     ))
     .get()
@@ -26,9 +26,9 @@ export async function ensureUserFavoritesCollection(
   await db.insert(collections).values({
     id,
     userId,
-    name: FAVORITES_COLLECTION_NAME,
-    kind: CollectionKind.Favorites,
-    description: 'Manga you saved to your library'
+    name: LIBRARY_COLLECTION_NAME,
+    kind: CollectionKind.Library,
+    description: 'Manga you saved to your Library'
   })
 
   return id

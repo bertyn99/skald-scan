@@ -21,7 +21,7 @@ describe('GET /api/collections', () => {
     const db = createMockD1([{
       allResult: {
         results: [
-          { id: 'col-1', name: 'Favorites', description: 'Best manga', created_at: 1700000000 },
+          { id: 'col-1', name: 'Reading List', description: 'Best manga', created_at: 1700000000 },
           { id: 'col-2', name: 'Reading', description: null, created_at: 1700000001 }
         ]
       }

@@ -2,7 +2,7 @@
   <UContainer class="py-8 space-y-8">
     <ReaderPageHeader
       overline="Library"
-      title="Favorites"
+      title="Library"
       description="Manga you starred and saved for yourself"
     >
       <template
@@ -14,7 +14,7 @@
           :items="sortOptions"
           value-key="value"
           class="w-full sm:w-44"
-          aria-label="Sort favorites"
+          aria-label="Sort Library"
         />
       </template>
     </ReaderPageHeader>
@@ -23,7 +23,7 @@
       v-if="!loggedIn"
       icon="i-lucide-star"
       title="Save manga you love"
-      description="Sign in to star titles and build your favorites list. The full catalog stays open on Browse."
+      description="Sign in to star titles and build your Library. The full catalog stays open on Browse."
       :actions="[
         { label: 'Sign In', icon: 'i-lucide-log-in', to: '/auth/sign-in' },
         { label: 'Browse catalog', icon: 'i-lucide-compass', color: 'neutral', variant: 'outline', to: '/browse' }
@@ -44,7 +44,7 @@
     <UEmpty
       v-else-if="error"
       icon="i-lucide-alert-circle"
-      title="Failed to load favorites"
+      title="Failed to load Library"
       description="Could not fetch saved titles. Try again."
       :actions="[{ label: 'Retry', icon: 'i-lucide-refresh-cw', onClick: loadLibrary }]"
     />
@@ -74,9 +74,9 @@
 import type { MyLibraryResponse } from '@skald-scan/shared'
 
 useSeoMeta({
-  title: 'Favorites',
-  description: 'Your starred manga on Skald Scan.',
-  ogTitle: 'Favorites | Skald Scan',
+  title: 'Library',
+  description: 'Your Library on Skald Scan.',
+  ogTitle: 'Library | Skald Scan',
   robots: 'noindex, nofollow'
 })
 

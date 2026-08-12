@@ -6,7 +6,7 @@ describe('popularity integration', () => {
   it('hidden manga scores zero regardless of boost', () => {
     const score = computePopularityScore({
       likes: 50,
-      favorites: 20,
+      libraryCount: 20,
       overlap: 15,
       seed: 0.5,
       override: null,

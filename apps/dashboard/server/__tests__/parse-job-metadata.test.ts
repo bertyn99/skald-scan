@@ -64,6 +64,23 @@ describe('summarizeJobs', () => {
     expect(summary.control.processing).toBe(1)
     expect(summary.control.completed).toBe(1)
     expect(summary.download.failed).toBe(1)
+    expect(summary.download.cancelled).toBe(0)
+  })
+
+  it('counts cancelled separately from failed', () => {
+    const summary = summarizeJobs([
+      {
+        status: 'cancelled',
+        metadata: JSON.stringify({
+          type: 'download-pages',
+          chapterId: 'c-1',
+          error: 'Superseded'
+        })
+      }
+    ])
+
+    expect(summary.download.cancelled).toBe(1)
+    expect(summary.download.failed).toBe(0)
   })
 })
 

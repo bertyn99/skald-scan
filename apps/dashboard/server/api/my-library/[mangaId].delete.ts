@@ -4,7 +4,7 @@ import { createError, defineEventHandler } from 'h3'
 
 import { invalidateEngagementCaches } from '../../utils/nitro-cache'
 import { recomputeMangaPopularity } from '../../services/popularity/recompute-manga'
-import { ensureUserFavoritesCollection } from '../../utils/favorites-collection'
+import { ensureUserLibraryCollection } from '../../utils/library-collection'
 import { useDrizzle, readEventParam, requireAuthenticatedSession } from '../../utils/storage'
 
 export default defineEventHandler(async (event) => {
@@ -20,7 +20,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const db = useDrizzle(event)
-  const collectionId = await ensureUserFavoritesCollection(db, userId)
+  const collectionId = await ensureUserLibraryCollection(db, userId)
 
   await db.delete(collectionManga)
     .where(and(

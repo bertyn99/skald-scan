@@ -4,7 +4,7 @@
       v-if="!loggedIn"
       icon="i-lucide-user"
       title="Your profile"
-      description="Sign in to see reading stats, favorites, history, and offline downloads."
+      description="Sign in to see reading stats, Library, history, and offline downloads."
       :actions="[
         { label: 'Sign In', icon: 'i-lucide-log-in', to: '/auth/sign-in' },
         { label: 'Create Account', icon: 'i-lucide-user-plus', color: 'neutral', variant: 'outline', to: '/auth/sign-up' }
@@ -55,7 +55,7 @@
                 icon="i-lucide-star"
                 class="font-mono uppercase tracking-wider text-xs"
               >
-                Favorites
+                Library
               </UButton>
               <UButton
                 color="neutral"
@@ -117,7 +117,7 @@
               <UEmpty
                 v-else-if="libraryList.length === 0"
                 icon="i-lucide-star"
-                title="No favorites yet"
+                title="No Library titles yet"
                 description="Star titles from the catalog to collect them here."
                 :actions="[{ label: 'Browse', icon: 'i-lucide-compass', to: '/browse' }]"
               />
@@ -137,7 +137,7 @@
                   trailing-icon="i-lucide-arrow-right"
                   class="font-mono uppercase tracking-wider px-0"
                 >
-                  Open favorites
+                  Open Library
                 </UButton>
               </template>
             </div>

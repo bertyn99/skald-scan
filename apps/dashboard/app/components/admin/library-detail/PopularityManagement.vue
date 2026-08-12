@@ -26,7 +26,7 @@
       </UFormField>
 
       <div v-if="snapshot" class="text-xs text-muted space-y-1 font-mono">
-        <div>likes: {{ snapshot.likeCount }} · favorites: {{ snapshot.favoritesCount }}</div>
+        <div>likes: {{ snapshot.likeCount }} · library: {{ snapshot.libraryCount }}</div>
         <div>popularity: {{ snapshot.popularityScore }} · trending: {{ snapshot.trendingScore }}</div>
       </div>
 

@@ -24,7 +24,7 @@ describe('popularity scores', () => {
   it('zeros popularity when hidden', () => {
     const score = computePopularityScore({
       likes: 100,
-      favorites: 50,
+      libraryCount: 50,
       overlap: 40,
       seed: 0.8,
       override: null,
