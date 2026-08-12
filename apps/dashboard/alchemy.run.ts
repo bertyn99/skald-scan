@@ -15,6 +15,20 @@ const readerUrl = app.local
   ? (process.env.READER_URL ?? "http://localhost:3001")
   : (process.env.READER_URL ?? "https://skaldscan.com");
 
+const betterAuthSecret = app.local
+  ? (process.env.BETTER_AUTH_SECRET ?? "dev-only-secret-change-me")
+  : process.env.BETTER_AUTH_SECRET;
+if (!betterAuthSecret) {
+  throw new Error("BETTER_AUTH_SECRET is required for non-local dashboard deploys");
+}
+
+const seedAdminPassword = app.local
+  ? (process.env.SEED_ADMIN_PASSWORD ?? "SkaldAdmin123!")
+  : process.env.SEED_ADMIN_PASSWORD;
+if (!seedAdminPassword) {
+  throw new Error("SEED_ADMIN_PASSWORD is required for non-local dashboard deploys");
+}
+
 export const dashboard = await Nuxt("dashboard", {
   name: `skald-scan-${app.stage}-dashboard`,
   limits: { cpu_ms: 300_000 },
@@ -41,13 +55,11 @@ export const dashboard = await Nuxt("dashboard", {
     CACHE: cache,
     SYNC_QUEUE: syncQueue,
     SYNC_DOWNLOAD_QUEUE: syncDownloadQueue,
-    BETTER_AUTH_SECRET: alchemy.secret(
-      process.env.BETTER_AUTH_SECRET ?? "dev-only-secret-change-me"
-    ),
+    BETTER_AUTH_SECRET: alchemy.secret(betterAuthSecret),
     BETTER_AUTH_URL: dashboardUrl,
     READER_URL: readerUrl,
     SEED_ADMIN_EMAIL: process.env.SEED_ADMIN_EMAIL ?? "admin@skald-scan.test",
-    SEED_ADMIN_PASSWORD: process.env.SEED_ADMIN_PASSWORD ?? "SkaldAdmin123!",
+    SEED_ADMIN_PASSWORD: seedAdminPassword,
     SEED_ADMIN_NAME: process.env.SEED_ADMIN_NAME ?? "Skald Admin",
   },
   eventSources: [

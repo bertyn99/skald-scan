@@ -108,10 +108,14 @@ describe('storage + manga APIs', () => {
     const storage = createStorageBinding()
     const queueSend = vi.fn().mockResolvedValue(undefined)
     const downloadQueueSend = vi.fn().mockResolvedValue(undefined)
+    const db = createDatabaseBinding([
+      { firstResult: { id: 'chapter-1' } }
+    ])
 
     const event = createEvent<Parameters<typeof uploadZipHandler>[0]>({
       auth: true,
       env: {
+        DB: db,
         STORAGE: storage,
         SYNC_QUEUE: { send: queueSend },
         SYNC_DOWNLOAD_QUEUE: { send: downloadQueueSend }
@@ -196,6 +200,7 @@ describe('storage + manga APIs', () => {
 
   it('gets manga detail with chapters', async () => {
     const db = createDatabaseBinding([
+      { firstResult: { id: 'm1' } }, // assertMangaReadable
       { firstResult: {
         id: 'm1',
         title: 'Manga One',
@@ -262,6 +267,7 @@ describe('storage + manga APIs', () => {
 
   it('lists chapters for manga', async () => {
     const db = createDatabaseBinding([
+      { firstResult: { id: 'm1' } }, // assertMangaReadable
       {
         allResult: { results: [{ id: 'c1', mangaId: 'm1', title: null, chapterNumber: 1 }] },
         onBind: (args) => {

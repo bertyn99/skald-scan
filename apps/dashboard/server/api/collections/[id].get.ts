@@ -1,5 +1,5 @@
 import { collectionManga, collections, manga } from '@skald-scan/shared'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import { createError, defineEventHandler } from 'h3'
 
 import { useDrizzle, readEventParam, requireAuthenticatedSession } from '../../utils/storage'
@@ -35,7 +35,10 @@ export default defineEventHandler(async (event) => {
   })
     .from(collectionManga)
     .innerJoin(manga, eq(collectionManga.mangaId, manga.id))
-    .where(eq(collectionManga.collectionId, collectionId))
+    .where(and(
+      eq(collectionManga.collectionId, collectionId),
+      isNull(manga.deletedAt)
+    ))
     .all()
 
   return { manga: rows }

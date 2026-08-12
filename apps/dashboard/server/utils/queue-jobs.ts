@@ -1,5 +1,5 @@
 import { mangaSources, processedJobs } from '@skald-scan/shared'
-import { and, asc, desc, eq, inArray, isNotNull } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm'
 import { formatJobError } from './format-job-error'
 import { buildJobClaimMetadata, parseJobMetadata, type ParsedJobMetadata } from './parse-job-metadata'
 import { type D1Binding, useDrizzle } from './drizzle'
@@ -35,6 +35,8 @@ export async function findJobsForChapter(
   status: 'processing' | 'failed' | 'completed'
 }>> {
   const db = useDrizzle(database)
+  // Query by chapterId in JSON metadata — do not scan a global newest-N window
+  // (that misses active jobs under load and breaks coalesce / reclaim / sync-range).
   const rows = await db.select({
     jobId: processedJobs.jobId,
     claimedAt: processedJobs.claimedAt,
@@ -42,9 +44,11 @@ export async function findJobsForChapter(
     status: processedJobs.status
   })
     .from(processedJobs)
-    .where(inArray(processedJobs.status, statuses))
+    .where(and(
+      inArray(processedJobs.status, statuses),
+      sql`json_extract(${processedJobs.metadata}, '$.chapterId') = ${chapterId}`
+    ))
     .orderBy(desc(processedJobs.claimedAt))
-    .limit(200)
     .all()
 
   const matches: Array<{
@@ -55,16 +59,18 @@ export async function findJobsForChapter(
   }> = []
 
   for (const row of rows) {
-    if (row.status !== 'processing' && row.status !== 'failed' && row.status !== 'completed') {
-      continue
-    }
-    const parsed = parseJobMetadata(row.metadata, row.status)
+    // Status is already constrained by the SQL `inArray` filter. Mocks (and some
+    // D1 drivers) may omit the mapped `status` field — don't drop those rows.
+    const status = row.status === 'failed' || row.status === 'completed'
+      ? row.status
+      : 'processing'
+    const parsed = parseJobMetadata(row.metadata, status)
     if (parsed.chapterId !== chapterId) continue
     matches.push({
       jobId: row.jobId,
       claimedAt: row.claimedAt ?? null,
       type: parsed.type,
-      status: row.status
+      status
     })
   }
   return matches

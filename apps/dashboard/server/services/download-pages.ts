@@ -26,6 +26,7 @@ import {
   findProcessingJobsForChapter,
   isJobClaimStale,
   purgeChapterPartialPages,
+  purgeR2BaseKeys,
   type CacheKvBinding,
   type DownloadPagesQueueMessage,
   type StorageBucketBinding
@@ -52,6 +53,8 @@ export async function handleDownloadPages(
 
   const db = useDrizzle(env.DB)
   const rateLimitStore = createSourceRateLimitStore(env.CACHE)
+  const uploadedBaseKeys: string[] = []
+  let pagesInserted = false
 
   try {
     await assertSourceRequestAllowed(message.sourceId, rateLimitStore)
@@ -64,46 +67,64 @@ export async function handleDownloadPages(
       .where(eq(chapters.id, message.chapterId))
       .get()
 
+    if (!chapterRow) {
+      const missing = new Error(`Chapter ${message.chapterId} not found`)
+      await failQueueJob(env.DB, message.jobId, missing)
+      throw missing
+    }
+
+    // Another worker already owns a fresh download for this chapter — skip.
+    const concurrentJobs = await findProcessingJobsForChapter(env.DB, message.chapterId)
+    const hasConcurrent = concurrentJobs.some(
+      job => job.jobId !== message.jobId && !isJobClaimStale(job.claimedAt)
+    )
+    if (hasConcurrent) {
+      await completeQueueJob(env.DB, message.jobId, { skippedConcurrent: true })
+      logger.info('Skipped download; concurrent job already processing chapter', {
+        chapterId: message.chapterId,
+        mangaId: message.mangaId
+      })
+      return
+    }
+
     // Bail out of cloned secondary-source downloads when another source already
     // has this chapter Available (e.g. leftover jobs from pre-dedupe syncs).
-    if (chapterRow) {
-      const sibling = await db.select({ id: chapters.id })
-        .from(chapters)
-        .where(and(
-          eq(chapters.mangaId, message.mangaId),
-          eq(chapters.chapterNumber, chapterRow.chapterNumber),
-          eq(chapters.language, chapterRow.language ?? 'en'),
-          eq(chapters.status, ChapterStatus.Available),
-          ne(chapters.id, message.chapterId)
-        ))
-        .get()
+    const sibling = await db.select({ id: chapters.id })
+      .from(chapters)
+      .where(and(
+        eq(chapters.mangaId, message.mangaId),
+        eq(chapters.chapterNumber, chapterRow.chapterNumber),
+        eq(chapters.language, chapterRow.language ?? 'en'),
+        eq(chapters.status, ChapterStatus.Available),
+        ne(chapters.id, message.chapterId)
+      ))
+      .get()
 
-      if (sibling) {
-        await db.update(chapters)
-          .set({ status: ChapterStatus.Unavailable })
-          .where(eq(chapters.id, message.chapterId))
+    if (sibling) {
+      await db.update(chapters)
+        .set({ status: ChapterStatus.Unavailable })
+        .where(eq(chapters.id, message.chapterId))
 
-        // Cancel other in-flight download jobs for this duplicate chapter.
-        const jobs = await findProcessingJobsForChapter(env.DB, message.chapterId)
-        for (const job of jobs) {
-          if (job.jobId === message.jobId) continue
-          if (!isJobClaimStale(job.claimedAt)) {
-            await cancelQueueJob(env.DB, job.jobId, 'Duplicate chapter superseded by available sibling')
-          }
+      // Cancel other in-flight download jobs for this duplicate chapter.
+      const jobs = await findProcessingJobsForChapter(env.DB, message.chapterId)
+      for (const job of jobs) {
+        if (job.jobId === message.jobId) continue
+        if (!isJobClaimStale(job.claimedAt)) {
+          await cancelQueueJob(env.DB, job.jobId, 'Duplicate chapter superseded by available sibling')
         }
-
-        await purgeChapterPartialPages(env, [message.chapterId])
-        await completeQueueJob(env.DB, message.jobId, {
-          skippedDuplicate: true,
-          availableChapterId: sibling.id
-        })
-        logger.info('Skipped download for duplicate chapter', {
-          chapterId: message.chapterId,
-          availableChapterId: sibling.id,
-          chapterNumber: chapterRow.chapterNumber
-        })
-        return
       }
+
+      await purgeChapterPartialPages(env, [message.chapterId])
+      await completeQueueJob(env.DB, message.jobId, {
+        skippedDuplicate: true,
+        availableChapterId: sibling.id
+      })
+      logger.info('Skipped download for duplicate chapter', {
+        chapterId: message.chapterId,
+        availableChapterId: sibling.id,
+        chapterNumber: chapterRow.chapterNumber
+      })
+      return
     }
 
     await db.update(chapters)
@@ -141,6 +162,7 @@ export async function handleDownloadPages(
       })
 
       await storePageVariants(env, r2Key, imageBuffer, contentType)
+      uploadedBaseKeys.push(r2Key)
 
       await purgeChapterPageMediaEdgeCache(
         getMediaCdnPublicOrigin(env),
@@ -167,6 +189,7 @@ export async function handleDownloadPages(
       const chunk = pageValues.slice(i, i + CHUNK_SIZE)
       await db.insert(pages).values(chunk).onConflictDoNothing({ target: [pages.chapterId, pages.pageNumber] })
     }
+    pagesInserted = true
 
     await db.update(chapters)
       .set({
@@ -180,6 +203,9 @@ export async function handleDownloadPages(
     if (error instanceof QueueRetryAfterError) {
       // Release the job lock so claimQueueJob can re-claim on redelivery.
       // Without this, the row stays 'processing' and the retry silently no-ops.
+      if (!pagesInserted && uploadedBaseKeys.length > 0) {
+        await purgeR2BaseKeys(env, uploadedBaseKeys)
+      }
       await failQueueJob(env.DB, message.jobId, error, {
         retryAfterSeconds: error.delaySeconds,
         retryReason: 'rate-limited'
@@ -191,6 +217,9 @@ export async function handleDownloadPages(
       .set({ status: ChapterStatus.Unavailable })
       .where(eq(chapters.id, message.chapterId))
 
+    if (!pagesInserted && uploadedBaseKeys.length > 0) {
+      await purgeR2BaseKeys(env, uploadedBaseKeys)
+    }
     await purgeChapterPartialPages(env, [message.chapterId])
 
     await failQueueJob(env.DB, message.jobId, error)

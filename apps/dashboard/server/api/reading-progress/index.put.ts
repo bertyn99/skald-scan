@@ -1,4 +1,4 @@
-import { readingProgress } from '@skald-scan/shared'
+import { chapters, readingProgress } from '@skald-scan/shared'
 import type { UpsertProgressRequest } from '@skald-scan/shared'
 import { and, eq } from 'drizzle-orm'
 import { createError, defineEventHandler } from 'h3'
@@ -26,9 +26,17 @@ export default defineEventHandler(async (event) => {
 
   const db = useDrizzle(event)
 
-  // Client-supplied timestamp; default to now so callers without an explicit
-  // updatedAt are treated as fresh (preserves the original behaviour).
-  const clientUpdatedAt = body.updatedAt ? new Date(body.updatedAt) : new Date()
+  const chapter = await db.select({ id: chapters.id })
+    .from(chapters)
+    .where(and(eq(chapters.id, chapterId), eq(chapters.mangaId, mangaId)))
+    .get()
+
+  if (!chapter) {
+    throw createError({ statusCode: 400, statusMessage: 'Chapter does not belong to manga' })
+  }
+
+  // Missing client timestamp → epoch so existing server rows win the stale check.
+  const clientUpdatedAt = body.updatedAt ? new Date(body.updatedAt) : new Date(0)
 
   // Stale-client guard: if the server already has a newer entry for this
   // (user, chapter) pair, skip the overwrite entirely. Offline clients with an
@@ -75,6 +83,7 @@ export default defineEventHandler(async (event) => {
     .onConflictDoUpdate({
       target: [readingProgress.userId, readingProgress.chapterId],
       set: {
+        mangaId,
         lastPageRead,
         read,
         scrollPosition,

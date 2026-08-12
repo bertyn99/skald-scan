@@ -1,5 +1,5 @@
-import { ChapterStatus, chapters, manga } from '@skald-scan/shared'
-import { and, eq, inArray, isNull, lt } from 'drizzle-orm'
+import { ChapterStatus, chapters, manga, mangaSources, SyncStatus } from '@skald-scan/shared'
+import { and, eq, inArray, isNull, lt, or } from 'drizzle-orm'
 
 import { type D1Binding, useDrizzle } from '../utils/drizzle'
 import { logger } from '../utils/logger'
@@ -141,5 +141,65 @@ export async function reclaimStuckProcessingChapters(
     scanned: candidates.length,
     reclaimed: toReclaim.length,
     chapterIds: toReclaim
+  }
+}
+
+export type ReclaimStuckSyncingResult = {
+  scanned: number
+  reset: number
+  sourceRowIds: string[]
+}
+
+/**
+ * Reset manga_sources rows stuck in Syncing longer than STUCK_JOB_CUTOFF_MS
+ * so scheduled sync can pick them up again.
+ */
+export async function reclaimStuckSyncingSources(
+  env: { DB: D1Binding },
+  now = Date.now()
+): Promise<ReclaimStuckSyncingResult> {
+  const db = useDrizzle(env.DB)
+  const cutoff = new Date(now - STUCK_JOB_CUTOFF_MS)
+
+  const candidates = await db.select({
+    id: mangaSources.id
+  })
+    .from(mangaSources)
+    .innerJoin(manga, eq(mangaSources.mangaId, manga.id))
+    .where(and(
+      isNull(manga.deletedAt),
+      eq(mangaSources.syncStatus, SyncStatus.Syncing),
+      or(
+        isNull(mangaSources.updatedAt),
+        lt(mangaSources.updatedAt, cutoff)
+      )
+    ))
+    .limit(RECLAIM_BATCH_LIMIT)
+    .all()
+
+  if (candidates.length === 0) {
+    return { scanned: 0, reset: 0, sourceRowIds: [] }
+  }
+
+  const ids = candidates.map(row => row.id)
+  for (let i = 0; i < ids.length; i += 50) {
+    const chunk = ids.slice(i, i + 50)
+    await db.update(mangaSources)
+      .set({
+        syncStatus: SyncStatus.Idle,
+        lastError: 'Reset stuck Syncing status'
+      })
+      .where(inArray(mangaSources.id, chunk))
+  }
+
+  logger.info('Reclaimed stuck Syncing manga_sources', {
+    scanned: candidates.length,
+    reset: ids.length
+  })
+
+  return {
+    scanned: candidates.length,
+    reset: ids.length,
+    sourceRowIds: ids
   }
 }

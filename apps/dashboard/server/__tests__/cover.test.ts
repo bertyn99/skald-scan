@@ -11,7 +11,9 @@ import {
   EXTERNAL_COVER_PREVIEW_CACHE_CONTROL,
   externalCoverNegativeResponseHeaders,
   externalCoverResponseHeaders,
+  fetchSourcePageImage,
   isAllowedExternalCoverUrl,
+  isAllowedExternalMediaUrl,
   isExternalCoverUrl,
   normalizeExternalCoverUrl
 } from '../utils/cover'
@@ -36,6 +38,12 @@ describe('cover utils', () => {
   it('rejects blocked cover hosts', () => {
     expect(isAllowedExternalCoverUrl('http://localhost/cover.jpg')).toBe(false)
     expect(isAllowedExternalCoverUrl('https://fmcdn.mangahere.com/cover.jpg')).toBe(true)
+  })
+
+  it('rejects blocked page / localhost media URLs', () => {
+    expect(isAllowedExternalMediaUrl('http://localhost/page.jpg')).toBe(false)
+    expect(isAllowedExternalMediaUrl('http://127.0.0.1/page.jpg')).toBe(false)
+    expect(isAllowedExternalMediaUrl('https://cdn.example.com/page.jpg')).toBe(true)
   })
 
   it('adds MangaHere referer, adult cookie, and browser user-agent', () => {
@@ -105,6 +113,12 @@ describe('cover utils', () => {
     expect(externalCoverNegativeResponseHeaders()).toEqual({
       'Cache-Control': EXTERNAL_COVER_NEGATIVE_CACHE_CONTROL
     })
+  })
+
+  it('fetchSourcePageImage rejects blocked URLs', async () => {
+    await expect(fetchSourcePageImage('http://localhost/page.jpg')).rejects.toThrow(
+      /Blocked source page URL/
+    )
   })
 })
 

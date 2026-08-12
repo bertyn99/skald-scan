@@ -88,6 +88,25 @@ export function useOfflineCache() {
     return caches.open(CACHE_NAME)
   }
 
+  async function responseByteSize(response: Response): Promise<number> {
+    const contentLength = response.headers.get('Content-Length')
+    if (contentLength != null) {
+      const parsed = Number(contentLength)
+      if (Number.isFinite(parsed) && parsed >= 0) return parsed
+    }
+    try {
+      const buffer = await response.clone().arrayBuffer()
+      return buffer.byteLength
+    } catch {
+      try {
+        const blob = await response.clone().blob()
+        return blob.size
+      } catch {
+        return 0
+      }
+    }
+  }
+
   async function cacheChapter(mangaId: string, chapterId: string): Promise<void> {
     if (!assertAuthForWrite()) {
       throw new Error('Sign in required to save chapters offline')
@@ -101,7 +120,7 @@ export function useOfflineCache() {
     const oldKeys = await cache.keys()
     await Promise.all(
       oldKeys
-        .filter(k => k.url.includes('/api/proxy/manga/') && k.url.includes('/pages/'))
+        .filter(k => k.url.includes('/api/pages/'))
         .map(k => cache.delete(k))
     )
 
@@ -132,7 +151,7 @@ export function useOfflineCache() {
       const existing = await cache.match(url)
       if (existing) {
         cachedPages += 1
-        totalSize += Number(existing.headers.get('Content-Length') ?? 0)
+        totalSize += await responseByteSize(existing)
         continue
       }
 
@@ -141,7 +160,7 @@ export function useOfflineCache() {
 
       await cache.put(url, response.clone())
       cachedPages += 1
-      totalSize += Number(response.headers.get('Content-Length') ?? 0)
+      totalSize += await responseByteSize(response)
     }
 
     if (cachedPages !== totalPages) {

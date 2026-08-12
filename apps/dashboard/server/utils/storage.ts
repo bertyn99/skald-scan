@@ -311,6 +311,7 @@ export {
 export {
   purgeChapterPartialPages,
   purgeChapterStorage,
+  purgeR2BaseKeys,
   reconcileOrphanedChaptersForDeletedManga,
   softDeleteMangaChapters
 } from './chapter-operations'

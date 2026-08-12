@@ -2,6 +2,8 @@ import { pages } from '@skald-scan/shared'
 import { eq, and } from 'drizzle-orm'
 import { createError, defineEventHandler, getQuery, sendRedirect } from 'h3'
 
+import { isAllowedExternalMediaUrl } from '../../../../../../utils/cover'
+import { assertMangaReadable } from '../../../../../../utils/catalog-visibility'
 import { serveMediaOrThrow } from '../../../../../../utils/media-cdn'
 import {
   buildPageR2Key,
@@ -27,6 +29,8 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'pageId must be a positive number' })
   }
 
+  await assertMangaReadable(event, mangaId)
+
   const db = useDrizzle(event)
   const pageRecord = await db.select({ r2Key: pages.r2Key, imageUrl: pages.imageUrl })
     .from(pages)
@@ -49,7 +53,11 @@ export default defineEventHandler(async (event) => {
     const statusCode = error && typeof error === 'object' && 'statusCode' in error
       ? (error as { statusCode: number }).statusCode
       : undefined
-    if (statusCode === 404 && pageRecord?.imageUrl) {
+    if (
+      statusCode === 404
+      && pageRecord?.imageUrl
+      && isAllowedExternalMediaUrl(pageRecord.imageUrl)
+    ) {
       return sendRedirect(event, pageRecord.imageUrl, 302)
     }
     throw error

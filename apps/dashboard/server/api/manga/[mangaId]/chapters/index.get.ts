@@ -2,6 +2,7 @@ import { chapters } from '@skald-scan/shared'
 import { and, asc, eq } from 'drizzle-orm'
 import { createError, defineEventHandler, setResponseHeader } from 'h3'
 
+import { assertMangaReadable } from '../../../../utils/catalog-visibility'
 import { useDrizzle, readEventParam, readEventQuery } from '../../../../utils/storage'
 
 const DEFAULT_LIMIT = 200
@@ -12,6 +13,8 @@ export default defineEventHandler(async (event) => {
   if (!mangaId) {
     throw createError({ statusCode: 400, statusMessage: 'mangaId is required' })
   }
+
+  await assertMangaReadable(event, mangaId)
 
   const query = readEventQuery(event)
   const limit = Math.min(parseIntegerQuery(query.limit, DEFAULT_LIMIT), MAX_LIMIT)

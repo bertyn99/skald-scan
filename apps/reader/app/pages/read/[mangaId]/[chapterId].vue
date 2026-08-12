@@ -204,6 +204,7 @@ const progressSync = useProgressSync(
   () => chapterId.value,
   () => totalPages.value
 )
+const progressRestoreDone = ref(false)
 
 const { currentPrefs, fetch: fetchPrefs } = useReadingPreferences(() => mangaId.value)
 const { isOnline, getCachedChapter, listCachedChapters } = useOfflineCache()
@@ -339,6 +340,7 @@ function pageUrl(page: number): string {
 }
 
 function onPageVisible(page: number) {
+  if (!progressRestoreDone.value) return
   currentPage.value = page
   progressSync.onPageChange(page, currentScrollPosition.value)
 }
@@ -406,6 +408,8 @@ onMounted(async () => {
     if (saved) applyRestoredProgress(saved)
   } catch (err) {
     console.error('Reader init failed', err)
+  } finally {
+    progressRestoreDone.value = true
   }
 
   // Keyboard handler — guarded against settings panel being open
@@ -437,10 +441,15 @@ onMounted(async () => {
 
 // Restore progress on cross-chapter navigation (keyboard prev/next)
 watch(chapterId, async () => {
+  progressRestoreDone.value = false
   currentPage.value = 1
   currentScrollPosition.value = null
-  const saved = await progressSync.restoreProgress()
-  if (saved) applyRestoredProgress(saved)
+  try {
+    const saved = await progressSync.restoreProgress()
+    if (saved) applyRestoredProgress(saved)
+  } finally {
+    progressRestoreDone.value = true
+  }
 })
 
 onUnmounted(() => {

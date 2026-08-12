@@ -221,6 +221,9 @@ export function isAllowedExternalCoverUrl(coverUrl: string): boolean {
   }
 }
 
+/** Alias — same SSRF policy for covers and chapter page URLs. */
+export const isAllowedExternalMediaUrl = isAllowedExternalCoverUrl
+
 /**
  * Validates a cover URL value for write operations (create/update).
  * Returns the sanitized URL string, or null for empty/internal values.
@@ -287,6 +290,10 @@ export async function fetchSourcePageImage(
   buffer: ArrayBuffer
   contentType: string
 }> {
+  if (!isAllowedExternalMediaUrl(url)) {
+    throw new Error(`Blocked source page URL (SSRF policy): ${url}`)
+  }
+
   const headers = coverFetchHeaders(url)
   const response = await SOURCE_PAGE_HTTP.get(url, {
     headers,

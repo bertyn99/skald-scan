@@ -3,9 +3,11 @@ import { MangaDexClient as MangaDexClientClass } from '@skald-scan/shared'
 import { createError, defineEventHandler } from 'h3'
 
 import { mapMangaDexSearchResults } from '../../utils/mangadex-search'
-import { readEventQuery } from '../../utils/storage'
+import { readEventQuery, requireAdminRole } from '../../utils/storage'
 
 export default defineEventHandler(async (event) => {
+  requireAdminRole(event)
+
   const query = readEventQuery(event)
   const q = query.q
 
@@ -24,7 +26,7 @@ export default defineEventHandler(async (event) => {
   } catch (error) {
     throw createError({
       statusCode: 502,
-      statusMessage: `MangaDex search failed: ${error instanceof Error ? error.message : String(error)}`,
+      statusMessage: `MangaDex search failed: ${error instanceof Error ? error.message : String(error)}`
     })
   }
 })

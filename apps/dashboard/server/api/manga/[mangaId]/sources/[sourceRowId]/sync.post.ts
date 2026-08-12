@@ -7,6 +7,7 @@ import {
   requireAdminRole,
   useDrizzle
 } from '../../../../../utils/storage'
+import { logger } from '../../../../../utils/logger'
 import { dispatchSyncQueueMessage, getSyncQueueRuntimeEnvFromEvent } from '../../../../../utils/sync-queue'
 
 export default defineEventHandler(async (event) => {
@@ -28,7 +29,8 @@ export default defineEventHandler(async (event) => {
     id: mangaSources.id,
     sourceId: mangaSources.sourceId,
     sourceMangaId: mangaSources.sourceMangaId,
-    mangaId: mangaSources.mangaId
+    mangaId: mangaSources.mangaId,
+    syncStatus: mangaSources.syncStatus
   })
     .from(mangaSources)
     .where(and(eq(mangaSources.id, sourceRowId), eq(mangaSources.mangaId, mangaId)))
@@ -40,20 +42,33 @@ export default defineEventHandler(async (event) => {
 
   const jobId = crypto.randomUUID()
 
+  const oldSyncStatus = sourceRow.syncStatus
   await db.update(mangaSources)
     .set({ syncStatus: SyncStatus.Syncing, lastError: null })
     .where(eq(mangaSources.id, sourceRow.id))
 
-  await dispatchSyncQueueMessage(
-    getSyncQueueRuntimeEnvFromEvent(event),
-    {
-      type: 'sync-chapters',
-      jobId,
+  try {
+    await dispatchSyncQueueMessage(
+      getSyncQueueRuntimeEnvFromEvent(event),
+      {
+        type: 'sync-chapters',
+        jobId,
+        mangaId,
+        sourceId: sourceRow.sourceId,
+        sourceMangaId: sourceRow.sourceMangaId
+      }
+    )
+  } catch (error) {
+    logger.error('Source sync dispatch failed', {
       mangaId,
-      sourceId: sourceRow.sourceId,
-      sourceMangaId: sourceRow.sourceMangaId
-    }
-  )
+      sourceRowId,
+      error: error instanceof Error ? error.message : String(error)
+    })
+    await db.update(mangaSources)
+      .set({ syncStatus: oldSyncStatus })
+      .where(eq(mangaSources.id, sourceRow.id))
+    throw createError({ statusCode: 500, statusMessage: 'Failed to queue sync job' })
+  }
 
   return { jobId }
 })

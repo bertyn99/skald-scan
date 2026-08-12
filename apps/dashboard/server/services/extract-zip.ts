@@ -1,6 +1,6 @@
 import { unzipSync } from 'fflate'
 import { chapters, ChapterStatus, pages } from '@skald-scan/shared'
-import { eq } from 'drizzle-orm'
+import { and, eq, ne } from 'drizzle-orm'
 
 import { type D1Binding, useDrizzle } from '../utils/drizzle'
 import { logger } from '../utils/logger'
@@ -11,10 +11,14 @@ import {
 } from '../utils/media-cdn-edge-cache'
 import {
   buildPageR2Key,
+  cancelQueueJob,
   claimQueueJob,
   completeQueueJob,
   failQueueJob,
+  findProcessingJobsForChapter,
+  isJobClaimStale,
   purgeChapterPartialPages,
+  purgeR2BaseKeys,
   type StorageBucketBinding
 } from '../utils/storage'
 
@@ -35,6 +39,7 @@ export type ExtractZipMessage = {
 
 const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'webp', 'gif'])
 const INSERT_CHUNK_SIZE = 10
+const MAX_UNCOMPRESSED_BYTES = 500_000_000
 
 function detectContentType(fileName: string): string {
   const ext = fileName.split('.').pop()?.toLowerCase() ?? ''
@@ -99,7 +104,12 @@ export async function handleExtractZip(
 
   // Look up the chapter's sourceId so pages are correctly attributed.
   // Fail closed when the chapter row is missing — never default to MangaDex.
-  const chapterRow = await db.select({ sourceId: chapters.sourceId })
+  const chapterRow = await db.select({
+    sourceId: chapters.sourceId,
+    mangaId: chapters.mangaId,
+    chapterNumber: chapters.chapterNumber,
+    language: chapters.language
+  })
     .from(chapters)
     .where(eq(chapters.id, message.chapterId))
     .get()
@@ -109,9 +119,63 @@ export async function handleExtractZip(
     ))
     throw new Error(`Chapter ${message.chapterId} not found; cannot attribute ZIP pages`)
   }
+  if (chapterRow.mangaId !== message.mangaId) {
+    const mismatch = new Error(
+      `Chapter ${message.chapterId} belongs to manga ${chapterRow.mangaId}, not ${message.mangaId}`
+    )
+    await failQueueJob(env.DB, message.jobId, mismatch)
+    throw mismatch
+  }
   const chapterSourceId = chapterRow.sourceId
 
+  const uploadedBaseKeys: string[] = []
+  let pagesInserted = false
+
   try {
+    // Skip if a sibling chapter is already Available (same number+lang).
+    const sibling = await db.select({ id: chapters.id })
+      .from(chapters)
+      .where(and(
+        eq(chapters.mangaId, message.mangaId),
+        eq(chapters.chapterNumber, chapterRow.chapterNumber),
+        eq(chapters.language, chapterRow.language ?? 'en'),
+        eq(chapters.status, ChapterStatus.Available),
+        ne(chapters.id, message.chapterId)
+      ))
+      .get()
+
+    if (sibling) {
+      await db.update(chapters)
+        .set({ status: ChapterStatus.Unavailable })
+        .where(eq(chapters.id, message.chapterId))
+
+      const jobs = await findProcessingJobsForChapter(env.DB, message.chapterId)
+      for (const job of jobs) {
+        if (job.jobId === message.jobId) continue
+        if (!isJobClaimStale(job.claimedAt)) {
+          await cancelQueueJob(env.DB, job.jobId, 'Duplicate chapter superseded by available sibling')
+        }
+      }
+
+      await purgeChapterPartialPages(env, [message.chapterId])
+      if (env.STORAGE.delete) {
+        await env.STORAGE.delete(message.tempR2Key).catch(() => undefined)
+      }
+      await completeQueueJob(env.DB, message.jobId, {
+        skippedDuplicate: true,
+        availableChapterId: sibling.id
+      })
+      logger.info('Skipped ZIP extract for duplicate chapter', {
+        chapterId: message.chapterId,
+        availableChapterId: sibling.id
+      })
+      return
+    }
+
+    await db.update(chapters)
+      .set({ status: ChapterStatus.Processing })
+      .where(eq(chapters.id, message.chapterId))
+
     const zipObject = await env.STORAGE.get(message.tempR2Key)
     if (!zipObject) {
       throw new Error(`ZIP not found in R2 at key: ${message.tempR2Key}`)
@@ -121,6 +185,16 @@ export async function handleExtractZip(
       ? await new Response(zipObject.body).arrayBuffer()
       : new ArrayBuffer(0)
     const decompressed = unzipSync(new Uint8Array(arrayBuffer))
+
+    let uncompressedBytes = 0
+    for (const data of Object.values(decompressed)) {
+      uncompressedBytes += data.byteLength
+      if (uncompressedBytes > MAX_UNCOMPRESSED_BYTES) {
+        throw new Error(
+          `ZIP uncompressed size exceeds ${MAX_UNCOMPRESSED_BYTES} bytes`
+        )
+      }
+    }
 
     const imageEntries = orderEntries(
       Object.entries(decompressed).filter(([fileName]) => isImageFile(fileName)),
@@ -151,6 +225,7 @@ export async function handleExtractZip(
       const bytes = new Uint8Array(fileData).buffer
 
       await storePageVariants(env, r2Key, bytes, contentType)
+      uploadedBaseKeys.push(r2Key)
 
       await purgeChapterPageMediaEdgeCache(
         getMediaCdnPublicOrigin(env),
@@ -172,6 +247,7 @@ export async function handleExtractZip(
     for (let i = 0; i < pageRows.length; i += INSERT_CHUNK_SIZE) {
       await db.insert(pages).values(pageRows.slice(i, i + INSERT_CHUNK_SIZE)).onConflictDoNothing({ target: [pages.chapterId, pages.pageNumber] })
     }
+    pagesInserted = true
 
     await db.update(chapters)
       .set({
@@ -190,6 +266,9 @@ export async function handleExtractZip(
       .set({ status: ChapterStatus.Unavailable })
       .where(eq(chapters.id, message.chapterId))
 
+    if (!pagesInserted && uploadedBaseKeys.length > 0) {
+      await purgeR2BaseKeys(env, uploadedBaseKeys)
+    }
     await purgeChapterPartialPages(env, [message.chapterId])
 
     if (env.STORAGE.delete) {

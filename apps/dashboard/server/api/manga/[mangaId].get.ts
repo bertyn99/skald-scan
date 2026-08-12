@@ -1,8 +1,9 @@
 import { chapters, ChapterStatus, Language, manga, mangaCategories, mangaSources, mangaTranslations, OriginFormat, parseLanguageList, suggestedReadingModeFromFormat } from '@skald-scan/shared'
-import { and, asc, eq, isNull } from 'drizzle-orm'
+import { and, asc, eq } from 'drizzle-orm'
 import { createError, defineEventHandler, setResponseHeader } from 'h3'
 
-import { getPrimarySourceRow, useDrizzle, readEventParam } from '../../utils/storage'
+import { assertMangaReadable, catalogVisibilityFilters } from '../../utils/catalog-visibility'
+import { getPrimarySourceRow, isCatalogAdmin, useDrizzle, readEventParam } from '../../utils/storage'
 import { resolveResponseLanguage } from '../../utils/language'
 import { backfillMangaDescription, resolveMangaDescription } from '../../utils/resolve-manga-description'
 
@@ -22,6 +23,9 @@ export default defineEventHandler(async (event) => {
   }
 
   const db = useDrizzle(event)
+  const isAdmin = isCatalogAdmin(event)
+  await assertMangaReadable(event, mangaId, db)
+
   const { language: requestedLang } = resolveResponseLanguage(event)
 
   // Parallel queries: canonical manga row + chapters list + sync row +
@@ -46,7 +50,7 @@ export default defineEventHandler(async (event) => {
       updatedAt: manga.updatedAt
     })
       .from(manga)
-      .where(and(eq(manga.id, mangaId), isNull(manga.deletedAt)))
+      .where(and(eq(manga.id, mangaId), ...catalogVisibilityFilters(isAdmin)))
       .get(),
 
     db.select({
@@ -81,18 +85,28 @@ export default defineEventHandler(async (event) => {
       .where(eq(mangaTranslations.mangaId, mangaId))
       .all(),
 
-    db.select({
-      id: mangaSources.id,
-      sourceId: mangaSources.sourceId,
-      sourceMangaId: mangaSources.sourceMangaId,
-      syncPriority: mangaSources.syncPriority,
-      syncStatus: mangaSources.syncStatus,
-      lastSyncedAt: mangaSources.lastSyncedAt,
-      lastError: mangaSources.lastError
-    })
-      .from(mangaSources)
-      .where(eq(mangaSources.mangaId, mangaId))
-      .all(),
+    isAdmin
+      ? db.select({
+          id: mangaSources.id,
+          sourceId: mangaSources.sourceId,
+          sourceMangaId: mangaSources.sourceMangaId,
+          syncPriority: mangaSources.syncPriority,
+          syncStatus: mangaSources.syncStatus,
+          lastSyncedAt: mangaSources.lastSyncedAt,
+          lastError: mangaSources.lastError
+        })
+          .from(mangaSources)
+          .where(eq(mangaSources.mangaId, mangaId))
+          .all()
+      : Promise.resolve([] as Array<{
+          id: string
+          sourceId: string
+          sourceMangaId: string
+          syncPriority: number | null
+          syncStatus: string
+          lastSyncedAt: Date | number | null
+          lastError: string | null
+        }>),
 
     db.select({
       facet: mangaCategories.facet,
@@ -175,7 +189,8 @@ export default defineEventHandler(async (event) => {
       availableLanguages: availableLangs.map(r => r.language).filter((l): l is string => Boolean(l))
     },
     chapters: chapterItems,
-    sync: syncRow
+    // Sync / source linkage is admin-only — guests must not learn upstream IDs or pipeline errors.
+    sync: isAdmin && syncRow
       ? {
           status: syncRow.syncStatus,
           lastSyncedAt: syncRow.lastSyncedAt ?? null,
@@ -188,14 +203,16 @@ export default defineEventHandler(async (event) => {
       imported,
       total
     },
-    sources: sourceRows.map(row => ({
-      id: row.id,
-      sourceId: row.sourceId,
-      sourceMangaId: row.sourceMangaId,
-      syncPriority: row.syncPriority,
-      syncStatus: row.syncStatus,
-      lastSyncedAt: row.lastSyncedAt instanceof Date ? row.lastSyncedAt.getTime() : (row.lastSyncedAt ? Number(row.lastSyncedAt) : null),
-      lastError: row.lastError ?? null
-    }))
+    sources: isAdmin
+      ? sourceRows.map(row => ({
+          id: row.id,
+          sourceId: row.sourceId,
+          sourceMangaId: row.sourceMangaId,
+          syncPriority: row.syncPriority,
+          syncStatus: row.syncStatus,
+          lastSyncedAt: row.lastSyncedAt instanceof Date ? row.lastSyncedAt.getTime() : (row.lastSyncedAt ? Number(row.lastSyncedAt) : null),
+          lastError: row.lastError ?? null
+        }))
+      : []
   }
 })

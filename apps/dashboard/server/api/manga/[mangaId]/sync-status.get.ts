@@ -6,12 +6,12 @@ import {
   getPrimarySourceRow,
   useDrizzle,
   readEventParam,
-  requireAuthenticatedSession,
+  requireAdminRole,
   STUCK_JOB_CUTOFF_MS
 } from '../../../utils/storage'
 
 export default defineEventHandler(async (event) => {
-  requireAuthenticatedSession(event)
+  requireAdminRole(event)
 
   const mangaId = readEventParam(event, 'mangaId')
   if (!mangaId) {

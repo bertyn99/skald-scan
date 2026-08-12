@@ -2,6 +2,7 @@ import { pages } from '@skald-scan/shared'
 import { eq, asc } from 'drizzle-orm'
 import { createError, defineEventHandler } from 'h3'
 
+import { assertMangaReadable } from '../../../../../utils/catalog-visibility'
 import {
   buildPageR2Key,
   useDrizzle,
@@ -52,6 +53,8 @@ export default defineEventHandler(async (event) => {
   if (!mangaId || !chapterId) {
     throw createError({ statusCode: 400, statusMessage: 'mangaId and chapterId are required' })
   }
+
+  await assertMangaReadable(event, mangaId)
 
   const db = useDrizzle(event)
   const pageRecords = await db.select({ pageNumber: pages.pageNumber, r2Key: pages.r2Key })

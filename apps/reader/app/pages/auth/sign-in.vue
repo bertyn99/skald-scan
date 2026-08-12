@@ -156,7 +156,7 @@ async function submit(event: FormSubmitEvent<SignInSchema>) {
       setAuthError(error)
       return
     }
-    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/library'
+    const redirect = safeInternalPath(route.query.redirect, '/library')
     await navigateTo(redirect)
   } catch (err) {
     setAuthError(resolveAuthErrorMessage(err))

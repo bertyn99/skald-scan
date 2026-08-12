@@ -37,6 +37,10 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'No source linked to this manga' })
   }
 
+  if (sourceRow.syncStatus === SyncStatus.Syncing) {
+    throw createError({ statusCode: 409, statusMessage: 'Sync already in progress' })
+  }
+
   const jobId = crypto.randomUUID()
 
   const oldSyncStatus = sourceRow.syncStatus

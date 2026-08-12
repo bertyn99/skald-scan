@@ -36,7 +36,10 @@ export async function handleSyncChapters(
   message: SyncChaptersQueueMessage,
   env: SyncQueueRuntimeEnv
 ): Promise<void> {
-  if (!(await claimQueueJob(env.DB, message.jobId))) {
+  if (!(await claimQueueJob(env.DB, message.jobId, {
+    type: 'sync-chapters',
+    mangaId: message.mangaId
+  }))) {
     return
   }
 
@@ -232,6 +235,7 @@ export async function handleSyncChapters(
     })
 
     // Coalesce: skip chapters that already have a fresh download-pages job.
+    const dispatchedFailures: Array<{ chapterId: string, error: string }> = []
     await Promise.all(toDownload
       .map(async (ch) => {
         const existingJobs = await findProcessingJobsForChapter(env.DB, ch.id)
@@ -243,20 +247,24 @@ export async function handleSyncChapters(
           return
         }
 
-        await dispatchSyncQueueMessage(env, {
-          type: 'download-pages',
-          jobId: crypto.randomUUID(),
-          mangaId: message.mangaId,
-          chapterId: ch.id,
-          sourceId: message.sourceId,
-          sourceChapterId: ch.sourceChapterId!
-        }).catch((error) => {
+        try {
+          await dispatchSyncQueueMessage(env, {
+            type: 'download-pages',
+            jobId: crypto.randomUUID(),
+            mangaId: message.mangaId,
+            chapterId: ch.id,
+            sourceId: message.sourceId,
+            sourceChapterId: ch.sourceChapterId!
+          })
+        } catch (error) {
+          const errorText = String(error)
+          dispatchedFailures.push({ chapterId: ch.id, error: errorText })
           logger.warn('Page download dispatch failed for chapter', {
             chapterId: ch.id,
             sourceChapterId: ch.sourceChapterId,
-            error: String(error)
+            error: errorText
           })
-        })
+        }
       }))
 
     // Soft-delete chapters that no longer exist remotely across ANY language.
@@ -275,6 +283,30 @@ export async function handleSyncChapters(
           .where(inArray(chapters.id, chunk))
       }
       await purgeChapterStorage(env, removedChapterIds)
+    }
+
+    if (dispatchedFailures.length > 0) {
+      const summary = `Failed to dispatch ${dispatchedFailures.length}/${toDownload.length} download jobs`
+      await db.update(mangaSources)
+        .set({
+          syncStatus: SyncStatus.Error,
+          lastError: summary,
+          remoteChapterCount: total,
+          lastSyncedAt: new Date()
+        })
+        .where(and(
+          eq(mangaSources.mangaId, message.mangaId),
+          eq(mangaSources.sourceId, message.sourceId)
+        ))
+
+      const failureError = new Error(summary)
+      await failQueueJob(env.DB, message.jobId, failureError, {
+        dispatchedFailures,
+        newChapters: chapterRecords.length,
+        skippedDuplicates: Math.max(0, skippedDuplicates),
+        prunedDuplicates: duplicateProcessingIds.length
+      })
+      throw failureError
     }
 
     await db.update(mangaSources)
@@ -301,6 +333,11 @@ export async function handleSyncChapters(
         retryAfterSeconds: error.delaySeconds,
         retryReason: 'rate-limited'
       })
+      throw error
+    }
+
+    // Dispatch-failure path already marked the source Error + failed the job.
+    if (error instanceof Error && error.message.startsWith('Failed to dispatch ')) {
       throw error
     }
 

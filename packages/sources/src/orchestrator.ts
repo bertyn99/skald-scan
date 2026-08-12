@@ -1,6 +1,7 @@
 import type { MangaSource } from './interface'
 import type { MangaSourceRegistry } from './registry'
 import type { SourceSearchOptions, SourceSearchResult, SourceManga, SourceChapterOptions, SourceChapter, SourceChapterPage } from './types'
+import { SourceError } from './types'
 
 /**
  * Result from a single source in an orchestrated lookup.
@@ -19,6 +20,10 @@ export interface OrchestratorOptions {
   sources?: string[]
   aggregate?: boolean
   maxSources?: number
+}
+
+function shouldRecordFailure(err: unknown): boolean {
+  return !(err instanceof SourceError && err.code === 'NOT_FOUND')
 }
 
 /**
@@ -118,7 +123,9 @@ export class SourceOrchestrator {
         if (!orchOpts.aggregate && results.length > 0) return results
         if (orchOpts.maxSources && results.length >= orchOpts.maxSources) break
       } catch (err) {
-        this.circuitBreaker.recordFailure(source.id)
+        if (shouldRecordFailure(err)) {
+          this.circuitBreaker.recordFailure(source.id)
+        }
         console.warn(`[Orchestrator] ${source.id}.searchManga failed:`, String(err))
       }
     }
@@ -144,7 +151,9 @@ export class SourceOrchestrator {
         this.circuitBreaker.recordSuccess(source.id)
         return { data: manga, sourceId: source.id, sourceName: source.name, durationMs: Date.now() - start }
       } catch (err) {
-        this.circuitBreaker.recordFailure(source.id)
+        if (shouldRecordFailure(err)) {
+          this.circuitBreaker.recordFailure(source.id)
+        }
         console.warn(`[Orchestrator] ${source.id}.getManga failed:`, String(err))
       }
     }
@@ -184,7 +193,9 @@ export class SourceOrchestrator {
         }
         this.circuitBreaker.recordSuccess(source.id)
       } catch (err) {
-        this.circuitBreaker.recordFailure(source.id)
+        if (shouldRecordFailure(err)) {
+          this.circuitBreaker.recordFailure(source.id)
+        }
         console.warn(`[Orchestrator] ${source.id}.getMangaChapters failed:`, String(err))
       }
     }
@@ -213,7 +224,9 @@ export class SourceOrchestrator {
       this.circuitBreaker.recordSuccess(sourceId)
       return { data: pages, sourceId: source.id, sourceName: source.name, durationMs: Date.now() - start }
     } catch (err) {
-      this.circuitBreaker.recordFailure(sourceId)
+      if (shouldRecordFailure(err)) {
+        this.circuitBreaker.recordFailure(sourceId)
+      }
       console.warn(`[Orchestrator] ${sourceId}.getChapterPages failed:`, String(err))
       return null
     }

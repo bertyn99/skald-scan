@@ -1,7 +1,10 @@
 import { manga, mangaSources, SyncStatus } from '@skald-scan/shared'
 import { and, asc, eq, isNotNull, isNull, lt, or } from 'drizzle-orm'
 
-import { reclaimStuckProcessingChapters } from './reclaim-stuck-chapters'
+import {
+  reclaimStuckProcessingChapters,
+  reclaimStuckSyncingSources
+} from './reclaim-stuck-chapters'
 import { logger } from '../utils/logger'
 import {
   dispatchSyncQueueMessage,
@@ -14,8 +17,9 @@ const SYNC_INTERVAL_MS = 30 * 60 * 1000 // 30 minutes
 
 export async function handleScheduledSync(
   env: SyncQueueRuntimeEnv
-): Promise<{ synced: number, queued: number, reclaimed: number }> {
+): Promise<{ synced: number, queued: number, reclaimed: number, syncingReset: number }> {
   const reclaim = await reclaimStuckProcessingChapters(env)
+  const syncingReclaim = await reclaimStuckSyncingSources(env)
 
   const db = useDrizzle(env.DB)
   const cutoff = new Date(Date.now() - SYNC_INTERVAL_MS)
@@ -41,7 +45,12 @@ export async function handleScheduledSync(
     .all()
 
   if (due.length === 0) {
-    return { synced: 0, queued: 0, reclaimed: reclaim.reclaimed }
+    return {
+      synced: 0,
+      queued: 0,
+      reclaimed: reclaim.reclaimed,
+      syncingReset: syncingReclaim.reset
+    }
   }
 
   for (const record of due) {
@@ -70,5 +79,10 @@ export async function handleScheduledSync(
     }
   }
 
-  return { synced: due.length, queued: due.length, reclaimed: reclaim.reclaimed }
+  return {
+    synced: due.length,
+    queued: due.length,
+    reclaimed: reclaim.reclaimed,
+    syncingReset: syncingReclaim.reset
+  }
 }

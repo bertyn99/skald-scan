@@ -78,6 +78,41 @@ export const purgeChapterStorage = async (
 /** Alias used by download/extract failure paths — same implementation. */
 export const purgeChapterPartialPages = purgeChapterStorage
 
+/**
+ * Delete known R2 page base keys (plus generated variants) without touching DB.
+ * Used when uploads succeeded but page rows were never inserted.
+ */
+export const purgeR2BaseKeys = async (
+  env: { STORAGE: StorageBucketBinding },
+  baseKeys: string[]
+): Promise<void> => {
+  if (baseKeys.length === 0) return
+
+  const allKeys = expandR2KeysWithVariants(baseKeys)
+
+  if (!env.STORAGE.delete) {
+    console.warn(JSON.stringify({
+      level: 'warn',
+      message: 'STORAGE.delete unavailable; R2 objects orphaned',
+      count: allKeys.length
+    }))
+    return
+  }
+
+  for (let i = 0; i < allKeys.length; i += R2_DELETE_CONCURRENCY) {
+    const batch = allKeys.slice(i, i + R2_DELETE_CONCURRENCY)
+    await Promise.all(batch.map(key =>
+      env.STORAGE.delete!(key).catch((err) => {
+        console.warn(JSON.stringify({
+          level: 'warn',
+          message: 'R2 delete failed',
+          key,
+          error: String(err)
+        }))
+      })
+    ))
+  }
+}
 
 // Soft-deletes all non-unavailable chapters for the given manga ids and reclaims storage.
 export const softDeleteMangaChapters = async (

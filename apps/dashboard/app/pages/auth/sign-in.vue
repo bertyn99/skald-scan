@@ -188,7 +188,7 @@ async function signIn(event: FormSubmitEvent<SignInSchema>) {
       return
     }
 
-    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/'
+    const redirect = safeInternalPath(route.query.redirect, '/')
     await navigateTo(redirect)
   } catch (err) {
     errorMessage.value = resolveAuthErrorMessage(err)

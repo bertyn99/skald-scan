@@ -237,6 +237,48 @@ describe('SourceOrchestrator.getChapterPages()', () => {
   })
 })
 
+// ─── Circuit breaker / NOT_FOUND ───────────────────────────────────────────
+
+describe('SourceOrchestrator circuit breaker', () => {
+  it('does not trip circuit breaker on NOT_FOUND errors', async () => {
+    const notFoundSource: MangaSource = {
+      id: 'missing',
+      name: 'Missing',
+      searchManga: vi.fn(async () => {
+        throw new SourceError('not found', 'NOT_FOUND')
+      }),
+      getManga: vi.fn(async () => {
+        throw new SourceError('not found', 'NOT_FOUND')
+      }),
+      getMangaChapters: vi.fn(async () => {
+        throw new SourceError('not found', 'NOT_FOUND')
+      }),
+      getChapterPages: vi.fn(async () => {
+        throw new SourceError('not found', 'NOT_FOUND')
+      })
+    }
+
+    const okSource = createMockSource({
+      id: 'ok',
+      name: 'OK',
+      searchResults: [{ id: '1', title: 'Found', description: null, coverUrl: null, status: null, tags: [] }]
+    })
+
+    const reg = new MangaSourceRegistry()
+    reg.register(notFoundSource)
+    reg.register(okSource)
+    const orch = new SourceOrchestrator(reg, { circuitBreakerThreshold: 3 })
+
+    // Repeated NOT_FOUND must not trip the breaker
+    for (let i = 0; i < 5; i++) {
+      await orch.searchManga('test', {}, { aggregate: true })
+    }
+
+    expect(notFoundSource.searchManga).toHaveBeenCalledTimes(5)
+    expect(okSource.searchManga).toHaveBeenCalledTimes(5)
+  })
+})
+
 // ─── OrchestratorOptions.sources filter ────────────────────────────────────
 
 describe('OrchestratorOptions.sources', () => {

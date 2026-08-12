@@ -284,11 +284,12 @@ describe('POST /api/manga/:mangaId/sync-range', () => {
               chapterId: 'ch-6',
               mangaId: 'manga-1',
               sourceId: 'mangadex'
-            })
+            }),
+            status: 'processing'
           }]
         }
       },
-      // cancelQueueJob: select job
+      // cancelQueueJob: select job — Object.values order must match select fields
       {
         firstResult: {
           status: 'processing',

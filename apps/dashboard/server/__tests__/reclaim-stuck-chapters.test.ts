@@ -49,7 +49,8 @@ vi.mock('drizzle-orm', () => ({
   and: vi.fn((..._args) => 'and'),
   lt: vi.fn((_col, _val) => 'lt'),
   inArray: vi.fn((_col, _val) => 'inArray'),
-  isNull: vi.fn(_col => 'isNull')
+  isNull: vi.fn(_col => 'isNull'),
+  or: vi.fn((..._args) => 'or')
 }))
 
 vi.mock('@skald-scan/shared', () => ({
@@ -57,6 +58,11 @@ vi.mock('@skald-scan/shared', () => ({
     Available: 'available',
     Processing: 'processing',
     Unavailable: 'unavailable'
+  },
+  SyncStatus: {
+    Idle: 'idle',
+    Syncing: 'syncing',
+    Error: 'error'
   },
   chapters: {
     id: 'id',
@@ -67,6 +73,13 @@ vi.mock('@skald-scan/shared', () => ({
   manga: {
     id: 'manga_id',
     deletedAt: 'deleted_at'
+  },
+  mangaSources: {
+    id: 'id',
+    mangaId: 'manga_id',
+    syncStatus: 'sync_status',
+    updatedAt: 'updated_at',
+    lastError: 'last_error'
   }
 }))
 
@@ -236,5 +249,44 @@ describe('reclaimStuckProcessingChapters', () => {
 
     expect(result.reclaimed).toBe(1)
     expect(mockPurge).toHaveBeenCalledWith(expect.anything(), ['ch-orphan'])
+  })
+})
+
+describe('reclaimStuckSyncingSources', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockFrom.mockReturnValue({ innerJoin: mockInnerJoin })
+    mockInnerJoin.mockReturnValue({ where: mockWhere })
+    mockWhere.mockReturnValue({ limit: mockLimit })
+    mockLimit.mockReturnValue({ all: mockAll })
+    mockSet.mockReturnValue({ where: vi.fn() })
+  })
+
+  it('resets Syncing sources older than cutoff to Idle', async () => {
+    mockAll.mockResolvedValue([{ id: 'src-1' }, { id: 'src-2' }])
+    const { reclaimStuckSyncingSources } = await import('../services/reclaim-stuck-chapters')
+
+    const result = await reclaimStuckSyncingSources({ DB: {} as never })
+
+    expect(result).toEqual({
+      scanned: 2,
+      reset: 2,
+      sourceRowIds: ['src-1', 'src-2']
+    })
+    expect(mockUpdate).toHaveBeenCalled()
+    expect(mockSet).toHaveBeenCalledWith({
+      syncStatus: 'idle',
+      lastError: 'Reset stuck Syncing status'
+    })
+  })
+
+  it('returns zeros when no stuck Syncing sources', async () => {
+    mockAll.mockResolvedValue([])
+    const { reclaimStuckSyncingSources } = await import('../services/reclaim-stuck-chapters')
+
+    const result = await reclaimStuckSyncingSources({ DB: {} as never })
+
+    expect(result).toEqual({ scanned: 0, reset: 0, sourceRowIds: [] })
+    expect(mockUpdate).not.toHaveBeenCalled()
   })
 })

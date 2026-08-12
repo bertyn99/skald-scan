@@ -113,7 +113,11 @@ describe('handleExtractZip', () => {
 
     const db = createMockD1([
       { firstResult: { job_id: 'job-1' } }, // atomic claim succeeds
-      { firstResult: { source_id: 'mangadex' } }, // chapter sourceId lookup
+      { firstResult: { source_id: 'mangadex', manga_id: 'm-1', chapter_number: 1, language: 'en' } },
+      { firstResult: null }, // no Available sibling
+      {}, // chapters → Processing
+      {}, // page inserts (chunked)
+      {}, // chapters → Available
       { allResult: { results: [] } } // completeQueueJob update (no-op mock)
     ])
     const storage = createMockR2({
@@ -163,7 +167,9 @@ describe('handleExtractZip', () => {
     const capturedBinds: unknown[][] = []
     const db = createMockD1([
       { firstResult: { job_id: 'job-fail' } }, // atomic claim succeeds
-      { firstResult: { source_id: 'mangadex' } }, // chapter sourceId lookup
+      { firstResult: { source_id: 'mangadex', manga_id: 'm-1', chapter_number: 1, language: 'en' } },
+      { firstResult: null }, // no Available sibling
+      {}, // chapters → Processing
       {}, // chapters → Unavailable
       { allResult: { results: [] } }, // purgeChapterPartialPages SELECT pages
       {}, // purgeChapterPartialPages DELETE pages
@@ -191,7 +197,11 @@ describe('handleExtractZip', () => {
 
     const db = createMockD1([
       { firstResult: { job_id: 'job-del' } },
-      { firstResult: { source_id: 'comick' } },
+      { firstResult: { source_id: 'comick', manga_id: 'm-2', chapter_number: 1, language: 'en' } },
+      { firstResult: null }, // no sibling
+      {}, // Processing
+      {}, // page insert
+      {}, // Available
       { allResult: { results: [] } } // completeQueueJob
     ])
     const storage = createMockR2({
@@ -215,7 +225,9 @@ describe('handleExtractZip', () => {
 
     const db = createMockD1([
       { firstResult: { job_id: 'job-empty' } }, // claim
-      { firstResult: { source_id: 'mangadex' } }, // chapter sourceId lookup
+      { firstResult: { source_id: 'mangadex', manga_id: 'm-3', chapter_number: 1, language: 'en' } },
+      { firstResult: null }, // no sibling
+      {}, // Processing
       {}, // chapters → Unavailable
       { allResult: { results: [] } }, // purge SELECT
       {}, // purge DELETE
@@ -245,7 +257,11 @@ describe('handleExtractZip', () => {
 
     const db = createMockD1([
       { firstResult: { job_id: 'job-sort' } },
-      { firstResult: { source_id: 'mangadex' } }, // chapter sourceId lookup
+      { firstResult: { source_id: 'mangadex', manga_id: 'm-4', chapter_number: 1, language: 'en' } },
+      { firstResult: null }, // no sibling
+      {}, // Processing
+      {}, // page inserts
+      {}, // Available
       { allResult: { results: [] } } // completeQueueJob
     ])
     const storage = createMockR2({
@@ -279,8 +295,10 @@ describe('handleDownloadPages', () => {
     const db = createMockD1([
       { firstResult: { job_id: 'job-dl-ok' } }, // atomic claim
       { firstResult: { chapter_number: 1, language: 'en' } }, // chapter row
+      { allResult: { results: [] } }, // findProcessingJobsForChapter (no concurrent)
       { firstResult: null }, // no Available sibling
       {}, // chapters status update (Processing)
+      {}, // page inserts
       {}, // chapters status update (Available)
       { allResult: { results: [] } } // completeQueueJob
     ])
@@ -317,6 +335,7 @@ describe('handleDownloadPages', () => {
     const db = createMockD1([
       { firstResult: { job_id: 'job-dl-fail' } }, // atomic claim
       { firstResult: { chapter_number: 1, language: 'en' } }, // chapter row
+      { allResult: { results: [] } }, // findProcessingJobsForChapter
       { firstResult: null }, // no Available sibling
       {}, // chapters status update (Processing)
       {}, // chapters status update (Unavailable) on failure
@@ -351,9 +370,10 @@ describe('handleDownloadPages', () => {
     const db = createMockD1([
       { firstResult: { job_id: 'job-dl-skip' } },
       { firstResult: { chapter_number: 6, language: 'en' } },
+      { allResult: { results: [] } }, // concurrent jobs check
       { firstResult: { id: 'available-sibling' } },
       {}, // mark Unavailable
-      { allResult: { results: [] } }, // findProcessingJobsForChapter
+      { allResult: { results: [] } }, // findProcessingJobsForChapter (cancel loop)
       { allResult: { results: [] } }, // purge SELECT
       {}, // purge DELETE
       { allResult: { results: [] } } // completeQueueJob

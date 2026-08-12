@@ -185,12 +185,13 @@ describe('GET /api/reading-progress/:mangaId', () => {
 describe('PUT /api/reading-progress', () => {
   it('upserts progress for new chapter', async () => {
     const db = createMockD1([
+      { firstResult: { id: 'c1' } },
       { firstResult: null },
       { allResult: { results: [{ updatedAt: 1234567890 }] } }
     ])
     const event = createAdminEvent({
       env: { DB: db },
-      body: { mangaId: 'm1', chapterId: 'c1', lastPageRead: 5 }
+      body: { mangaId: 'm1', chapterId: 'c1', lastPageRead: 5, updatedAt: Date.now() }
     })
 
     const result = await putProgressHandler(event)
@@ -200,6 +201,7 @@ describe('PUT /api/reading-progress', () => {
 
   it('throws 409 when server data is newer', async () => {
     const db = createMockD1([
+      { firstResult: { id: 'c1' } },
       { firstResult: { chapterId: 'c1', lastPageRead: 10, scrollPosition: 0.5, deviceLabel: 'web', updatedAt: Date.now() } }
     ])
     const event = createAdminEvent({
@@ -213,6 +215,40 @@ describe('PUT /api/reading-progress', () => {
     })
 
     await expectThrowWithStatus(409)(() => putProgressHandler(event))
+  })
+
+  it('missing updatedAt uses epoch so existing server rows win', async () => {
+    const db = createMockD1([
+      { firstResult: { id: 'c1' } },
+      { firstResult: { chapterId: 'c1', lastPageRead: 10, scrollPosition: 0.5, deviceLabel: 'web', updatedAt: Date.now() } }
+    ])
+    const event = createAdminEvent({
+      env: { DB: db },
+      body: {
+        mangaId: 'm1',
+        chapterId: 'c1',
+        lastPageRead: 3
+      }
+    })
+
+    await expectThrowWithStatus(409)(() => putProgressHandler(event))
+  })
+
+  it('rejects chapter that does not belong to manga', async () => {
+    const db = createMockD1([
+      { firstResult: null }
+    ])
+    const event = createAdminEvent({
+      env: { DB: db },
+      body: {
+        mangaId: 'm1',
+        chapterId: 'c-other',
+        lastPageRead: 3,
+        updatedAt: Date.now()
+      }
+    })
+
+    await expectThrowWithStatus(400)(() => putProgressHandler(event))
   })
 
   it('requires authentication', async () => {
@@ -262,7 +298,7 @@ describe('GET /api/manga/:mangaId/sync-status', () => {
       },
       { firstResult: { count: 1 } }
     ])
-    const event = createReaderEvent({
+    const event = createAdminEvent({
       env: { DB: db },
       params: { mangaId: 'manga-1' }
     })
@@ -286,11 +322,18 @@ describe('GET /api/manga/:mangaId/sync-status', () => {
 
   it('returns 404 for manga without sync data', async () => {
     const db = createMockD1([{ firstResult: null }])
-    const event = createReaderEvent({
+    const event = createAdminEvent({
       env: { DB: db },
       params: { mangaId: 'manga-404' }
     })
     await expectThrowWithStatus(404)(() => syncStatusHandler(event))
+  })
+
+  it('requires admin role', async () => {
+    const event = createReaderEvent({
+      params: { mangaId: 'manga-1' }
+    })
+    await expectThrowWithStatus(403)(() => syncStatusHandler(event))
   })
 
   it('requires authentication', async () => {

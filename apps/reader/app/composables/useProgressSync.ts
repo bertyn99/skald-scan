@@ -45,6 +45,7 @@ export function useProgressSync(mangaId: () => string, chapterId: () => string, 
     if (!mId || !cId || total === 0) return
 
     const read = page >= Math.ceil(total * 0.9)
+    const updatedAtMs = lastUpdatedAt ?? Date.now()
 
     // Guest mode — localStorage fallback
     if (!token.value) {
@@ -55,9 +56,9 @@ export function useProgressSync(mangaId: () => string, chapterId: () => string, 
           lastPageRead: page,
           read,
           scrollPosition,
-          updatedAt: Date.now()
+          updatedAt: updatedAtMs
         }))
-        lastUpdatedAt = Date.now()
+        lastUpdatedAt = updatedAtMs
       } catch {
         // localStorage full or unavailable — silent fail
       }
@@ -83,7 +84,7 @@ export function useProgressSync(mangaId: () => string, chapterId: () => string, 
             read,
             scrollPosition,
             deviceLabel,
-            ...(lastUpdatedAt ? { updatedAt: new Date(lastUpdatedAt) } : {})
+            updatedAt: new Date(updatedAtMs)
           }
         }
       )
@@ -126,8 +127,13 @@ export function useProgressSync(mangaId: () => string, chapterId: () => string, 
           const data = JSON.parse(stored) as {
             lastPageRead: number
             scrollPosition: number | null
+            updatedAt?: number | string
           }
           if (typeof data.lastPageRead === 'number') {
+            if (data.updatedAt != null) {
+              const ts = new Date(data.updatedAt).getTime()
+              if (Number.isFinite(ts)) lastUpdatedAt = ts
+            }
             return {
               lastPageRead: data.lastPageRead,
               scrollPosition: data.scrollPosition ?? null
@@ -146,6 +152,7 @@ export function useProgressSync(mangaId: () => string, chapterId: () => string, 
         progress: Array<{
           lastPageRead: number
           scrollPosition: number | null
+          updatedAt?: string | Date | number | null
         }>
       }>(
         dashboardApi(`/reading-progress/${encodeURIComponent(mId)}?chapterId=${encodeURIComponent(cId)}`),
@@ -154,6 +161,10 @@ export function useProgressSync(mangaId: () => string, chapterId: () => string, 
       if (data.progress && data.progress.length > 0) {
         const entry = data.progress[0]
         if (entry && typeof entry.lastPageRead === 'number') {
+          if (entry.updatedAt != null) {
+            const ts = new Date(entry.updatedAt).getTime()
+            if (Number.isFinite(ts)) lastUpdatedAt = ts
+          }
           return {
             lastPageRead: entry.lastPageRead,
             scrollPosition: entry.scrollPosition ?? null

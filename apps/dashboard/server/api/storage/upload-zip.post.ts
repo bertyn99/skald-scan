@@ -1,9 +1,12 @@
+import { chapters } from '@skald-scan/shared'
+import { and, eq } from 'drizzle-orm'
 import { createError, defineEventHandler, readMultipartFormData } from 'h3'
 
 import {
   buildTempZipR2Key,
   isZipLikeFileName,
   requireAdminRole,
+  useDrizzle,
   type ExtractZipQueueMessage
 } from '../../utils/storage'
 import { dispatchSyncQueueMessage, getSyncQueueRuntimeEnvFromEvent } from '../../utils/sync-queue'
@@ -57,6 +60,19 @@ export default defineEventHandler(async (event) => {
     throw createError({
       statusCode: 413,
       statusMessage: `Archive exceeds maximum size of ${MAX_ZIP_BYTES} bytes`
+    })
+  }
+
+  const db = useDrizzle(event)
+  const chapter = await db.select({ id: chapters.id })
+    .from(chapters)
+    .where(and(eq(chapters.id, chapterId), eq(chapters.mangaId, mangaId)))
+    .get()
+
+  if (!chapter) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: 'Chapter does not belong to manga'
     })
   }
 

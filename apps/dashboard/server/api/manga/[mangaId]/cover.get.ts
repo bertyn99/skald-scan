@@ -9,6 +9,7 @@ import {
   isAllowedExternalCoverUrl,
   mirrorCoverToR2
 } from '../../../utils/cover'
+import { assertMangaReadable } from '../../../utils/catalog-visibility'
 import { MediaCdnQueryError } from '../../../utils/image-optimization'
 import { serveMediaImageFromR2 } from '../../../utils/media-image'
 import { mediaCdnServeOptions } from '../../../utils/media-cdn'
@@ -25,6 +26,8 @@ export default defineEventHandler(async (event) => {
   if (!mangaId) {
     throw createError({ statusCode: 400, statusMessage: 'mangaId is required' })
   }
+
+  await assertMangaReadable(event, mangaId)
 
   const query = getQuery(event)
   const storage = getStorageFromEvent(event)
