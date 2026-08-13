@@ -10,42 +10,55 @@ How skald-scan uses Cloudflare Queues for the manga sync pipeline. Complements [
 
 ### Provisioning (root IaC)
 
-`alchemy.run.ts` provisions two queues per stage:
+`alchemy.run.ts` provisions four queues per stage (control + download, each with a DLQ):
 
-| Alchemy export | Cloudflare name | Role |
+| Logical ID | Cloudflare name | Role |
 |---|---|---|
-| `syncQueue` | `skald-scan-<stage>-sync-queue` | Primary work queue |
-| `syncDlq` | `skald-scan-<stage>-sync-dlq` | Dead-letter queue |
+| `skald-sync-control-queue` | `skald-scan-<stage>-sync-control-queue` | Import / sync-chapters / fallback |
+| `skald-sync-control-dlq` | `skald-scan-<stage>-sync-control-dlq` | Control dead-letter |
+| `skald-sync-download-queue` | `skald-scan-<stage>-sync-download-queue` | download-pages / extract-zip |
+| `skald-sync-download-dlq` | `skald-scan-<stage>-sync-download-dlq` | Download dead-letter |
 
 ```ts
-export const syncDlq = await Queue("skald-sync-dlq", {
-  name: `skald-scan-${app.stage}-sync-dlq`,
-});
-
-export const syncQueue = await Queue("skald-sync-queue", {
-  name: `skald-scan-${app.stage}-sync-queue`,
-  dlq: syncDlq,
-});
+const syncControlDlq = yield* Cloudflare.Queues.Queue("skald-sync-control-dlq", {
+  name: `skald-scan-${stage}-sync-control-dlq`,
+})
+const syncControlQueue = yield* Cloudflare.Queues.Queue("skald-sync-control-queue", {
+  name: `skald-scan-${stage}-sync-control-queue`,
+})
 ```
 
 ### Dashboard consumer config
 
-`apps/dashboard/alchemy.run.ts`:
+`apps/dashboard/alchemy.run.ts` registers `Cloudflare.Queues.Consumer` resources on the Nuxt Worker (`deadLetterQueue` is the DLQ name):
 
 ```ts
-eventSources: [{
-  queue: syncQueue,
+yield* Cloudflare.Queues.Consumer("sync-control-consumer", {
+  queueId: syncQueue.queueId,
+  scriptName: site.workerName,
+  deadLetterQueue: syncDlq.queueName,
+  settings: {
+    batchSize: 1,
+    maxConcurrency: 3,
+    maxRetries: 3
+  }
+})
+
+yield* Cloudflare.Queues.Consumer("sync-download-consumer", {
+  queueId: syncDownloadQueue.queueId,
+  scriptName: site.workerName,
+  deadLetterQueue: syncDownloadDlq.queueName,
   settings: {
     batchSize: 5,
-    maxConcurrency: 5,
-    maxRetries: 3,
-  },
-}],
+    maxConcurrency: 20,
+    maxRetries: 3
+  }
+})
 ```
 
-- **Producer binding:** `SYNC_QUEUE` via `getSyncQueueFromEvent()` / `dispatchSyncQueueMessage()`
+- **Producer binding:** `SYNC_QUEUE` / `SYNC_DOWNLOAD_QUEUE` via `getSyncQueueFromEvent()` / `dispatchSyncQueueMessage()`
 - **Consumer:** dashboard Nuxt Worker via Nitro `cloudflare:queue` hook (`server/plugins/queue-handler.ts`)
-- **DLQ is not bound** to any Worker — no DLQ consumer exists today
+- **DLQ consumers** are bound on the same Worker (`maxRetries: 0`)
 - **Reader app** has no queue binding
 
 ---
@@ -251,12 +264,12 @@ First import of C chapters: `N ≈ C`. Routine re-sync: only chapters still miss
 
 1. `import-manga` → 1 `sync-chapters`
 2. `sync-chapters` → 200 `download-pages` enqueued at once
-3. At concurrency 5 × batch 5 → ~25 concurrent downloads
-4. ~20 pages/chapter × ~0.5s = ~10s/chapter → **~80s minimum** per wave
+3. At download concurrency 20 × batch 5 → up to ~100 concurrent downloads
+4. ~20 pages/chapter × ~0.5s = ~10s/chapter → **~20s minimum** per wave (provider 429s usually dominate)
 
 ### Bottlenecks
 
-1. `maxConcurrency: 5` — far below CF limit of 250
+1. Download `maxConcurrency: 20` (control stays at 3) — still below CF limit of 250
 2. Sequential page fetch inside `download-pages`
 3. Source rate limits (429, CF blocks)
 4. Worker CPU time (default 30s)
@@ -320,8 +333,8 @@ Fallback sources (`sync_priority = null`) are **excluded** from cron.
 | Limit | Value | skald-scan impact |
 |---|---|---|
 | Message size | 128 KB | Payloads are small JSON — no risk |
-| Batch size | 1–100 (configured: 5) | Small batches → more invocations |
-| `max_concurrency` | 1–250 (configured: 5) | Major throughput cap |
+| Batch size | 1–100 (control: 1, download: 5) | Control stays serial; download batches pages/zips |
+| `max_concurrency` | 1–250 (control: 3, download: 20) | Download throughput cap |
 | Throughput | 5,000 msg/s per queue | Not a practical limit |
 | Message retention | 4–14 days | Backlog must drain in time |
 | Consumer wall clock | 15 minutes | Large ZIP/chapter risk |
@@ -335,7 +348,7 @@ Fallback sources (`sync_priority = null`) are **excluded** from cron.
 1. **Raise `maxConcurrency`** to 15–25 unless source 429s prove problematic
 2. **Throttle fan-out** — batched `send` instead of unbounded `Promise.all` in `sync-chapters`
 3. **Parallel page fetch** within `download-pages` (cap 3–5 per source)
-4. **Increase Worker `cpu_ms`** to 300,000 for dashboard consumer
+4. **Increase Worker `cpuMs`** to 300,000 for dashboard consumer (already set in `apps/dashboard/alchemy.run.ts`)
 5. **Split `download-pages`** — per-page or 5-page batch messages for better retry granularity
 6. **Per-source rate limits** — KV or DO backoff per `sourceId`
 7. **Fix DLQ behavior** before raising retries — stop acking terminal failures
@@ -354,11 +367,13 @@ Fallback sources (`sync_priority = null`) are **excluded** from cron.
 
 ### Split queue proposal
 
+Control vs download is already provisioned (`sync-control-queue` + `sync-download-queue`). A further `sync-upload` split for `extract-zip` is optional:
+
 | Queue | Settings | Message types |
 |---|---|---|
-| `sync-control` | batch 10, concurrency 5 | import, sync-chapters, resolve-fallback |
-| `sync-download` | batch 3, concurrency 20 | download-pages |
-| `sync-upload` | batch 1, concurrency 2 | extract-zip |
+| `sync-control` (live) | batch 1, concurrency 3 | import, sync-chapters, resolve-fallback |
+| `sync-download` (live) | batch 5, concurrency 20 | download-pages, extract-zip |
+| `sync-upload` (optional) | batch 1, concurrency 2 | extract-zip |
 
 ---
 
@@ -381,7 +396,7 @@ Fallback sources (`sync_priority = null`) are **excluded** from cron.
 | P1-1 | Raise `maxConcurrency` to 15–25 |
 | P1-2 | Throttle `sync-chapters` fan-out |
 | P1-3 | Parallel page fetch in `download-pages` |
-| P1-4 | Increase Worker `cpu_ms` |
+| P1-4 | Increase Worker `cpuMs` (done: `300_000` on dashboard Nuxt) |
 | P1-5 | Use `sendBatch` in fan-out |
 | P1-6 | Partial download recovery in `processed_jobs.metadata` |
 | P1-7 | Unify `scheduled-sync` through `dispatchSyncQueueMessage` |
@@ -390,7 +405,7 @@ Fallback sources (`sync_priority = null`) are **excluded** from cron.
 
 | # | Item |
 |---|---|
-| P2-1 | Split queues by message class |
+| P2-1 | Further split `extract-zip` onto its own upload queue |
 | P2-2 | Per-source rate limiter (KV or DO) |
 | P2-3 | Workflow for import pipeline |
 | P2-4 | Durable Object per chapter |

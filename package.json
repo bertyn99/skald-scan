@@ -2,9 +2,6 @@
   "name": "skald-scan",
   "private": true,
   "type": "module",
-  "exports": {
-    "./alchemy": "./alchemy.run.ts"
-  },
   "scripts": {
     "build": "turbo run build",
     "dev": "turbo run dev",
@@ -14,15 +11,20 @@
     "db:reset:local": "bash packages/shared/scripts/reset-local-db.sh",
     "db:repair:fts": "bash packages/shared/scripts/repair-d1-fts.sh",
     "db:reset:remote": "wrangler d1 execute skald-scan-bertyn-db --remote --file=packages/shared/scripts/reset-d1-remote.sql",
-    "deploy:infra": "alchemy deploy --app skald-scan-infra --profile bertyn",
+    "deploy:infra": "alchemy deploy alchemy.run.ts --stage bertyn --profile bertyn",
     "deploy:apps": "turbo run deploy --ui=stream",
     "deploy": "pnpm deploy:infra && pnpm deploy:apps",
     "destroy:apps": "turbo run destroy --ui=stream",
-    "destroy:infra": "alchemy destroy --app skald-scan-infra --profile bertyn",
+    "destroy:infra": "alchemy destroy alchemy.run.ts --stage bertyn --profile bertyn",
     "destroy": "pnpm destroy:apps && pnpm destroy:infra"
   },
   "devDependencies": {
-    "alchemy": "^0.93.12",
+    "@alchemy.run/cloudflare-frameworks": "2.0.0-beta.72",
+    "@effect/platform-node": "4.0.0-beta.107",
+    "alchemy": "2.0.0-beta.72",
+    "drizzle-kit": "1.0.0-rc.5-ab785fc",
+    "drizzle-orm": "1.0.0-rc.5-ab785fc",
+    "effect": "4.0.0-beta.107",
     "turbo": "^2.5.6",
     "typescript": "^5.8.3",
     "unstorage": "^1.17.5"
@@ -41,7 +43,7 @@
       "@nuxt/ui": "4.8.2",
       "tailwindcss": "^4.2.2",
       "typescript": "^5.8.3",
-      "alchemy": "^0.93.12",
+      "alchemy": "2.0.0-beta.72",
       "@nuxt/eslint": "^1.15.2",
       "eslint": "^10.1.0",
       "vue-tsc": "^3.2.6",

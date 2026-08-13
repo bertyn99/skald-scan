@@ -4,15 +4,15 @@
   "type": "module",
   "scripts": {
     "build": "nuxt build",
-    "dev": "alchemy dev --profile bertyn",
+    "dev": "alchemy dev --stage bertyn --profile bertyn",
     "dev:local": "nuxt dev --port 3000",
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare",
     "test": "vitest run",
     "lint": "eslint .",
     "typecheck": "nuxt typecheck",
-    "deploy": "NODE_OPTIONS='--max-old-space-size=8192' alchemy deploy --app dashboard --profile bertyn",
-    "destroy": "alchemy destroy --app dashboard --profile bertyn"
+    "deploy": "NODE_OPTIONS='--max-old-space-size=8192' alchemy deploy alchemy.run.ts --stage bertyn --profile bertyn",
+    "destroy": "alchemy destroy alchemy.run.ts --stage bertyn --profile bertyn"
   },
   "dependencies": {
     "@better-auth/drizzle-adapter": "1.7.0-rc.5",
@@ -36,11 +36,13 @@
     "tailwindcss": "^4.2.2"
   },
   "devDependencies": {
+    "@alchemy.run/cloudflare-frameworks": "2.0.0-beta.72",
+    "@effect/platform-node": "4.0.0-beta.107",
     "@nuxt/eslint": "^1.16.0",
-    "alchemy": "^0.93.12",
+    "alchemy": "2.0.0-beta.72",
+    "effect": "4.0.0-beta.107",
     "eslint": "^10.1.0",
     "miniflare": "^4.20260616.0",
-    "nitro-cloudflare-dev": "^0.2.2",
     "nitro-test-utils": "^3.0.2",
     "typescript": "^5.8.3",
     "vitest": "^4.1.3",

@@ -1,12 +1,9 @@
-# Deploy production (Alchemy) on every push to main.
-# No PR preview stages — see https://v1.alchemy.run/guides/ci/
+# Deploy production (Alchemy v2) on every push to main.
+# No PR preview stages — see https://alchemy.run/environments/ci
 #
 # Required GitHub Actions secrets (Settings → Secrets and variables → Actions):
-#   ALCHEMY_PASSWORD
-#   ALCHEMY_STATE_TOKEN          # openssl rand -base64 32
 #   CLOUDFLARE_API_TOKEN
 #   CLOUDFLARE_ACCOUNT_ID
-#   CLOUDFLARE_EMAIL
 #   BETTER_AUTH_SECRET
 #   BETTER_AUTH_URL              # https://admin.skaldscan.com
 #   READER_URL                   # https://skaldscan.com
@@ -48,15 +45,15 @@ jobs:
 
       - name: Deploy infra + apps
         # Matches local production profile (stage = bertyn). Do not use --stage prod —
-        # that would provision a parallel set of resources.
-        run: pnpm deploy
+        # that would provision a parallel set of resources. --yes skips the v2 plan prompt.
+        run: |
+          pnpm deploy:infra -- --yes
+          pnpm deploy:apps -- --yes
         env:
+          CI: true
           NODE_OPTIONS: --max-old-space-size=8192
-          ALCHEMY_PASSWORD: ${{ secrets.ALCHEMY_PASSWORD }}
-          ALCHEMY_STATE_TOKEN: ${{ secrets.ALCHEMY_STATE_TOKEN }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_EMAIL: ${{ secrets.CLOUDFLARE_EMAIL }}
           BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
           BETTER_AUTH_URL: ${{ secrets.BETTER_AUTH_URL }}
           READER_URL: ${{ secrets.READER_URL }}

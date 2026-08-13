@@ -2,7 +2,7 @@
 
 Flat `NNNN_*.sql` files with **stable filenames** matching existing `d1_migrations.name` rows.
 
-Root `alchemy.run.ts` points `migrationsDir` here — not at `../drizzle` (kit folder).
+`infra/Db.ts` points D1 `migrationsDir` here — not at `../drizzle` (kit folder) and not at `infra/drizzle` (`Drizzle.Schema` out).
 
 When adding a migration:
 

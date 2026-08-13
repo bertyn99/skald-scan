@@ -1,43 +1,46 @@
-import alchemy from "alchemy";
-import { Nuxt } from "alchemy/cloudflare";
-import { storage } from "../../alchemy.run.ts";
-import { withAlchemyStateStore } from "../../alchemy-options.ts";
+import * as Alchemy from "alchemy"
+import * as Cloudflare from "alchemy/Cloudflare"
+import * as Effect from "effect/Effect"
+import { fileURLToPath } from "node:url"
 
-const app = await alchemy("reader", withAlchemyStateStore());
+import { Dashboard } from "../dashboard/Stack.ts"
+import { stackOptions } from "../../infra/options.ts"
+import { Reader } from "./Stack.ts"
 
-const dashboardUrl = app.local
-  ? (process.env.NUXT_PUBLIC_DASHBOARD_URL ?? process.env.BETTER_AUTH_URL ?? "http://localhost:3000")
-  : (process.env.NUXT_PUBLIC_DASHBOARD_URL ?? process.env.BETTER_AUTH_URL ?? "https://admin.skaldscan.com");
+const rootDir = fileURLToPath(new URL(".", import.meta.url))
 
-const readerUrl = app.local
-  ? (process.env.NUXT_PUBLIC_READER_URL ?? process.env.READER_URL ?? "http://localhost:3001")
-  : (process.env.NUXT_PUBLIC_READER_URL ?? process.env.READER_URL ?? "https://skaldscan.com");
+export default Reader.make(
+  stackOptions,
+  Effect.gen(function* () {
+    const { stage } = yield* Alchemy.Stack
+    const isDev = yield* Alchemy.ALCHEMY_DEV
 
-export const reader = await Nuxt("reader", {
-  name: `skald-scan-${app.stage}-reader`,
-  ...(app.local
-    ? {}
-    : {
-        domains: [
-          {
-            domainName: "skaldscan.com",
-            adopt: true,
-          },
-        ],
-        build: {
-          env: {
-            NUXT_SITE_URL: readerUrl,
-            NUXT_SITE_ENV: "production",
-            NUXT_PUBLIC_READER_URL: readerUrl,
-            NUXT_PUBLIC_DASHBOARD_URL: dashboardUrl,
-            READER_URL: readerUrl,
-            BETTER_AUTH_URL: dashboardUrl,
-          },
-        },
-      }),
-  bindings: {
-    STORAGE: storage,
-  },
-});
+    const dashboardUrl = isDev
+      ? (process.env.NUXT_PUBLIC_DASHBOARD_URL ?? process.env.BETTER_AUTH_URL ?? "http://localhost:3000")
+      : (yield* Dashboard).url
 
-await app.finalize();
+    const readerUrl = isDev
+      ? (process.env.NUXT_PUBLIC_READER_URL ?? process.env.READER_URL ?? "http://localhost:3001")
+      : (process.env.NUXT_PUBLIC_READER_URL ?? process.env.READER_URL ?? "https://skaldscan.com")
+
+    const site = yield* Cloudflare.Website.Nuxt("reader", {
+      name: `skald-scan-${stage}-reader`,
+      rootDir,
+      ...(isDev
+        ? {}
+        : {
+            domain: "skaldscan.com",
+            nuxt: {
+              runtimeConfig: {
+                public: {
+                  readerUrl,
+                  dashboardUrl
+                }
+              }
+            }
+          })
+    })
+
+    return { url: site.url, workerName: site.workerName }
+  })
+)

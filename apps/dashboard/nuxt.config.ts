@@ -1,5 +1,3 @@
-import alchemy from "alchemy/cloudflare/nuxt";
-
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
   modules: ["@nuxt/eslint", "@nuxt/ui", "@nuxt/image", "evlog/nuxt"],
@@ -23,7 +21,6 @@ export default defineNuxtConfig({
     wasm: {
       esmImport: true,
     },
-    cloudflare: alchemy(),
     storage: {
       cache: {
         driver: "cloudflare-kv-binding",

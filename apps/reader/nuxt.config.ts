@@ -1,6 +1,4 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
-import alchemy from 'alchemy/cloudflare/nuxt'
-
 const siteUrl
   = process.env.NUXT_SITE_URL
     || process.env.NUXT_PUBLIC_READER_URL
@@ -138,8 +136,7 @@ export default defineNuxtConfig({
   compatibilityDate: '2025-01-15',
 
   nitro: {
-    preset: 'cloudflare_module',
-    cloudflare: alchemy()
+    preset: 'cloudflare_module'
   },
 
   eslint: {

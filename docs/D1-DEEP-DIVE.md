@@ -10,25 +10,32 @@ Operational and architectural reference for Cloudflare D1 usage in skald-scan. C
 
 ### Infrastructure and bindings
 
-Root IaC (`alchemy.run.ts`) provisions one D1 database per stage:
+Root IaC (`infra/Db.ts`, composed from `alchemy.run.ts`) provisions one D1 database per stage. `Drizzle.Schema` is registered on the same unit (`dialect: "sqlite"`); its `out` (`infra/drizzle`) is **not** the D1 apply dir.
 
 ```ts
-export const db = await D1Database("skald-db", {
-  name: `skald-scan-${app.stage}-db`,
-  migrationsDir: resolve(repoRoot, "packages/shared/drizzle"),
-});
+yield* Drizzle.Schema("skald-schema", {
+  schema: resolve(repoRoot, "packages/shared/src/schema/index.ts"),
+  out: resolve(repoRoot, "infra/drizzle"),
+  dialect: "sqlite",
+})
+
+const db = yield* Cloudflare.D1.Database("skald-db", {
+  name: `skald-scan-${stage}-db`,
+  migrationsDir: resolve(repoRoot, "packages/shared/drizzle-d1"),
+})
 ```
 
-The dashboard Worker binds it as `DB` (alongside `STORAGE`, `SYNC_QUEUE`, and unused `SESSIONS` KV).
+The dashboard Worker binds it as `DB` (alongside `STORAGE`, `CACHE`, `SYNC_QUEUE`, `SYNC_DOWNLOAD_QUEUE`).
 
 | Binding | Resource | Used by | Purpose |
 |---|---|---|---|
 | `DB` | D1 `skald-scan-<stage>-db` | dashboard | All SQL reads/writes |
 | `STORAGE` | R2 | dashboard | Page/cover binaries (not D1) |
-| `SYNC_QUEUE` | Queue | dashboard | Async sync pipeline |
-| `SESSIONS` | KV | dashboard (bound, unused) | Better Auth sessions live in D1 |
+| `CACHE` | KV | dashboard | Rate limits + catalog cache |
+| `SYNC_QUEUE` | Queue | dashboard | Control-plane sync jobs |
+| `SYNC_DOWNLOAD_QUEUE` | Queue | dashboard | Page download / zip extract |
 
-The reader Worker binds `DB` in `apps/reader/alchemy.run.ts` but **does not use it** — all data access goes through `/api/proxy/*` → dashboard.
+The reader Worker has **no D1/R2 bindings** — all data access goes through `/api/proxy/*` → dashboard.
 
 ### Runtime access pattern
 
@@ -50,13 +57,13 @@ Queue workers receive `env.DB` from `server/plugins/queue-handler.ts` and call `
 
 ### Migrations path (Alchemy)
 
-Per [Alchemy D1Database](https://alchemy.run/providers/cloudflare/d1-database/), migrations are applied during `alchemy deploy` when `migrationsDir` is set:
+Per [Alchemy D1 Database](https://alchemy.run/providers/cloudflare/d1/database), migrations are applied during `alchemy deploy` when `migrationsDir` is set:
 
 | Step | Command / location |
 |---|---|
 | Generate | `pnpm --filter @skald-scan/shared generate` |
 | Output | `packages/shared/drizzle/NNNN_*.sql` |
-| Apply | `pnpm deploy:infra --profile <stage>` → Alchemy `applyMigrations()` |
+| Apply | `pnpm deploy:infra` (`--stage bertyn --profile bertyn`) → Alchemy `applyMigrations()` |
 | Drizzle journal | `packages/shared/drizzle/meta/_journal.json` |
 | Remote journal | D1 table `d1_migrations` (`id`, `name`, `applied_at`) |
 
@@ -66,7 +73,7 @@ Do **not** use `importFiles` for schema migrations — that runs the D1 import A
 
 ### Migration journal out of sync
 
-Symptom: `pnpm deploy:infra --profile bertyn` fails with `table sessions already exists` on `0000_initial.sql`.
+Symptom: `pnpm deploy:infra` fails with `table sessions already exists` on `0000_initial.sql`.
 
 Cause: the remote schema was created outside Alchemy’s journal (or `d1_migrations.name` holds legacy values like `00001` instead of `0000_initial.sql`), so Alchemy thinks `0000_initial.sql` is pending.
 
@@ -82,7 +89,7 @@ Cause: the remote schema was created outside Alchemy’s journal (or `d1_migrati
    wrangler d1 execute skald-scan-bertyn-db --remote \
      --command "PRAGMA table_info(manga_sources);"
    ```
-3. For each migration whose DDL is **already** in the database but missing/wrong in `d1_migrations`, insert a row with the exact filename Alchemy expects (`name` must match the file under `packages/shared/drizzle/`):
+3. For each migration whose DDL is **already** in the database but missing/wrong in `d1_migrations`, insert a row with the exact filename Alchemy expects (`name` must match the file under `packages/shared/drizzle-d1/`):
    ```bash
    wrangler d1 execute skald-scan-bertyn-db --remote --command "
    INSERT INTO d1_migrations (id, name, applied_at) VALUES
@@ -93,7 +100,7 @@ Cause: the remote schema was created outside Alchemy’s journal (or `d1_migrati
    Include rows through `0007_dedup_and_recovery.sql` if that schema is present; add `0008_sync_priority.sql` only if `sync_priority` already exists. Prefer targeted `INSERT`s over wiping the table.
 4. Apply any remaining migrations via Alchemy (not wrangler):
    ```bash
-   pnpm deploy:infra --profile bertyn
+   pnpm deploy:infra
    ```
    If the journal stops at `0007`, this step applies `0008_sync_priority.sql` only.
 
