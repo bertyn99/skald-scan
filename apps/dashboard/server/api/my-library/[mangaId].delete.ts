@@ -1,10 +1,8 @@
-import { collectionManga } from '@skald-scan/shared'
-import { and, eq } from 'drizzle-orm'
 import { createError, defineEventHandler } from 'h3'
 
+import { ensureUserLibraryCollection, removeMangaFromCollection } from '../../queries/library'
 import { invalidateEngagementCaches } from '../../utils/nitro-cache'
 import { recomputeMangaPopularity } from '../../services/popularity/recompute-manga'
-import { ensureUserLibraryCollection } from '../../utils/library-collection'
 import { useDrizzle, readEventParam, requireAuthenticatedSession } from '../../utils/storage'
 
 export default defineEventHandler(async (event) => {
@@ -22,11 +20,7 @@ export default defineEventHandler(async (event) => {
   const db = useDrizzle(event)
   const collectionId = await ensureUserLibraryCollection(db, userId)
 
-  await db.delete(collectionManga)
-    .where(and(
-      eq(collectionManga.collectionId, collectionId),
-      eq(collectionManga.mangaId, mangaId)
-    ))
+  await removeMangaFromCollection(db, collectionId, mangaId)
 
   await recomputeMangaPopularity(db, mangaId)
   await invalidateEngagementCaches()

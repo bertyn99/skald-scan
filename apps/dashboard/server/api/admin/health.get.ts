@@ -1,6 +1,6 @@
-import { mangaSources } from '@skald-scan/shared'
-import { desc } from 'drizzle-orm'
 import { createError, defineEventHandler } from 'h3'
+
+import { findLatestSourceSyncedAt } from '../../queries/sources'
 import {
   getDatabaseFromEvent,
   getStorageFromEvent,
@@ -50,14 +50,9 @@ export default defineEventHandler(async (event) => {
 
   try {
     const drizzleDb = useDrizzle(event)
-    const latestSync = await drizzleDb
-      .select({ lastSyncedAt: mangaSources.lastSyncedAt })
-      .from(mangaSources)
-      .orderBy(desc(mangaSources.lastSyncedAt))
-      .limit(1)
-      .get()
-    if (latestSync?.lastSyncedAt) {
-      lastCronRun = new Date(latestSync.lastSyncedAt).toISOString()
+    const lastSyncedAt = await findLatestSourceSyncedAt(drizzleDb)
+    if (lastSyncedAt) {
+      lastCronRun = new Date(lastSyncedAt).toISOString()
     }
   } catch {
     // lastCronRun not available — non-critical

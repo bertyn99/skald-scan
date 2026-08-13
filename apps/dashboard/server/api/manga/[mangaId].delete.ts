@@ -1,7 +1,6 @@
-import { manga } from '@skald-scan/shared'
-import { eq } from 'drizzle-orm'
 import { createError, defineEventHandler } from 'h3'
 
+import { softDeleteManga } from '../../queries/manga'
 import {
   getDatabaseFromEvent,
   getStorageFromEvent,
@@ -23,10 +22,7 @@ export default defineEventHandler(async (event) => {
   const storage = getStorageFromEvent(event)
   const dbBinding = getDatabaseFromEvent(event)
 
-  const result = await db.update(manga)
-    .set({ deletedAt: new Date() })
-    .where(eq(manga.id, mangaId))
-    .run()
+  const result = await softDeleteManga(db, mangaId)
 
   if (!result.success) {
     throw createError({ statusCode: 500, statusMessage: 'Failed to delete manga' })

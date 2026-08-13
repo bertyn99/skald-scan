@@ -1,14 +1,21 @@
 import {
-  chapters,
   ChapterStatus,
   FULL_SOURCE_IDS,
-  manga,
-  mangaSources,
-  normalizeChapterTitle,
-  pages
+  normalizeChapterTitle
 } from '@skald-scan/shared'
-import { and, between, count, eq, inArray } from 'drizzle-orm'
 import { createError, defineEventHandler } from 'h3'
+
+import {
+  insertChapterIgnoreSourceConflict,
+  listExistingChaptersByIds,
+  listExistingChaptersInRange,
+  markChapterUnavailable,
+  updateChapterById,
+  type ExistingChapterRow
+} from '../../../queries/chapters'
+import { findMangaId } from '../../../queries/manga'
+import { countChapterPages } from '../../../queries/pages'
+import { findLinkedSourceRow } from '../../../queries/sources'
 
 import { getSource } from '../../../utils/sources'
 import {
@@ -25,28 +32,10 @@ import {
 import { dispatchSyncQueueMessage, getSyncQueueRuntimeEnvFromEvent } from '../../../utils/sync-queue'
 import { logger } from '../../../utils/logger'
 
-type ExistingChapter = {
-  id: string
-  chapterNumber: number
-  language: string | null
-  status: string | null
-  sourceId: string
-  pagesCount: number | null
-}
+type ExistingChapter = ExistingChapterRow
 
 function chapterLangKey(chapterNumber: number, language: string | null | undefined): string {
   return `${chapterNumber}:${(language ?? 'en').toLowerCase()}`
-}
-
-async function countChapterPages(
-  db: ReturnType<typeof useDrizzle>,
-  chapterId: string
-): Promise<number> {
-  const row = await db.select({ c: count() })
-    .from(pages)
-    .where(eq(pages.chapterId, chapterId))
-    .get()
-  return Number(row?.c ?? 0)
 }
 
 /**
@@ -161,22 +150,13 @@ export default defineEventHandler(async (event) => {
   const database = getDatabaseFromEvent(event)
   const queueEnv = getSyncQueueRuntimeEnvFromEvent(event)
 
-  const mangaRow = await db.select({ id: manga.id })
-    .from(manga)
-    .where(eq(manga.id, mangaId))
-    .get()
+  const mangaRow = await findMangaId(db, mangaId)
 
   if (!mangaRow) {
     throw createError({ statusCode: 404, statusMessage: 'Manga not found' })
   }
 
-  const sourceRow = await db.select({
-    id: mangaSources.id,
-    sourceMangaId: mangaSources.sourceMangaId
-  })
-    .from(mangaSources)
-    .where(and(eq(mangaSources.mangaId, mangaId), eq(mangaSources.sourceId, sourceId)))
-    .get()
+  const sourceRow = await findLinkedSourceRow(db, mangaId, sourceId)
 
   if (!sourceRow) {
     throw createError({ statusCode: 404, statusMessage: 'Source not linked to this manga' })
@@ -197,20 +177,7 @@ export default defineEventHandler(async (event) => {
   }> = []
 
   if (selectedChapterIds && selectedChapterIds.length > 0) {
-    const selectedRows = await db.select({
-      id: chapters.id,
-      chapterNumber: chapters.chapterNumber,
-      language: chapters.language,
-      status: chapters.status,
-      sourceId: chapters.sourceId,
-      pagesCount: chapters.pagesCount
-    })
-      .from(chapters)
-      .where(and(
-        eq(chapters.mangaId, mangaId),
-        inArray(chapters.id, selectedChapterIds)
-      ))
-      .all() as ExistingChapter[]
+    const selectedRows = await listExistingChaptersByIds(db, mangaId, selectedChapterIds)
 
     if (selectedRows.length === 0) {
       throw createError({ statusCode: 404, statusMessage: 'No selected chapters found for this manga' })
@@ -254,17 +221,7 @@ export default defineEventHandler(async (event) => {
       ? Math.max(...rangeChapters.map(ch => ch.chapterNumber))
       : toChapter
 
-    const existingChapters = await db.select({
-      id: chapters.id,
-      chapterNumber: chapters.chapterNumber,
-      language: chapters.language,
-      status: chapters.status,
-      sourceId: chapters.sourceId,
-      pagesCount: chapters.pagesCount
-    })
-      .from(chapters)
-      .where(and(eq(chapters.mangaId, mangaId), between(chapters.chapterNumber, fromChapter, toChapter)))
-      .all() as ExistingChapter[]
+    const existingChapters = await listExistingChaptersInRange(db, mangaId, fromChapter, toChapter)
 
     // Prefer Available rows for a number+lang; otherwise the first Processing/etc.
     const existingByKey = new Map<string, ExistingChapter>()
@@ -343,25 +300,22 @@ export default defineEventHandler(async (event) => {
         await purgeChapterStorage(queueEnv, [chapterId])
 
         try {
-          await db.update(chapters)
-            .set({
-              sourceId,
-              sourceChapterId: sourceChapter.id,
-              title: normalizeChapterTitle(sourceChapter.chapterNumber, sourceChapter.title),
-              // Preserve selected-row language when syncing by chapter id; range sync retargets from source.
-              language: selectedChapterIds
-                ? (existing.language ?? sourceChapter.language)
-                : sourceChapter.language,
-              pagesCount: 0,
-              status: ChapterStatus.Processing
-            })
-            .where(eq(chapters.id, chapterId))
+          await updateChapterById(db, chapterId, {
+            sourceId,
+            sourceChapterId: sourceChapter.id,
+            title: normalizeChapterTitle(sourceChapter.chapterNumber, sourceChapter.title),
+            language: selectedChapterIds
+              ? (existing.language ?? sourceChapter.language)
+              : sourceChapter.language,
+            pagesCount: 0,
+            status: ChapterStatus.Processing
+          })
         } catch {
-          await db.update(chapters).set({ status: ChapterStatus.Unavailable }).where(eq(chapters.id, chapterId)).run()
+          await markChapterUnavailable(db, chapterId)
           throw createError({ statusCode: 409, statusMessage: 'Chapter already linked to this source chapter' })
         }
       } else {
-        const insertResult = await db.insert(chapters).values({
+        const rowsWritten = await insertChapterIgnoreSourceConflict(db, {
           id: chapterId,
           mangaId,
           chapterNumber: sourceChapter.chapterNumber,
@@ -370,9 +324,7 @@ export default defineEventHandler(async (event) => {
           sourceId,
           sourceChapterId: sourceChapter.id,
           status: ChapterStatus.Processing
-        }).onConflictDoNothing({ target: [chapters.sourceId, chapters.sourceChapterId] })
-
-        const rowsWritten = insertResult.meta?.rows_written ?? insertResult.meta?.changes ?? null
+        })
         if (rowsWritten === 0) {
           skipped.push({
             chapterNumber: sourceChapter.chapterNumber,
@@ -415,7 +367,7 @@ export default defineEventHandler(async (event) => {
       })
     } catch (error) {
       // Best-effort revert: mark chapter Unavailable so it's visible as broken
-      await db.update(chapters).set({ status: ChapterStatus.Unavailable }).where(eq(chapters.id, chapterId)).run()
+      await markChapterUnavailable(db, chapterId)
       result.push({
         id: chapterId,
         chapterNumber: sourceChapter.chapterNumber,

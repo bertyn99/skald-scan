@@ -1,7 +1,8 @@
-import { manga, mangaSources, SyncStatus } from '@skald-scan/shared'
-import { eq, inArray } from 'drizzle-orm'
+import { SyncStatus } from '@skald-scan/shared'
 import { createError, defineEventHandler } from 'h3'
 
+import { softDeleteMangaIds } from '../../../queries/manga'
+import { updateSourceRowById } from '../../../queries/sources'
 import {
   getDatabaseFromEvent,
   getPrimarySourceRow,
@@ -34,10 +35,7 @@ export default defineEventHandler(async (event) => {
 
   if (action === 'delete') {
     for (let i = 0; i < mangaIds.length; i += 50) {
-      const chunk = mangaIds.slice(i, i + 50)
-      await db.update(manga)
-        .set({ deletedAt: new Date() })
-        .where(inArray(manga.id, chunk))
+      await softDeleteMangaIds(db, mangaIds.slice(i, i + 50))
     }
 
     const storage = getStorageFromEvent(event)
@@ -57,9 +55,7 @@ export default defineEventHandler(async (event) => {
 
       const jobId = crypto.randomUUID()
       const oldSyncStatus = sourceRow.syncStatus
-      await db.update(mangaSources)
-        .set({ syncStatus: SyncStatus.Syncing })
-        .where(eq(mangaSources.id, sourceRow.id))
+      await updateSourceRowById(db, sourceRow.id, { syncStatus: SyncStatus.Syncing })
       try {
         await dispatchSyncQueueMessage(
           getSyncQueueRuntimeEnvFromEvent(event),
@@ -76,9 +72,7 @@ export default defineEventHandler(async (event) => {
           mangaId,
           error: error instanceof Error ? error.message : String(error)
         })
-        await db.update(mangaSources)
-          .set({ syncStatus: oldSyncStatus })
-          .where(eq(mangaSources.id, sourceRow.id))
+        await updateSourceRowById(db, sourceRow.id, { syncStatus: oldSyncStatus })
         throw createError({ statusCode: 500, statusMessage: `Failed to queue sync for ${mangaId}` })
       }
       queued++

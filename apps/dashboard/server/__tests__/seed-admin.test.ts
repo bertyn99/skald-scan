@@ -4,17 +4,18 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { DEFAULT_SEED_ADMIN, resolveSeedAdminCredentials } from '../seed/credentials'
 import { ensureSeedAdmin } from '../seed/seed-admin'
 
-const mockSelect = vi.fn()
+const mockFindFirst = vi.fn()
 const mockUpdate = vi.fn()
-const mockFrom = vi.fn()
-const mockWhere = vi.fn()
-const mockGet = vi.fn()
 const mockSet = vi.fn()
 const signUpEmail = vi.fn()
 
 vi.mock('../utils/drizzle', () => ({
   useDrizzle: () => ({
-    select: mockSelect,
+    query: {
+      users: {
+        findFirst: mockFindFirst
+      }
+    },
     update: mockUpdate
   })
 }))
@@ -65,9 +66,9 @@ describe('ensureSeedAdmin', () => {
   beforeEach(() => {
     vi.clearAllMocks()
 
-    mockSelect.mockReturnValue({ from: mockFrom })
-    mockFrom.mockReturnValue({ where: mockWhere })
-    mockWhere.mockReturnValue({ get: mockGet })
+    mockFindFirst.mockReset()
+    mockUpdate.mockReset()
+    mockSet.mockReset()
 
     mockUpdate.mockReturnValue({ set: mockSet })
     mockSet.mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) })
@@ -76,7 +77,7 @@ describe('ensureSeedAdmin', () => {
   })
 
   it('creates a new admin when the email is missing', async () => {
-    mockGet.mockResolvedValue(null)
+    mockFindFirst.mockResolvedValue(null)
 
     const result = await ensureSeedAdmin({ DB: {} as never })
 
@@ -100,7 +101,7 @@ describe('ensureSeedAdmin', () => {
   })
 
   it('returns exists when the seeded admin is already present', async () => {
-    mockGet.mockResolvedValue({ id: 'user-admin', role: UserRole.Admin })
+    mockFindFirst.mockResolvedValue({ id: 'user-admin', role: UserRole.Admin })
 
     const result = await ensureSeedAdmin({ DB: {} as never })
 
@@ -114,7 +115,7 @@ describe('ensureSeedAdmin', () => {
   })
 
   it('promotes an existing reader account to admin', async () => {
-    mockGet.mockResolvedValue({ id: 'user-reader', role: UserRole.Reader })
+    mockFindFirst.mockResolvedValue({ id: 'user-reader', role: UserRole.Reader })
 
     const result = await ensureSeedAdmin({ DB: {} as never })
 
@@ -128,7 +129,7 @@ describe('ensureSeedAdmin', () => {
   })
 
   it('creates admin from payload credentials', async () => {
-    mockGet.mockResolvedValue(null)
+    mockFindFirst.mockResolvedValue(null)
 
     const result = await ensureSeedAdmin({ DB: {} as never }, {
       email: 'ops@example.com',

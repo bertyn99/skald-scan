@@ -1,7 +1,7 @@
-import { manga, mangaSources } from '@skald-scan/shared'
-import { and, asc, eq, isNull } from 'drizzle-orm'
 import { createError, defineEventHandler } from 'h3'
 
+import { getMangaCreditsRow } from '../../../queries/manga'
+import { findHighestPrioritySourceId } from '../../../queries/sources'
 import {
   backfillMangaDescription,
   resolveMangaDescription
@@ -12,9 +12,6 @@ import {
   useDrizzle
 } from '../../../utils/storage'
 
-/**
- * Pull synopsis / credits from translations or the primary linked source.
- */
 export default defineEventHandler(async (event) => {
   requireAdminRole(event)
 
@@ -25,27 +22,13 @@ export default defineEventHandler(async (event) => {
 
   const db = useDrizzle(event)
 
-  const mangaRow = await db.select({
-    id: manga.id,
-    description: manga.description,
-    author: manga.author,
-    artist: manga.artist
-  })
-    .from(manga)
-    .where(and(eq(manga.id, mangaId), isNull(manga.deletedAt)))
-    .get()
+  const mangaRow = await getMangaCreditsRow(db, mangaId)
 
   if (!mangaRow) {
     throw createError({ statusCode: 404, statusMessage: 'Manga not found' })
   }
 
-  const sourceRow = await db.select({
-    sourceId: mangaSources.sourceId
-  })
-    .from(mangaSources)
-    .where(eq(mangaSources.mangaId, mangaId))
-    .orderBy(asc(mangaSources.syncPriority))
-    .get()
+  const sourceRow = await findHighestPrioritySourceId(db, mangaId)
 
   if (!sourceRow) {
     throw createError({ statusCode: 404, statusMessage: 'No linked source to refresh from' })

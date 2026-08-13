@@ -1,8 +1,8 @@
-import { DEFAULT_LANGUAGES, defaultLanguagesForSource, mangaSources, parseLanguageList } from '@skald-scan/shared'
+import { DEFAULT_LANGUAGES, defaultLanguagesForSource, parseLanguageList } from '@skald-scan/shared'
 import { BUILTIN_SOURCES, createDefaultRegistry } from '@skald-scan/sources'
-import { asc, eq } from 'drizzle-orm'
 import { createError, defineEventHandler } from 'h3'
 
+import { listMangaSourceAdminRows } from '../../../queries/sources'
 import { useDrizzle, readEventParam, requireAdminRole } from '../../../utils/storage'
 
 function safeJsonParse(raw: string | null | undefined): unknown {
@@ -32,7 +32,6 @@ function resolveSourceLanguages(sourceId: string, raw: string | null): string[] 
   if (!raw) return sourceDefaults
 
   const parsed = parseLanguageList(safeJsonParse(raw))
-  // Heal EN-only scrapers that inherited DEFAULT_LANGUAGES [en,fr,es,pt] at link time.
   if (
     sourceDefaults.length === 1
     && sourceDefaults[0] === 'en'
@@ -52,26 +51,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const db = useDrizzle(event)
-
-  const rows = await db.select({
-    id: mangaSources.id,
-    sourceId: mangaSources.sourceId,
-    sourceMangaId: mangaSources.sourceMangaId,
-    sourceUrl: mangaSources.sourceUrl,
-    originalTitle: mangaSources.originalTitle,
-    syncPriority: mangaSources.syncPriority,
-    autoSyncEnabled: mangaSources.autoSyncEnabled,
-    syncStatus: mangaSources.syncStatus,
-    lastSyncedAt: mangaSources.lastSyncedAt,
-    lastError: mangaSources.lastError,
-    remoteChapterCount: mangaSources.remoteChapterCount,
-    languages: mangaSources.languages,
-    lastMetadataRefreshAt: mangaSources.lastMetadataRefreshAt
-  })
-    .from(mangaSources)
-    .where(eq(mangaSources.mangaId, mangaId))
-    .orderBy(asc(mangaSources.syncPriority))
-    .all()
+  const rows = await listMangaSourceAdminRows(db, mangaId)
 
   const registry = createDefaultRegistry(BUILTIN_SOURCES)
 

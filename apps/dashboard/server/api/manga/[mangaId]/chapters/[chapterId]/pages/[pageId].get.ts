@@ -1,7 +1,7 @@
-import { pages } from '@skald-scan/shared'
-import { eq, and } from 'drizzle-orm'
 import { createError, defineEventHandler, getQuery, sendRedirect } from 'h3'
 
+import { findChapterIdInManga } from '../../../../../../queries/chapters'
+import { findPageMedia } from '../../../../../../queries/pages'
 import { isAllowedExternalMediaUrl } from '../../../../../../utils/cover'
 import { assertMangaReadable } from '../../../../../../utils/catalog-visibility'
 import { serveMediaOrThrow } from '../../../../../../utils/media-cdn'
@@ -32,10 +32,14 @@ export default defineEventHandler(async (event) => {
   await assertMangaReadable(event, mangaId)
 
   const db = useDrizzle(event)
-  const pageRecord = await db.select({ r2Key: pages.r2Key, imageUrl: pages.imageUrl })
-    .from(pages)
-    .where(and(eq(pages.chapterId, chapterId), eq(pages.pageNumber, pageNumber)))
-    .get()
+  const pageRecord = await findPageMedia(db, mangaId, chapterId, pageNumber)
+
+  if (!pageRecord) {
+    const owned = await findChapterIdInManga(db, mangaId, chapterId)
+    if (!owned) {
+      throw createError({ statusCode: 404, statusMessage: 'Page image not found' })
+    }
+  }
 
   const storage = getStorageFromEvent(event)
   const pageKey = pageRecord?.r2Key ?? buildPageR2Key(mangaId, chapterId, pageNumber)

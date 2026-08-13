@@ -1,8 +1,6 @@
-import { collectionManga } from '@skald-scan/shared'
-import { and, eq } from 'drizzle-orm'
 import { createError, defineEventHandler, setResponseHeader } from 'h3'
 
-import { ensureUserLibraryCollection } from '../../utils/library-collection'
+import { ensureUserLibraryCollection, findLibraryMembership } from '../../queries/library'
 import { useDrizzle, readEventParam, requireAuthenticatedSession } from '../../utils/storage'
 
 export default defineEventHandler(async (event) => {
@@ -19,16 +17,9 @@ export default defineEventHandler(async (event) => {
 
   const db = useDrizzle(event)
   const collectionId = await ensureUserLibraryCollection(db, userId)
-
-  const row = await db.select({ mangaId: collectionManga.mangaId })
-    .from(collectionManga)
-    .where(and(
-      eq(collectionManga.collectionId, collectionId),
-      eq(collectionManga.mangaId, mangaId)
-    ))
-    .get()
+  const saved = await findLibraryMembership(db, collectionId, mangaId)
 
   setResponseHeader(event, 'Cache-Control', 'private, no-store')
 
-  return { saved: Boolean(row) }
+  return { saved }
 })

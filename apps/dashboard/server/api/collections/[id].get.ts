@@ -1,7 +1,6 @@
-import { collectionManga, collections, manga } from '@skald-scan/shared'
-import { and, eq, isNull } from 'drizzle-orm'
 import { createError, defineEventHandler } from 'h3'
 
+import { findUserCollection, listCollectionMangaRows } from '../../queries/library'
 import { useDrizzle, readEventParam, requireAuthenticatedSession } from '../../utils/storage'
 
 export default defineEventHandler(async (event) => {
@@ -18,28 +17,13 @@ export default defineEventHandler(async (event) => {
 
   const db = useDrizzle(event)
 
-  const collection = await db.select({ id: collections.id })
-    .from(collections)
-    .where(and(eq(collections.id, collectionId), eq(collections.userId, userId)))
-    .get()
+  const collection = await findUserCollection(db, collectionId, userId)
 
   if (!collection) {
     throw createError({ statusCode: 404, statusMessage: 'Collection not found' })
   }
 
-  const rows = await db.select({
-    id: manga.id,
-    title: manga.title,
-    coverUrl: manga.coverUrl,
-    status: manga.status
-  })
-    .from(collectionManga)
-    .innerJoin(manga, eq(collectionManga.mangaId, manga.id))
-    .where(and(
-      eq(collectionManga.collectionId, collectionId),
-      isNull(manga.deletedAt)
-    ))
-    .all()
+  const rows = await listCollectionMangaRows(db, collectionId)
 
   return { manga: rows }
 })

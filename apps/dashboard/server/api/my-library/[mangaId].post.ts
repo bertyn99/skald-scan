@@ -1,10 +1,9 @@
-import { collectionManga } from '@skald-scan/shared'
 import { createError, defineEventHandler } from 'h3'
 
+import { addMangaToCollection, ensureUserLibraryCollection } from '../../queries/library'
 import { invalidateEngagementCaches } from '../../utils/nitro-cache'
 import { recomputeMangaPopularity } from '../../services/popularity/recompute-manga'
 import { assertEngageableManga } from '../../utils/engageable-manga'
-import { ensureUserLibraryCollection } from '../../utils/library-collection'
 import { useDrizzle, readEventParam, requireAuthenticatedSession } from '../../utils/storage'
 
 export default defineEventHandler(async (event) => {
@@ -24,10 +23,7 @@ export default defineEventHandler(async (event) => {
 
   const collectionId = await ensureUserLibraryCollection(db, userId)
 
-  await db.insert(collectionManga).values({
-    collectionId,
-    mangaId
-  }).onConflictDoNothing()
+  await addMangaToCollection(db, collectionId, mangaId)
 
   await recomputeMangaPopularity(db, mangaId)
   await invalidateEngagementCaches()

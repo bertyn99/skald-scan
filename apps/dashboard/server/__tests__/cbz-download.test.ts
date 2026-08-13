@@ -265,6 +265,27 @@ describe('CBZ download endpoint', () => {
     expect(Object.keys(files)).toHaveLength(2)
   })
 
+  it('returns 404 when chapterId does not belong to mangaId', async () => {
+    const storage = createStorageBinding({
+      get: vi.fn()
+    })
+    const db = createDatabaseBinding([
+      { firstResult: { id: 'm1' } },
+      { allResult: { results: [] } }
+    ])
+
+    const event = createEvent<Parameters<typeof downloadHandler>[0]>({
+      env: { DB: db, STORAGE: storage },
+      params: { mangaId: 'm1', chapterId: 'chapter-from-other-manga' }
+    })
+
+    await expect(downloadHandler(event)).rejects.toMatchObject({
+      statusCode: 404,
+      statusMessage: 'No pages found for this chapter'
+    })
+    expect(storage.get).not.toHaveBeenCalled()
+  })
+
   it('returns 400 when mangaId or chapterId is missing', async () => {
     const event = createEvent<Parameters<typeof downloadHandler>[0]>({
       env: { DB: createDatabaseBinding([]), STORAGE: createStorageBinding() },

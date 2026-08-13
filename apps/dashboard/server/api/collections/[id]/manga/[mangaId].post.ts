@@ -1,7 +1,6 @@
-import { collectionManga, collections } from '@skald-scan/shared'
-import { and, eq } from 'drizzle-orm'
 import { createError, defineEventHandler } from 'h3'
 
+import { addMangaToCollection, findUserCollection } from '../../../../queries/library'
 import { useDrizzle, readEventParam, requireAuthenticatedSession } from '../../../../utils/storage'
 
 export default defineEventHandler(async (event) => {
@@ -19,19 +18,13 @@ export default defineEventHandler(async (event) => {
 
   const db = useDrizzle(event)
 
-  const collection = await db.select({ id: collections.id })
-    .from(collections)
-    .where(and(eq(collections.id, collectionId), eq(collections.userId, userId)))
-    .get()
+  const collection = await findUserCollection(db, collectionId, userId)
 
   if (!collection) {
     throw createError({ statusCode: 404, statusMessage: 'Collection not found' })
   }
 
-  await db.insert(collectionManga).values({
-    collectionId,
-    mangaId
-  }).onConflictDoNothing()
+  await addMangaToCollection(db, collectionId, mangaId)
 
   return { added: true }
 })

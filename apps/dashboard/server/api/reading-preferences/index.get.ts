@@ -1,7 +1,6 @@
-import { readingPreferences } from '@skald-scan/shared'
-import { eq } from 'drizzle-orm'
 import { createError, defineEventHandler } from 'h3'
 
+import { listUserPreferences } from '../../queries/preferences'
 import { useDrizzle, requireAuthenticatedSession } from '../../utils/storage'
 
 export default defineEventHandler(async (event) => {
@@ -13,11 +12,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const db = useDrizzle(event)
-
-  const rows = await db.select()
-    .from(readingPreferences)
-    .where(eq(readingPreferences.userId, userId))
-    .all()
+  const rows = await listUserPreferences(db, userId)
 
   return { items: rows }
 })

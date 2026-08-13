@@ -1,6 +1,6 @@
-import { manga } from '@skald-scan/shared'
-import { eq } from 'drizzle-orm'
 import { createError, defineEventHandler, getQuery } from 'h3'
+
+import { getMangaCoverUrl, updateMangaCoverUrl } from '../../../queries/manga'
 
 import {
   canonicalCoverApiPath,
@@ -62,23 +62,18 @@ export default defineEventHandler(async (event) => {
   }
 
   const db = useDrizzle(event)
-  const record = await db.select({ coverUrl: manga.coverUrl })
-    .from(manga)
-    .where(eq(manga.id, mangaId))
-    .get()
+  const coverUrl = await getMangaCoverUrl(db, mangaId)
 
-  if (record?.coverUrl && isAllowedExternalCoverUrl(record.coverUrl)) {
-    const mirrored = await mirrorCoverToR2(storage, mangaId, record.coverUrl)
+  if (coverUrl && isAllowedExternalCoverUrl(coverUrl)) {
+    const mirrored = await mirrorCoverToR2(storage, mangaId, coverUrl)
     if (mirrored) {
-      await db.update(manga)
-        .set({ coverUrl: canonicalCoverApiPath(mangaId) })
-        .where(eq(manga.id, mangaId))
+      await updateMangaCoverUrl(db, mangaId, canonicalCoverApiPath(mangaId))
       served = await withMediaEdgeCache(event, () => tryServe())
       if (served) {
         return served
       }
     } else {
-      const proxied = await fetchExternalCover(record.coverUrl, 'library')
+      const proxied = await fetchExternalCover(coverUrl, 'library')
       if (!proxied.ok) {
         throw createError({ statusCode: 404, statusMessage: 'Cover image not found' })
       }
@@ -87,7 +82,7 @@ export default defineEventHandler(async (event) => {
         status: 200,
         headers: externalCoverResponseHeaders(
           proxied.headers.get('content-type') ?? 'image/jpeg',
-          record.coverUrl,
+          coverUrl,
           'library'
         )
       })

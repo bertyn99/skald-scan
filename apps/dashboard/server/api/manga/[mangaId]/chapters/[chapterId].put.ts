@@ -1,7 +1,6 @@
-import { chapters } from '@skald-scan/shared'
-import { and, eq } from 'drizzle-orm'
 import { createError, defineEventHandler } from 'h3'
 
+import { updateChapterInManga, type ChapterFieldPatch } from '../../../../queries/chapters'
 import {
   useDrizzle,
   readEventBody,
@@ -26,13 +25,11 @@ export default defineEventHandler(async (event) => {
   const body = await readEventBody<UpdateChapterBody>(event)
   const db = useDrizzle(event)
 
-  const updates: Record<string, unknown> = {}
+  const updates: ChapterFieldPatch = {}
   if (body.title !== undefined) updates.title = body.title?.trim() || null
   if (typeof body.chapterNumber === 'number') updates.chapterNumber = body.chapterNumber
 
-  await db.update(chapters)
-    .set(updates)
-    .where(and(eq(chapters.id, chapterId), eq(chapters.mangaId, mangaId)))
+  await updateChapterInManga(db, mangaId, chapterId, updates)
 
   return { updated: true }
 })

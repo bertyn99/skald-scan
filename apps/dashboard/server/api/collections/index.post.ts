@@ -1,6 +1,6 @@
-import { collections } from '@skald-scan/shared'
 import { createError, defineEventHandler } from 'h3'
 
+import { insertCollection } from '../../queries/library'
 import { useDrizzle, readEventBody, requireAuthenticatedSession } from '../../utils/storage'
 
 export default defineEventHandler(async (event) => {
@@ -19,7 +19,7 @@ export default defineEventHandler(async (event) => {
   const id = crypto.randomUUID()
   const db = useDrizzle(event)
 
-  await db.insert(collections).values({
+  await insertCollection(db, {
     id,
     userId,
     name,

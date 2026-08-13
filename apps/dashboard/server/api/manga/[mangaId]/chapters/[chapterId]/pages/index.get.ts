@@ -1,7 +1,7 @@
-import { chapters, pages } from '@skald-scan/shared'
-import { eq, and } from 'drizzle-orm'
 import { createError, defineEventHandler } from 'h3'
 
+import { findChapterInManga } from '../../../../../../queries/chapters'
+import { listPagesForChapter } from '../../../../../../queries/pages'
 import { readEventParam, requireAdminRole, useDrizzle } from '../../../../../../utils/storage'
 
 export default defineEventHandler(async (event) => {
@@ -19,35 +19,13 @@ export default defineEventHandler(async (event) => {
 
   const db = useDrizzle(event)
 
-  const [chapter] = await db.select({
-    id: chapters.id,
-    title: chapters.title,
-    chapterNumber: chapters.chapterNumber,
-    language: chapters.language,
-    pagesCount: chapters.pagesCount,
-    status: chapters.status
-  })
-    .from(chapters)
-    .where(and(eq(chapters.id, chapterId), eq(chapters.mangaId, mangaId)))
-    .all()
+  const chapter = await findChapterInManga(db, mangaId, chapterId)
 
   if (!chapter) {
     throw createError({ statusCode: 404, statusMessage: 'Chapter not found' })
   }
 
-  const pageRecords = await db.select({
-    pageNumber: pages.pageNumber,
-    r2Key: pages.r2Key,
-    imageUrl: pages.imageUrl,
-    fileSize: pages.fileSize,
-    width: pages.width,
-    height: pages.height,
-    createdAt: pages.createdAt
-  })
-    .from(pages)
-    .where(eq(pages.chapterId, chapterId))
-    .orderBy(pages.pageNumber)
-    .all()
+  const pageRecords = await listPagesForChapter(db, mangaId, chapterId)
 
   const expectedCount = chapter.pagesCount ?? 0
   const actualCount = pageRecords.length

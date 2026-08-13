@@ -1,7 +1,6 @@
-import { readingProgress } from '@skald-scan/shared'
-import { and, eq } from 'drizzle-orm'
 import { createError, defineEventHandler } from 'h3'
 
+import { listProgressForManga } from '../../queries/progress'
 import { useDrizzle, readEventParam, readEventQuery, requireAuthenticatedSession } from '../../utils/storage'
 
 export default defineEventHandler(async (event) => {
@@ -22,26 +21,7 @@ export default defineEventHandler(async (event) => {
   const query = readEventQuery(event)
   const chapterId = typeof query?.chapterId === 'string' ? query.chapterId : undefined
 
-  const conditions = [
-    eq(readingProgress.mangaId, mangaId),
-    eq(readingProgress.userId, userId)
-  ]
-  if (chapterId) {
-    conditions.push(eq(readingProgress.chapterId, chapterId))
-  }
-
-  const progress = await db.select({
-    id: readingProgress.id,
-    chapterId: readingProgress.chapterId,
-    lastPageRead: readingProgress.lastPageRead,
-    read: readingProgress.read,
-    lastReadAt: readingProgress.lastReadAt,
-    scrollPosition: readingProgress.scrollPosition,
-    updatedAt: readingProgress.updatedAt
-  })
-    .from(readingProgress)
-    .where(and(...conditions))
-    .all()
+  const progress = await listProgressForManga(db, userId, mangaId, chapterId)
 
   return { progress }
 })

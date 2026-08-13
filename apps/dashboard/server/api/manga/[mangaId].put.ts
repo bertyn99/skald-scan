@@ -1,7 +1,10 @@
-import { manga } from '@skald-scan/shared'
-import { eq } from 'drizzle-orm'
 import { createError, defineEventHandler } from 'h3'
 
+import {
+  getMangaEditRow,
+  updateMangaCatalogFields,
+  type MangaCatalogPatch
+} from '../../queries/manga'
 import {
   useDrizzle,
   readEventBody,
@@ -30,43 +33,23 @@ export default defineEventHandler(async (event) => {
 
   const body = await readEventBody<UpdateMangaBody>(event)
 
-  const changes = {
-    title: body.title?.trim(),
-    description: normalizeNullableText(body.description),
-    coverUrl: body.coverUrl !== undefined ? validateCoverUrlForWrite(body.coverUrl) : undefined,
-    author: normalizeNullableText(body.author),
-    artist: normalizeNullableText(body.artist),
-    tags: normalizeNullableText(body.tags),
-    status: body.status?.trim()
-  }
+  const patch: MangaCatalogPatch = {}
+  if (body.title !== undefined) patch.title = body.title.trim()
+  if (body.description !== undefined) patch.description = normalizeNullableText(body.description)
+  if (body.coverUrl !== undefined) patch.coverUrl = validateCoverUrlForWrite(body.coverUrl)
+  if (body.author !== undefined) patch.author = normalizeNullableText(body.author)
+  if (body.artist !== undefined) patch.artist = normalizeNullableText(body.artist)
+  if (body.tags !== undefined) patch.tags = normalizeNullableText(body.tags)
+  if (body.status !== undefined) patch.status = body.status.trim()
 
-  const db = useDrizzle(event)
-
-  const updates = Object.entries(changes).filter(([, value]) => value !== undefined)
-  if (updates.length === 0) {
+  if (Object.keys(patch).length === 0) {
     throw createError({ statusCode: 400, statusMessage: 'No fields to update' })
   }
 
-  const updateObj = Object.fromEntries(updates)
+  const db = useDrizzle(event)
+  await updateMangaCatalogFields(db, mangaId, patch)
 
-  await db.update(manga).set(updateObj).where(eq(manga.id, mangaId)).run()
-
-  const item = await db.select({
-    id: manga.id,
-    title: manga.title,
-    description: manga.description,
-    coverUrl: manga.coverUrl,
-    status: manga.status,
-    mangaDexId: manga.mangaDexId,
-    author: manga.author,
-    artist: manga.artist,
-    tags: manga.tags,
-    createdAt: manga.createdAt,
-    updatedAt: manga.updatedAt
-  })
-    .from(manga)
-    .where(eq(manga.id, mangaId))
-    .get()
+  const item = await getMangaEditRow(db, mangaId)
 
   if (!item) {
     throw createError({ statusCode: 404, statusMessage: 'Manga not found' })
@@ -75,11 +58,7 @@ export default defineEventHandler(async (event) => {
   return { item }
 })
 
-const normalizeNullableText = (value: string | null | undefined): string | null | undefined => {
-  if (value === undefined) {
-    return undefined
-  }
-
+const normalizeNullableText = (value: string | null): string | null => {
   if (value === null) {
     return null
   }

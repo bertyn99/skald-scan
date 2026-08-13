@@ -1,7 +1,6 @@
-import { readingPreferences } from '@skald-scan/shared'
-import { and, eq } from 'drizzle-orm'
 import { createError, defineEventHandler } from 'h3'
 
+import { deleteMangaPreference, findMangaPreference } from '../../queries/preferences'
 import { useDrizzle, readEventParam, requireAuthenticatedSession } from '../../utils/storage'
 
 export default defineEventHandler(async (event) => {
@@ -19,24 +18,13 @@ export default defineEventHandler(async (event) => {
 
   const db = useDrizzle(event)
 
-  const existing = await db.select()
-    .from(readingPreferences)
-    .where(and(
-      eq(readingPreferences.userId, userId),
-      eq(readingPreferences.mangaId, mangaId)
-    ))
-    .get()
+  const existing = await findMangaPreference(db, userId, mangaId)
 
   if (!existing) {
     throw createError({ statusCode: 404, statusMessage: 'Preference not found' })
   }
 
-  await db.delete(readingPreferences)
-    .where(and(
-      eq(readingPreferences.userId, userId),
-      eq(readingPreferences.mangaId, mangaId)
-    ))
-    .run()
+  await deleteMangaPreference(db, userId, mangaId)
 
   return { success: true }
 })

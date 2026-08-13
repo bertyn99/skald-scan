@@ -1,7 +1,11 @@
-import { chapters, ChapterStatus, normalizeChapterTitle } from '@skald-scan/shared'
-import { and, eq, inArray } from 'drizzle-orm'
+import { ChapterStatus, normalizeChapterTitle } from '@skald-scan/shared'
 import { createError, defineEventHandler } from 'h3'
 
+import {
+  listChaptersForPrune,
+  markChaptersUnavailable,
+  updateChapterById
+} from '../../../queries/chapters'
 import {
   purgeChapterStorage,
   readEventParam,
@@ -14,11 +18,6 @@ function chapterLangKey(chapterNumber: number, language: string | null | undefin
   return `${chapterNumber}:${(language ?? 'en').toLowerCase()}`
 }
 
-/**
- * Mark Processing (empty) chapter clones as Unavailable when another source
- * already has the same chapterNumber+language Available.
- * Also rewrites remaining titles to the canonical `Chapter N` form.
- */
 export default defineEventHandler(async (event) => {
   requireAdminRole(event)
 
@@ -29,18 +28,7 @@ export default defineEventHandler(async (event) => {
 
   const db = useDrizzle(event)
 
-  const rows = await db.select({
-    id: chapters.id,
-    title: chapters.title,
-    chapterNumber: chapters.chapterNumber,
-    language: chapters.language,
-    status: chapters.status,
-    pagesCount: chapters.pagesCount,
-    sourceId: chapters.sourceId
-  })
-    .from(chapters)
-    .where(eq(chapters.mangaId, mangaId))
-    .all()
+  const rows = await listChaptersForPrune(db, mangaId)
 
   const availableKeys = new Set(
     rows
@@ -60,13 +48,7 @@ export default defineEventHandler(async (event) => {
 
   if (pruneIds.length > 0) {
     for (let i = 0; i < pruneIds.length; i += 50) {
-      const chunk = pruneIds.slice(i, i + 50)
-      await db.update(chapters)
-        .set({ status: ChapterStatus.Unavailable })
-        .where(and(
-          eq(chapters.mangaId, mangaId),
-          inArray(chapters.id, chunk)
-        ))
+      await markChaptersUnavailable(db, mangaId, pruneIds.slice(i, i + 50))
     }
 
     await purgeChapterStorage(getSyncQueueRuntimeEnvFromEvent(event), pruneIds)
@@ -82,9 +64,7 @@ export default defineEventHandler(async (event) => {
     const normalized = normalizeChapterTitle(row.chapterNumber, row.title)
     if (normalized === (row.title ?? '')) continue
 
-    await db.update(chapters)
-      .set({ title: normalized })
-      .where(eq(chapters.id, row.id))
+    await updateChapterById(db, row.id, { title: normalized })
     titlesNormalized++
   }
 

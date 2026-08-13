@@ -1,9 +1,16 @@
-import { chapters, ChapterStatus, Language, manga, mangaCategories, mangaSources, mangaTranslations, OriginFormat, parseLanguageList, suggestedReadingModeFromFormat } from '@skald-scan/shared'
-import { and, asc, eq } from 'drizzle-orm'
+import { ChapterStatus, Language, OriginFormat, parseLanguageList, suggestedReadingModeFromFormat } from '@skald-scan/shared'
 import { createError, defineEventHandler, setResponseHeader } from 'h3'
 
+import { listChapterSummariesForManga } from '../../queries/chapters'
+import { listCategoriesForManga } from '../../queries/taxonomy'
+import {
+  getMangaDetailRow,
+  getMangaTranslation,
+  listMangaTranslationLanguages
+} from '../../queries/manga'
+import { getPrimarySourceRow, listMangaSourceSummaries } from '../../queries/sources'
 import { assertMangaReadable, catalogVisibilityFilters } from '../../utils/catalog-visibility'
-import { getPrimarySourceRow, isCatalogAdmin, useDrizzle, readEventParam } from '../../utils/storage'
+import { isCatalogAdmin, useDrizzle, readEventParam } from '../../utils/storage'
 import { resolveResponseLanguage } from '../../utils/language'
 import { backfillMangaDescription, resolveMangaDescription } from '../../utils/resolve-manga-description'
 
@@ -28,93 +35,14 @@ export default defineEventHandler(async (event) => {
 
   const { language: requestedLang } = resolveResponseLanguage(event)
 
-  // Parallel queries: canonical manga row + chapters list + sync row +
-  // translation for the requested language + distinct available languages +
-  // all source rows.
   const [item, chapterItems, syncRow, requestedTranslation, availableLangs, sourceRows, categoryRows] = await Promise.all([
-    db.select({
-      id: manga.id,
-      title: manga.title,
-      description: manga.description,
-      coverUrl: manga.coverUrl,
-      status: manga.status,
-      mangaDexId: manga.mangaDexId,
-      author: manga.author,
-      artist: manga.artist,
-      tags: manga.tags,
-      likeCount: manga.likeCount,
-      originFormat: manga.originFormat,
-      isWebtoon: manga.isWebtoon,
-      canonicalOriginalLang: manga.canonicalOriginalLang,
-      createdAt: manga.createdAt,
-      updatedAt: manga.updatedAt
-    })
-      .from(manga)
-      .where(and(eq(manga.id, mangaId), ...catalogVisibilityFilters(isAdmin)))
-      .get(),
-
-    db.select({
-      id: chapters.id,
-      title: chapters.title,
-      chapterNumber: chapters.chapterNumber,
-      language: chapters.language,
-      pagesCount: chapters.pagesCount,
-      status: chapters.status
-    })
-      .from(chapters)
-      .where(eq(chapters.mangaId, mangaId))
-      .orderBy(asc(chapters.chapterNumber))
-      .all(),
-
+    getMangaDetailRow(db, mangaId, catalogVisibilityFilters(isAdmin)),
+    listChapterSummariesForManga(db, mangaId),
     getPrimarySourceRow(db, mangaId),
-
-    db.select({
-      title: mangaTranslations.title,
-      description: mangaTranslations.description,
-      tags: mangaTranslations.tags
-    })
-      .from(mangaTranslations)
-      .where(and(
-        eq(mangaTranslations.mangaId, mangaId),
-        eq(mangaTranslations.language, requestedLang)
-      ))
-      .get(),
-
-    db.select({ language: mangaTranslations.language })
-      .from(mangaTranslations)
-      .where(eq(mangaTranslations.mangaId, mangaId))
-      .all(),
-
-    isAdmin
-      ? db.select({
-          id: mangaSources.id,
-          sourceId: mangaSources.sourceId,
-          sourceMangaId: mangaSources.sourceMangaId,
-          syncPriority: mangaSources.syncPriority,
-          syncStatus: mangaSources.syncStatus,
-          lastSyncedAt: mangaSources.lastSyncedAt,
-          lastError: mangaSources.lastError
-        })
-          .from(mangaSources)
-          .where(eq(mangaSources.mangaId, mangaId))
-          .all()
-      : Promise.resolve([] as Array<{
-          id: string
-          sourceId: string
-          sourceMangaId: string
-          syncPriority: number | null
-          syncStatus: string
-          lastSyncedAt: Date | number | null
-          lastError: string | null
-        }>),
-
-    db.select({
-      facet: mangaCategories.facet,
-      category: mangaCategories.category
-    })
-      .from(mangaCategories)
-      .where(eq(mangaCategories.mangaId, mangaId))
-      .all()
+    getMangaTranslation(db, mangaId, requestedLang),
+    listMangaTranslationLanguages(db, mangaId),
+    isAdmin ? listMangaSourceSummaries(db, mangaId) : Promise.resolve([]),
+    listCategoriesForManga(db, mangaId)
   ])
 
   if (!item) {
@@ -125,7 +53,6 @@ export default defineEventHandler(async (event) => {
   const importing = chapterItems.filter(c => c.status === ChapterStatus.Processing).length
   const total = syncRow?.remoteChapterCount ?? chapterItems.length
 
-  // Translation wins over canonical when present for the requested language.
   const resolvedTitle = requestedTranslation?.title ?? item.title
   const resolvedTags = requestedTranslation?.tags ?? item.tags
   const languageFallback = !requestedTranslation && requestedLang !== Language.En
@@ -137,7 +64,6 @@ export default defineEventHandler(async (event) => {
   })
 
   if (metadata.source === 'remote' && metadata.description) {
-  // Persist in background so search/FTS catches up when the local DB is healthy.
     void backfillMangaDescription(db, mangaId, metadata)
   }
 
@@ -145,7 +71,6 @@ export default defineEventHandler(async (event) => {
   const resolvedAuthor = metadata.author
   const resolvedArtist = metadata.artist
 
-  // Drizzle timestamp_ms returns Date; the API contract (MangaFull) is epoch ms.
   const createdAtMs = item.createdAt instanceof Date ? item.createdAt.getTime() : Number(item.createdAt ?? 0)
   const updatedAtMs = item.updatedAt instanceof Date ? item.updatedAt.getTime() : Number(item.updatedAt ?? 0)
 
@@ -186,10 +111,9 @@ export default defineEventHandler(async (event) => {
       updatedAt: updatedAtMs,
       resolvedLanguage: requestedLang,
       languageFallback,
-      availableLanguages: availableLangs.map(r => r.language).filter((l): l is string => Boolean(l))
+      availableLanguages: availableLangs
     },
     chapters: chapterItems,
-    // Sync / source linkage is admin-only — guests must not learn upstream IDs or pipeline errors.
     sync: isAdmin && syncRow
       ? {
           status: syncRow.syncStatus,

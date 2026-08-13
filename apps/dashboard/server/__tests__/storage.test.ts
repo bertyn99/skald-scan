@@ -316,6 +316,7 @@ describe('storage + manga APIs', () => {
     })
 
     const db = createDatabaseBinding([
+      { firstResult: { id: 'm1' } },
       {
         firstResult: { r2Key: 'manga/m1/chapters/c1/pages/1.webp' }
       }
@@ -346,6 +347,36 @@ describe('storage + manga APIs', () => {
     expect(response.headers.get('Cache-Control')).toBe('public, max-age=31536000, immutable')
     expect(response.headers.get('Content-Type')).toBe('image/webp')
     expect(response.headers.get('ETag')).toBe('etag-1')
+  })
+
+  it('does not serve pages when chapterId does not belong to mangaId', async () => {
+    const storage = createStorageBinding({
+      get: vi.fn()
+    })
+
+    const db = createDatabaseBinding([
+      { firstResult: { id: 'm1' } },
+      { firstResult: null },
+      { firstResult: null }
+    ])
+
+    const event = createEvent<Parameters<typeof pageGetHandler>[0]>({
+      env: {
+        DB: db,
+        STORAGE: storage
+      },
+      params: {
+        mangaId: 'm1',
+        chapterId: 'chapter-from-other-manga',
+        pageId: '1'
+      }
+    })
+
+    await expect(pageGetHandler(event)).rejects.toMatchObject({
+      statusCode: 404,
+      statusMessage: 'Page image not found'
+    })
+    expect(storage.get).not.toHaveBeenCalled()
   })
 })
 

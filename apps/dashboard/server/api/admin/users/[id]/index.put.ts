@@ -1,7 +1,12 @@
-import { users, UserRole } from '@skald-scan/shared'
-import { and, count, eq } from 'drizzle-orm'
+import { UserRole } from '@skald-scan/shared'
 import { createError, defineEventHandler } from 'h3'
 
+import {
+  countEnabledAdmins,
+  findUserAdminById,
+  findUserUpdatedById,
+  updateUserDisabled
+} from '../../../../queries/auth'
 import { useDrizzle, readEventBody, readEventParam, requireAdminRole } from '../../../../utils/storage'
 
 type UpdateUserBody = {
@@ -24,14 +29,7 @@ export default defineEventHandler(async (event) => {
 
   const db = useDrizzle(event)
 
-  const existing = await db.select({
-    id: users.id,
-    role: users.role,
-    disabled: users.disabled
-  })
-    .from(users)
-    .where(eq(users.id, userId))
-    .get()
+  const existing = await findUserAdminById(db, userId)
 
   if (!existing) {
     throw createError({ statusCode: 404, statusMessage: 'User not found' })
@@ -42,11 +40,8 @@ export default defineEventHandler(async (event) => {
     && !existing.disabled
 
   if (disablingAdmin) {
-    const adminCountRow = await db.select({ count: count() })
-      .from(users)
-      .where(and(eq(users.role, UserRole.Admin), eq(users.disabled, false)))
-      .get()
-    if ((Number(adminCountRow?.count) || 0) <= 1) {
+    const adminCount = await countEnabledAdmins(db)
+    if (adminCount <= 1) {
       throw createError({
         statusCode: 400,
         statusMessage: 'Cannot disable the last remaining admin'
@@ -54,18 +49,9 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  await db.update(users).set({ disabled: body.disabled }).where(eq(users.id, userId)).run()
+  await updateUserDisabled(db, userId, body.disabled)
 
-  const updated = await db.select({
-    id: users.id,
-    email: users.email,
-    name: users.name,
-    role: users.role,
-    disabled: users.disabled
-  })
-    .from(users)
-    .where(eq(users.id, userId))
-    .get()
+  const updated = await findUserUpdatedById(db, userId)
 
   if (!updated) {
     throw createError({ statusCode: 404, statusMessage: 'User not found' })

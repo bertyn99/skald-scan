@@ -1,7 +1,6 @@
-import { chapters, ChapterStatus } from '@skald-scan/shared'
-import { and, eq } from 'drizzle-orm'
 import { createError, defineEventHandler } from 'h3'
 
+import { markProcessingChapterUnavailable } from '../../../../queries/chapters'
 import {
   cancelQueueJob,
   getDatabaseFromEvent,
@@ -33,14 +32,7 @@ export default defineEventHandler(async (event) => {
 
   let chapterReleased = false
   if (result.metadata.chapterId) {
-    const updateResult = await db.update(chapters)
-      .set({ status: ChapterStatus.Unavailable })
-      .where(and(
-        eq(chapters.id, result.metadata.chapterId),
-        eq(chapters.status, ChapterStatus.Processing)
-      ))
-
-    const changes = updateResult.meta?.changes ?? updateResult.meta?.rows_written ?? 0
+    const changes = await markProcessingChapterUnavailable(db, result.metadata.chapterId)
     chapterReleased = changes > 0
   }
 

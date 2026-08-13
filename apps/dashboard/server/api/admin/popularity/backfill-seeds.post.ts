@@ -1,7 +1,6 @@
-import { manga, mangaSources } from '@skald-scan/shared'
-import { and, eq, isNull } from 'drizzle-orm'
 import { defineEventHandler } from 'h3'
 
+import { listUnseededMangaSources } from '../../../queries/popularity'
 import { dispatchSyncQueueMessage, getSyncQueueRuntimeEnvFromEvent } from '../../../utils/sync-queue'
 import {
   readEventQuery,
@@ -18,20 +17,7 @@ export default defineEventHandler(async (event) => {
   const offset = Number(query.offset ?? 0)
 
   const db = useDrizzle(event)
-  const rows = await db.select({
-    mangaId: manga.id,
-    sourceId: mangaSources.sourceId,
-    sourceMangaId: mangaSources.sourceMangaId
-  })
-    .from(manga)
-    .innerJoin(mangaSources, eq(mangaSources.mangaId, manga.id))
-    .where(and(
-      isNull(manga.deletedAt),
-      eq(manga.sourceSeedScore, 0)
-    ))
-    .limit(limit)
-    .offset(offset)
-    .all()
+  const rows = await listUnseededMangaSources(db, limit, offset)
 
   const env = getSyncQueueRuntimeEnvFromEvent(event)
   const jobIds: string[] = []

@@ -1,6 +1,9 @@
-import { chapters, ChapterStatus, FULL_SOURCE_IDS, manga, mangaSources } from '@skald-scan/shared'
-import { and, eq } from 'drizzle-orm'
+import { ChapterStatus, FULL_SOURCE_IDS } from '@skald-scan/shared'
 import { createError, defineEventHandler } from 'h3'
+
+import { findChapterNumberStatus, markChapterUnavailable, updateChapterById } from '../../../../../queries/chapters'
+import { findMangaId } from '../../../../../queries/manga'
+import { findLinkedSourceRow } from '../../../../../queries/sources'
 
 import { getSource } from '../../../../../utils/sources'
 import {
@@ -41,19 +44,13 @@ export default defineEventHandler(async (event) => {
 
   const db = useDrizzle(event)
 
-  const mangaRow = await db.select({ id: manga.id })
-    .from(manga)
-    .where(eq(manga.id, mangaId))
-    .get()
+  const mangaRow = await findMangaId(db, mangaId)
 
   if (!mangaRow) {
     throw createError({ statusCode: 404, statusMessage: 'Manga not found' })
   }
 
-  const chapterRow = await db.select({ chapterNumber: chapters.chapterNumber, status: chapters.status })
-    .from(chapters)
-    .where(and(eq(chapters.id, chapterId), eq(chapters.mangaId, mangaId)))
-    .get()
+  const chapterRow = await findChapterNumberStatus(db, mangaId, chapterId)
 
   if (!chapterRow) {
     throw createError({ statusCode: 404, statusMessage: 'Chapter not found' })
@@ -62,13 +59,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 409, statusMessage: 'Chapter is already being processed' })
   }
 
-  const sourceRow = await db.select({
-    id: mangaSources.id,
-    sourceMangaId: mangaSources.sourceMangaId
-  })
-    .from(mangaSources)
-    .where(and(eq(mangaSources.mangaId, mangaId), eq(mangaSources.sourceId, sourceId)))
-    .get()
+  const sourceRow = await findLinkedSourceRow(db, mangaId, sourceId)
 
   if (!sourceRow) {
     throw createError({ statusCode: 404, statusMessage: 'Source not linked to this manga' })
@@ -100,15 +91,13 @@ export default defineEventHandler(async (event) => {
     )
 
     try {
-      await db.update(chapters)
-        .set({
-          sourceId,
-          sourceChapterId: sourceChapter.id,
-          status: ChapterStatus.Processing
-        })
-        .where(eq(chapters.id, chapterId))
+      await updateChapterById(db, chapterId, {
+        sourceId,
+        sourceChapterId: sourceChapter.id,
+        status: ChapterStatus.Processing
+      })
     } catch {
-      await db.update(chapters).set({ status: ChapterStatus.Unavailable }).where(eq(chapters.id, chapterId)).run()
+      await markChapterUnavailable(db, chapterId)
       throw createError({ statusCode: 409, statusMessage: 'Chapter already linked to this source chapter' })
     }
 
@@ -136,7 +125,7 @@ export default defineEventHandler(async (event) => {
   } catch (error) {
     // Best-effort revert: mark chapter Unavailable so it's visible as broken
     if (error && typeof error === 'object' && !('statusCode' in error)) {
-      await db.update(chapters).set({ status: ChapterStatus.Unavailable }).where(eq(chapters.id, chapterId)).run()
+      await markChapterUnavailable(db, chapterId)
     }
     throw error
   }

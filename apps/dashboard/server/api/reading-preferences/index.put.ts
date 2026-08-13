@@ -1,7 +1,7 @@
-import { readingPreferences, ReadingMode, ImageQuality } from '@skald-scan/shared'
-import { sql } from 'drizzle-orm'
+import { ReadingMode, ImageQuality } from '@skald-scan/shared'
 import { createError, defineEventHandler } from 'h3'
 
+import { upsertGlobalPreference, upsertMangaPreference } from '../../queries/preferences'
 import {
   useDrizzle,
   readEventBody,
@@ -44,37 +44,9 @@ export default defineEventHandler(async (event) => {
     precacheEnabled
   }
 
-  const setValues = {
-    readingMode: body.readingMode,
-    quality: body.quality,
-    precacheEnabled
-  }
-
-  if (mangaId) {
-    const [row] = await db.insert(readingPreferences)
-      .values(values)
-      .onConflictDoUpdate({
-        target: [readingPreferences.userId, readingPreferences.mangaId],
-        targetWhere: sql`manga_id IS NOT NULL`,
-        set: setValues
-      })
-      .returning()
-
-    if (!row) {
-      throw createError({ statusCode: 500, statusMessage: 'Failed to upsert preference' })
-    }
-
-    return { success: true, preference: row }
-  }
-
-  const [row] = await db.insert(readingPreferences)
-    .values(values)
-    .onConflictDoUpdate({
-      target: [readingPreferences.userId],
-      targetWhere: sql`manga_id IS NULL`,
-      set: setValues
-    })
-    .returning()
+  const row = mangaId
+    ? await upsertMangaPreference(db, values)
+    : await upsertGlobalPreference(db, values)
 
   if (!row) {
     throw createError({ statusCode: 500, statusMessage: 'Failed to upsert preference' })

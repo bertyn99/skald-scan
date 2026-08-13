@@ -1,7 +1,7 @@
-import { mangaSources, SyncStatus } from '@skald-scan/shared'
-import { and, eq } from 'drizzle-orm'
+import { SyncStatus } from '@skald-scan/shared'
 import { createError, defineEventHandler } from 'h3'
 
+import { findSourceSyncRow, updateSourceRowById } from '../../../../../queries/sources'
 import {
   readEventParam,
   requireAdminRole,
@@ -25,16 +25,7 @@ export default defineEventHandler(async (event) => {
 
   const db = useDrizzle(event)
 
-  const sourceRow = await db.select({
-    id: mangaSources.id,
-    sourceId: mangaSources.sourceId,
-    sourceMangaId: mangaSources.sourceMangaId,
-    mangaId: mangaSources.mangaId,
-    syncStatus: mangaSources.syncStatus
-  })
-    .from(mangaSources)
-    .where(and(eq(mangaSources.id, sourceRowId), eq(mangaSources.mangaId, mangaId)))
-    .get()
+  const sourceRow = await findSourceSyncRow(db, mangaId, sourceRowId)
 
   if (!sourceRow) {
     throw createError({ statusCode: 404, statusMessage: 'Source row not found' })
@@ -43,9 +34,7 @@ export default defineEventHandler(async (event) => {
   const jobId = crypto.randomUUID()
 
   const oldSyncStatus = sourceRow.syncStatus
-  await db.update(mangaSources)
-    .set({ syncStatus: SyncStatus.Syncing, lastError: null })
-    .where(eq(mangaSources.id, sourceRow.id))
+  await updateSourceRowById(db, sourceRow.id, { syncStatus: SyncStatus.Syncing, lastError: null })
 
   try {
     await dispatchSyncQueueMessage(
@@ -64,9 +53,7 @@ export default defineEventHandler(async (event) => {
       sourceRowId,
       error: error instanceof Error ? error.message : String(error)
     })
-    await db.update(mangaSources)
-      .set({ syncStatus: oldSyncStatus })
-      .where(eq(mangaSources.id, sourceRow.id))
+    await updateSourceRowById(db, sourceRow.id, { syncStatus: oldSyncStatus })
     throw createError({ statusCode: 500, statusMessage: 'Failed to queue sync job' })
   }
 
