@@ -13,7 +13,7 @@ importers:
     devDependencies:
       '@alchemy.run/cloudflare-frameworks':
         specifier: 2.0.0-beta.72
-        version: 2.0.0-beta.72(@effect/platform-node@4.0.0-beta.107(effect@4.0.0-beta.107)(ioredis@5.10.1))(effect@4.0.0-beta.107)(hono@4.11.4)(nuxt@4.4.8(b7192eb171631f05a584e107f41e6092))(typescript@5.9.3)(vite@7.3.5(@types/node@25.5.2)(jiti@2.7.0)(lightningcss@1.32.0)(terser@5.46.1)(yaml@2.9.0))
+        version: 2.0.0-beta.72(@effect/platform-node@4.0.0-beta.107(effect@4.0.0-beta.107)(ioredis@5.10.1))(effect@4.0.0-beta.107)(hono@4.11.4)(nuxt@4.4.8(fde639e76cd82d555a78f1fc469c1171))(typescript@5.9.3)(vite@7.3.5(@types/node@25.5.2)(jiti@2.7.0)(lightningcss@1.32.0)(terser@5.46.1)(yaml@2.9.0))
       '@effect/platform-node':
         specifier: 4.0.0-beta.107
         version: 4.0.0-beta.107(effect@4.0.0-beta.107)(ioredis@5.10.1)
@@ -98,6 +98,9 @@ importers:
       tailwindcss:
         specifier: ^4.2.2
         version: 4.3.1
+      wasm-feature-detect:
+        specifier: ^1.9.0
+        version: 1.9.0
       zod:
         specifier: ^4.3.6
         version: 4.3.6
@@ -177,7 +180,7 @@ importers:
     devDependencies:
       '@alchemy.run/cloudflare-frameworks':
         specifier: 2.0.0-beta.72
-        version: 2.0.0-beta.72(@effect/platform-node@4.0.0-beta.107(effect@4.0.0-beta.107)(ioredis@5.10.1))(effect@4.0.0-beta.107)(hono@4.11.4)(nuxt@4.4.8(b7192eb171631f05a584e107f41e6092))(typescript@5.9.3)(vite@7.3.5(@types/node@25.5.2)(jiti@2.7.0)(lightningcss@1.32.0)(terser@5.46.1)(yaml@2.9.0))
+        version: 2.0.0-beta.72(@effect/platform-node@4.0.0-beta.107(effect@4.0.0-beta.107)(ioredis@5.10.1))(effect@4.0.0-beta.107)(nuxt@4.4.8(b7192eb171631f05a584e107f41e6092))(typescript@5.9.3)(vite@7.3.5(@types/node@25.5.2)(jiti@2.7.0)(lightningcss@1.32.0)(terser@5.46.1)(yaml@2.9.0))
       '@effect/platform-node':
         specifier: 4.0.0-beta.107
         version: 4.0.0-beta.107(effect@4.0.0-beta.107)(ioredis@5.10.1)
@@ -9722,8 +9725,8 @@ packages:
   w3c-keyname@2.2.8:
     resolution: {integrity: sha512-dpojBhNsCNN7T82Tm7k26A6G9ML3NkhDsnw9n/eoxSRlVBB4CEtIQ/KTCLI2Fwf3ataSXRhYFkQi3SlnFwPvPQ==}
 
-  wasm-feature-detect@1.8.0:
-    resolution: {integrity: sha512-zksaLKM2fVlnB5jQQDqKXXwYHLQUVH9es+5TOOHwGOVJOCeRBCiPjwSg+3tN2AdTCzjgli4jijCH290kXb/zWQ==}
+  wasm-feature-detect@1.9.0:
+    resolution: {integrity: sha512-zonE+xlIIYtxPy++L24ow0hAD8CICb4+FgPyROd3buyXIqsJvUEDkBgfCCoXOd1Hu3DUr0GOfnPIdcGV+YpNaA==}
 
   webidl-conversions@3.0.1:
     resolution: {integrity: sha512-2JAn3z8AR6rjK8Sm8orRC0h/bcl/DqL7tRPdGZ4I1CjdF+EaMLmYxBHyXuKL849eucPFhvBoxMsflfOb8kxaeQ==}
@@ -9982,26 +9985,6 @@ snapshots:
       ansi-styles: 6.2.3
       is-fullwidth-code-point: 5.1.0
 
-  '@alchemy.run/cloudflare-frameworks@2.0.0-beta.72(@effect/platform-node@4.0.0-beta.107(effect@4.0.0-beta.107)(ioredis@5.10.1))(effect@4.0.0-beta.107)(hono@4.11.4)(nuxt@4.4.8(b7192eb171631f05a584e107f41e6092))(typescript@5.9.3)(vite@7.3.5(@types/node@25.5.2)(jiti@2.7.0)(lightningcss@1.32.0)(terser@5.46.1)(yaml@2.9.0))':
-    dependencies:
-      '@alchemy.run/cloudflare-runtime': 2.0.0-beta.72(@distilled.cloud/cloudflare@1.0.0-rc.4(effect@4.0.0-beta.107))(@effect/platform-node@4.0.0-beta.107(effect@4.0.0-beta.107)(ioredis@5.10.1))(effect@4.0.0-beta.107)(rolldown@1.1.5)(typescript@5.9.3)(vite@7.3.5(@types/node@25.5.2)(jiti@2.7.0)(lightningcss@1.32.0)(terser@5.46.1)(yaml@2.9.0))
-      '@distilled.cloud/cloudflare': 1.0.0-rc.4(effect@4.0.0-beta.107)
-      effect: 4.0.0-beta.107
-      esbuild: 0.28.1
-      fast-glob: 3.3.3
-      rolldown: 1.1.5
-    optionalDependencies:
-      '@effect/platform-node': 4.0.0-beta.107(effect@4.0.0-beta.107)(ioredis@5.10.1)
-      hono: 4.11.4
-      nuxt: 4.4.8(b7192eb171631f05a584e107f41e6092)
-      vite: 7.3.5(@types/node@25.5.2)(jiti@2.7.0)(lightningcss@1.32.0)(terser@5.46.1)(yaml@2.9.0)
-    transitivePeerDependencies:
-      - bare-abort-controller
-      - bare-buffer
-      - react-native-b4a
-      - supports-color
-      - typescript
-
   '@alchemy.run/cloudflare-frameworks@2.0.0-beta.72(@effect/platform-node@4.0.0-beta.107(effect@4.0.0-beta.107)(ioredis@5.10.1))(effect@4.0.0-beta.107)(hono@4.11.4)(nuxt@4.4.8(fde639e76cd82d555a78f1fc469c1171))(typescript@5.9.3)(vite@7.3.5(@types/node@25.5.2)(jiti@2.7.0)(lightningcss@1.32.0)(terser@5.46.1)(yaml@2.9.0))':
     dependencies:
       '@alchemy.run/cloudflare-runtime': 2.0.0-beta.72(@distilled.cloud/cloudflare@1.0.0-rc.4(effect@4.0.0-beta.107))(@effect/platform-node@4.0.0-beta.107(effect@4.0.0-beta.107)(ioredis@5.10.1))(effect@4.0.0-beta.107)(rolldown@1.1.5)(typescript@5.9.3)(vite@7.3.5(@types/node@25.5.2)(jiti@2.7.0)(lightningcss@1.32.0)(terser@5.46.1)(yaml@2.9.0))
@@ -10014,6 +9997,25 @@ snapshots:
       '@effect/platform-node': 4.0.0-beta.107(effect@4.0.0-beta.107)(ioredis@5.10.1)
       hono: 4.11.4
       nuxt: 4.4.8(fde639e76cd82d555a78f1fc469c1171)
+      vite: 7.3.5(@types/node@25.5.2)(jiti@2.7.0)(lightningcss@1.32.0)(terser@5.46.1)(yaml@2.9.0)
+    transitivePeerDependencies:
+      - bare-abort-controller
+      - bare-buffer
+      - react-native-b4a
+      - supports-color
+      - typescript
+
+  '@alchemy.run/cloudflare-frameworks@2.0.0-beta.72(@effect/platform-node@4.0.0-beta.107(effect@4.0.0-beta.107)(ioredis@5.10.1))(effect@4.0.0-beta.107)(nuxt@4.4.8(b7192eb171631f05a584e107f41e6092))(typescript@5.9.3)(vite@7.3.5(@types/node@25.5.2)(jiti@2.7.0)(lightningcss@1.32.0)(terser@5.46.1)(yaml@2.9.0))':
+    dependencies:
+      '@alchemy.run/cloudflare-runtime': 2.0.0-beta.72(@distilled.cloud/cloudflare@1.0.0-rc.4(effect@4.0.0-beta.107))(@effect/platform-node@4.0.0-beta.107(effect@4.0.0-beta.107)(ioredis@5.10.1))(effect@4.0.0-beta.107)(rolldown@1.1.5)(typescript@5.9.3)(vite@7.3.5(@types/node@25.5.2)(jiti@2.7.0)(lightningcss@1.32.0)(terser@5.46.1)(yaml@2.9.0))
+      '@distilled.cloud/cloudflare': 1.0.0-rc.4(effect@4.0.0-beta.107)
+      effect: 4.0.0-beta.107
+      esbuild: 0.28.1
+      fast-glob: 3.3.3
+      rolldown: 1.1.5
+    optionalDependencies:
+      '@effect/platform-node': 4.0.0-beta.107(effect@4.0.0-beta.107)(ioredis@5.10.1)
+      nuxt: 4.4.8(b7192eb171631f05a584e107f41e6092)
       vite: 7.3.5(@types/node@25.5.2)(jiti@2.7.0)(lightningcss@1.32.0)(terser@5.46.1)(yaml@2.9.0)
     transitivePeerDependencies:
       - bare-abort-controller
@@ -12224,7 +12226,7 @@ snapshots:
 
   '@jsquash/webp@1.5.0':
     dependencies:
-      wasm-feature-detect: 1.8.0
+      wasm-feature-detect: 1.9.0
 
   '@kwsites/file-exists@1.1.1':
     dependencies:
@@ -21554,7 +21556,7 @@ snapshots:
 
   w3c-keyname@2.2.8: {}
 
-  wasm-feature-detect@1.8.0: {}
+  wasm-feature-detect@1.9.0: {}
 
   webidl-conversions@3.0.1: {}
 

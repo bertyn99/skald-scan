@@ -44,8 +44,8 @@ export default Dashboard.make(
         : (process.env.READER_URL ?? '')
 
     const betterAuthSecret = yield* Config.option(Config.redacted('BETTER_AUTH_SECRET'))
-    if (!isDev && Option.isNone(betterAuthSecret)) {
-      throw new Error('BETTER_AUTH_SECRET is required for non-local dashboard deploys')
+    if (isProd && Option.isNone(betterAuthSecret)) {
+      throw new Error('BETTER_AUTH_SECRET is required for production dashboard deploys')
     }
 
     const seedAdminPassword = yield* Config.option(Config.redacted('SEED_ADMIN_PASSWORD'))
@@ -78,7 +78,10 @@ export default Dashboard.make(
         CACHE: cache,
         SYNC_QUEUE: syncQueue,
         SYNC_DOWNLOAD_QUEUE: syncDownloadQueue,
-        BETTER_AUTH_SECRET: Option.getOrElse(betterAuthSecret, () => Redacted.make('dev-only-secret-change-me')),
+        BETTER_AUTH_SECRET: Option.getOrElse(
+          betterAuthSecret,
+          () => Redacted.make(isDev ? 'dev-only-secret-change-me' : `preview-auth-secret-${stage}`)
+        ),
         ...(dashboardUrl ? { BETTER_AUTH_URL: dashboardUrl } : {}),
         ...(readerUrl ? { READER_URL: readerUrl } : {}),
         SEED_ADMIN_EMAIL: seedAdminEmail,

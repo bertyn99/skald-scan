@@ -5,8 +5,9 @@
 #   push to main → prod
 #
 # Cloudflare credentials are minted by `stacks/github.ts` (laptop, --profile admin)
-# and stored as GitHub Actions secrets. App secrets (Better Auth, seed admin)
-# stay in the repo's Actions secrets.
+# and stored as repository Actions secrets. App secrets (Better Auth URLs)
+# live on the GitHub Environment `prod` — the deploy job selects `prod` or
+# `preview` from STAGE so PR previews never read production URLs.
 #
 # One-time setup:
 #   alchemy login --profile admin
@@ -36,6 +37,7 @@ jobs:
   deploy:
     if: github.event.action != 'closed'
     runs-on: ubuntu-latest
+    environment: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && 'prod' || 'preview' }}
     permissions:
       contents: read
       pull-requests: write
