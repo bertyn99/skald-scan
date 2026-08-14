@@ -25,7 +25,8 @@
     "better-auth": "1.7.0-rc.5",
     "h3": "^1.15.11",
     "nuxt": "4.4.8",
-    "tailwindcss": "^4.2.2"
+    "tailwindcss": "^4.2.2",
+    "zod": "^4.3.6"
   },
   "devDependencies": {
     "@alchemy.run/cloudflare-frameworks": "2.0.0-beta.72",
