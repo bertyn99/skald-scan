@@ -329,7 +329,7 @@ pnpm deploy           # deploy:infra then deploy:apps
 pnpm destroy          # apps first (reader → dashboard), then infra
 ```
 
-CI (`.github/workflows/ci.yml`) runs `lint`, `typecheck`, and `test`. Node 22, pnpm cached. Deploy to Cloudflare is `.github/workflows/deploy.yml` on `main` (`--stage bertyn`).
+CI (`.github/workflows/ci.yml`) runs `lint`, `typecheck`, and `test`. Node 22, pnpm cached. Deploy is `.github/workflows/deploy.yml`: `main` → `--stage prod`, PRs into `main` → `--stage preview`.
 
 ### Environment variables
 

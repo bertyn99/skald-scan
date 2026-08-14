@@ -50,7 +50,7 @@ pnpm exec turbo run test --filter=dashboard
 pnpm exec turbo run build --filter=reader
 ```
 
-CI (`.github/workflows/ci.yml`) runs `lint`, `typecheck`, and `test`. Node 22, pnpm cached. Deploy is `.github/workflows/deploy.yml`: `main` → `--stage prod`, pull requests → `--stage pr-{number}` (destroyed on close). Cloudflare API credentials are provisioned by `stacks/github.ts`.
+CI (`.github/workflows/ci.yml`) runs `lint`, `typecheck`, and `test`. Node 22, pnpm cached. Deploy is `.github/workflows/deploy.yml`: `main` → `--stage prod`, PRs into `main` → `--stage preview` (one shared worker, last PR wins; not destroyed on close). Cloudflare API credentials are provisioned by `stacks/github.ts`.
 
 ## Turborepo task graph
 
@@ -72,7 +72,7 @@ Bindings are defined in `infra/` (`Infra.make` in `alchemy.run.ts`). Dashboard `
 | `SYNC_DOWNLOAD_QUEUE` | Queue (`skald-scan-<stage>-sync-download-queue`) | dashboard |
 | DLQs | `skald-scan-<stage>-sync-control-dlq` / `sync-download-dlq` | dashboard consumers |
 
-v2 CLI has no `--app`. Pass the stack file, and **always** set `--stage` explicitly (`prod` for production, `pr-N` for PR previews). v2's default stage is `dev_$USER`, which would create new resources. Local deploys: `STAGE=prod pnpm deploy` (Alchemy profile via `ALCHEMY_PROFILE`, default login profile). First adopt of existing `skald-scan-bertyn-*` resources is a separate cutover — production CI now targets `skald-scan-prod-*`.
+v2 CLI has no `--app`. Pass the stack file, and **always** set `--stage` explicitly (`prod` for production, `preview` for PR deploys). v2's default stage is `dev_$USER`, which would create new resources. Local deploys: `STAGE=prod pnpm deploy` (Alchemy profile via `ALCHEMY_PROFILE`, default login profile). First adopt of existing `skald-scan-bertyn-*` resources is a separate cutover — production CI now targets `skald-scan-prod-*`.
 
 One-time CI credentials (from a laptop, not Actions):
 
@@ -202,7 +202,7 @@ Reader has no DB/auth of its own. `apps/reader/server/api/proxy/[...].ts` forwar
 - `.omo/` and `.sisyphus/` are agent runtime state (boulder plans, session lineage, evidence). Do not hand-edit; do not commit changes to them as part of a feature.
 - `apps/reader/.nuxtrc` pins `@nuxt/test-utils` setup — leave it unless you know why.
 - Crypto: handlers use global `crypto.randomUUID()` (available in Workers + Node 22). Don't import `node:crypto`.
-- Deploy scripts take `--stage ${STAGE:-prod}`. CI: `main` → `prod`, PRs → `pr-N`. Do not omit `--stage` (v2 default is `dev_$USER`). Local profile: `ALCHEMY_PROFILE`. CI credentials: `pnpm deploy:github` once.
+- Deploy scripts take `--stage ${STAGE:-prod}`. CI: `main` → `prod`, PRs into `main` → `preview`. Do not omit `--stage` (v2 default is `dev_$USER`). Local profile: `ALCHEMY_PROFILE`. CI credentials: `pnpm deploy:github` once.
 - Two independent `MangaDexClient` copies exist: shared (admin search) and sources (sync pipeline). They can drift — types in sources are vendored with a sync reminder.
 
 ## Documentation

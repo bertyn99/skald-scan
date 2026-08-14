@@ -1,13 +1,16 @@
 # Alchemy v2 CI/CD — https://alchemy.run/cloudflare/tutorial/part-5/
 #
 # Stages:
-#   pull request → pr-{number}  (isolated preview, destroyed on close)
+#   pull request targeting main → preview  (one shared worker, last PR wins)
 #   push to main → prod
+#
+# Do not use pr-{number} stages — that mints a full Worker + D1/R2/KV/queues
+# per PR. Preview is overwritten in place; it is not destroyed on PR close.
 #
 # Cloudflare credentials are minted by `stacks/github.ts` (laptop, --profile admin)
 # and stored as repository Actions secrets. App secrets (Better Auth URLs)
 # live on the GitHub Environment `prod` — the deploy job selects `prod` or
-# `preview` from STAGE so PR previews never read production URLs.
+# `preview` so PR deploys never read production URLs.
 #
 # One-time setup:
 #   alchemy login --profile admin
@@ -20,22 +23,20 @@ on:
     branches:
       - main
   pull_request:
-    types: [opened, reopened, synchronize, closed]
+    branches:
+      - main
+    types: [opened, reopened, synchronize]
   workflow_dispatch:
 
 concurrency:
-  group: deploy-${{ github.ref }}
-  cancel-in-progress: false
+  group: ${{ github.event_name == 'pull_request' && 'deploy-preview' || 'deploy-main' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  STAGE: >-
-    ${{ github.event_name == 'pull_request'
-      && format('pr-{0}', github.event.number)
-      || (github.ref == 'refs/heads/main' && 'prod' || github.ref_name) }}
+  STAGE: ${{ github.event_name == 'pull_request' && 'preview' || (github.ref == 'refs/heads/main' && 'prod' || github.ref_name) }}
 
 jobs:
   deploy:
-    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     environment: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && 'prod' || 'preview' }}
     permissions:
@@ -97,58 +98,3 @@ jobs:
           PULL_REQUEST: ${{ github.event.number }}
           GITHUB_SHA: ${{ github.sha }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-  cleanup:
-    if: github.event_name == 'pull_request' && github.event.action == 'closed'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-
-      - name: Install pnpm
-        uses: pnpm/action-setup@v5
-
-      - name: Install Node.js
-        uses: actions/setup-node@v6
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install
-
-      - name: Safety check
-        run: |
-          if [ "${{ env.STAGE }}" = "prod" ] || [ "${{ env.STAGE }}" = "bertyn" ]; then
-            echo "ERROR: Cannot destroy production stage in cleanup job"
-            exit 1
-          fi
-
-      - name: Destroy preview (reader)
-        working-directory: apps/reader
-        run: pnpm exec alchemy destroy alchemy.run.ts --stage ${{ env.STAGE }} --yes
-        env:
-          CI: true
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          PULL_REQUEST: ${{ github.event.number }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Destroy preview (dashboard)
-        working-directory: apps/dashboard
-        run: pnpm exec alchemy destroy alchemy.run.ts --stage ${{ env.STAGE }} --yes
-        env:
-          CI: true
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          PULL_REQUEST: ${{ github.event.number }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Destroy preview (infra)
-        run: pnpm exec alchemy destroy alchemy.run.ts --stage ${{ env.STAGE }} --yes
-        env:
-          CI: true
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
