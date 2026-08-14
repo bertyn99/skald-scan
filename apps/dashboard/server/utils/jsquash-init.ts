@@ -60,14 +60,14 @@ async function loadBundledWasmModules(): Promise<{
     webpDecWasm,
     webpEncSimdWasm,
     webpEncWasm,
-    resizeWasm,
+    resizeWasm
   ] = await Promise.all([
     importWasmModule('@jsquash/jpeg/codec/dec/mozjpeg_dec.wasm'),
     importWasmModule('@jsquash/png/codec/pkg/squoosh_png_bg.wasm'),
     importWasmModule('@jsquash/webp/codec/dec/webp_dec.wasm'),
     importWasmModule('@jsquash/webp/codec/enc/webp_enc_simd.wasm'),
     importWasmModule('@jsquash/webp/codec/enc/webp_enc.wasm'),
-    importWasmModule('@jsquash/resize/lib/resize/pkg/squoosh_resize_bg.wasm'),
+    importWasmModule('@jsquash/resize/lib/resize/pkg/squoosh_resize_bg.wasm')
   ])
 
   return {
@@ -76,7 +76,7 @@ async function loadBundledWasmModules(): Promise<{
     webpDecWasm,
     webpEncSimdWasm,
     webpEncWasm,
-    resizeWasm,
+    resizeWasm
   }
 }
 
@@ -95,14 +95,14 @@ async function loadWasmModules(): Promise<{
       webpDecWasm,
       webpEncSimdWasm,
       webpEncWasm,
-      resizeWasm,
+      resizeWasm
     ] = await Promise.all([
       loadWasmFromPackage('@jsquash/jpeg/codec/dec/mozjpeg_dec.wasm'),
       loadWasmFromPackage('@jsquash/png/codec/pkg/squoosh_png_bg.wasm'),
       loadWasmFromPackage('@jsquash/webp/codec/dec/webp_dec.wasm'),
       loadWasmFromPackage('@jsquash/webp/codec/enc/webp_enc_simd.wasm'),
       loadWasmFromPackage('@jsquash/webp/codec/enc/webp_enc.wasm'),
-      loadWasmFromPackage('@jsquash/resize/lib/resize/pkg/squoosh_resize_bg.wasm'),
+      loadWasmFromPackage('@jsquash/resize/lib/resize/pkg/squoosh_resize_bg.wasm')
     ])
 
     return {
@@ -111,7 +111,7 @@ async function loadWasmModules(): Promise<{
       webpDecWasm,
       webpEncSimdWasm,
       webpEncWasm,
-      resizeWasm,
+      resizeWasm
     }
   }
 
@@ -127,7 +127,7 @@ export function ensureJsquashInit(): Promise<void> {
         webpDecWasm,
         webpEncSimdWasm,
         webpEncWasm,
-        resizeWasm,
+        resizeWasm
       } = await loadWasmModules()
       const webpEncModule = (await simd()) ? webpEncSimdWasm : webpEncWasm
 
@@ -136,7 +136,7 @@ export function ensureJsquashInit(): Promise<void> {
         initPngDecode(pngDecWasm),
         initWebpDecode(webpDecWasm),
         initWebpEncode(webpEncModule),
-        initResize(resizeWasm),
+        initResize(resizeWasm)
       ])
     })()
   }

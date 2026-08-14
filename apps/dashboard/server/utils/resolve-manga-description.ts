@@ -1,7 +1,12 @@
-import { Language, manga, mangaSources, mangaTranslations } from '@skald-scan/shared'
+import { Language } from '@skald-scan/shared'
 import type { SourceManga } from '@skald-scan/sources'
-import { and, asc, eq, isNull } from 'drizzle-orm'
 
+import {
+  getMangaTranslation,
+  listTranslationDescriptions,
+  updateLiveMangaCredits
+} from '../queries/manga'
+import { findHighestPrioritySourceIds } from '../queries/sources'
 import type { useDrizzle } from './drizzle'
 import { getSource } from './sources'
 import { logger } from './logger'
@@ -52,15 +57,7 @@ export async function resolveMangaDescription(
     }
   }
 
-  const requestedTranslation = await db.select({
-    description: mangaTranslations.description
-  })
-    .from(mangaTranslations)
-    .where(and(
-      eq(mangaTranslations.mangaId, mangaId),
-      eq(mangaTranslations.language, requestedLang)
-    ))
-    .get()
+  const requestedTranslation = await getMangaTranslation(db, mangaId, requestedLang)
 
   if (requestedTranslation?.description?.trim()) {
     return {
@@ -71,12 +68,7 @@ export async function resolveMangaDescription(
     }
   }
 
-  const anyTranslation = await db.select({
-    description: mangaTranslations.description
-  })
-    .from(mangaTranslations)
-    .where(eq(mangaTranslations.mangaId, mangaId))
-    .all()
+  const anyTranslation = await listTranslationDescriptions(db, mangaId)
 
   const fallbackTranslation = anyTranslation.find(row => row.description?.trim())
   if (fallbackTranslation?.description?.trim()) {
@@ -88,14 +80,7 @@ export async function resolveMangaDescription(
     }
   }
 
-  const sourceRow = await db.select({
-    sourceId: mangaSources.sourceId,
-    sourceMangaId: mangaSources.sourceMangaId
-  })
-    .from(mangaSources)
-    .where(eq(mangaSources.mangaId, mangaId))
-    .orderBy(asc(mangaSources.syncPriority))
-    .get()
+  const sourceRow = await findHighestPrioritySourceIds(db, mangaId)
 
   if (!sourceRow) {
     return {
@@ -156,9 +141,7 @@ export async function backfillMangaDescription(
   if (resolved.artist?.trim()) patch.artist = resolved.artist.trim()
 
   try {
-    await db.update(manga)
-      .set(patch)
-      .where(and(eq(manga.id, mangaId), isNull(manga.deletedAt)))
+    await updateLiveMangaCredits(db, mangaId, patch)
     return true
   } catch (error) {
     logger.warn('Could not persist synopsis backfill (local D1 FTS may be corrupt)', {

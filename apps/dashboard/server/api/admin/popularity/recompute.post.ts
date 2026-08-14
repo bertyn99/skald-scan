@@ -1,6 +1,6 @@
-import { manga } from '@skald-scan/shared'
-import { isNull } from 'drizzle-orm'
 import { defineEventHandler } from 'h3'
+
+import { listLiveMangaIds } from '../../../queries/manga'
 
 import { dispatchSyncQueueMessage, getSyncQueueRuntimeEnvFromEvent } from '../../../utils/sync-queue'
 import { recomputeMangaPopularityBatch } from '../../../services/popularity/recompute-manga'
@@ -20,11 +20,7 @@ export default defineEventHandler(async (event) => {
 
   let mangaIds = body?.mangaIds
   if (!mangaIds || mangaIds.length === 0) {
-    const rows = await db.select({ id: manga.id })
-      .from(manga)
-      .where(isNull(manga.deletedAt))
-      .all()
-    mangaIds = rows.map(r => r.id)
+    mangaIds = await listLiveMangaIds(db)
   }
 
   if (mangaIds.length <= 20) {

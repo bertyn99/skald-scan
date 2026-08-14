@@ -4,7 +4,7 @@ import {
   buildChapterPageEdgeCacheRequests,
   putMediaEdgeCache,
   purgeMediaEdgeCache,
-  withMediaEdgeCache,
+  withMediaEdgeCache
 } from '../utils/media-cdn-edge-cache'
 
 describe('media-cdn-edge-cache', () => {
@@ -14,7 +14,7 @@ describe('media-cdn-edge-cache', () => {
 
   beforeEach(() => {
     vi.stubGlobal('caches', {
-      default: { match, put, delete: del },
+      default: { match, put, delete: del }
     })
     match.mockReset()
     put.mockReset()
@@ -32,8 +32,8 @@ describe('media-cdn-edge-cache', () => {
         status: 200,
         headers: {
           'Cache-Control': 'public, max-age=31536000, immutable',
-          'Content-Type': 'image/webp',
-        },
+          'Content-Type': 'image/webp'
+        }
       })
     )
 
@@ -68,8 +68,8 @@ describe('media-cdn-edge-cache', () => {
           status: 200,
           headers: {
             'Cache-Control': 'public, max-age=31536000, immutable',
-            'Content-Type': 'image/webp',
-          },
+            'Content-Type': 'image/webp'
+          }
         }),
       { enabled: true, cacheRequest }
     )
@@ -82,7 +82,7 @@ describe('media-cdn-edge-cache', () => {
     const request = new Request('https://dash.test/x')
     const response = new Response('x', {
       status: 200,
-      headers: { 'Cache-Control': 'private, max-age=0' },
+      headers: { 'Cache-Control': 'private, max-age=0' }
     })
 
     await putMediaEdgeCache(request, response)
@@ -95,7 +95,7 @@ describe('media-cdn-edge-cache', () => {
       async () =>
         new Response('x', {
           status: 200,
-          headers: { 'Cache-Control': 'public, max-age=31536000, immutable' },
+          headers: { 'Cache-Control': 'public, max-age=31536000, immutable' }
         }),
       { enabled: false, cacheRequest: new Request('https://dash.test/x') }
     )
@@ -113,7 +113,7 @@ describe('media-cdn-edge-cache', () => {
     )
     expect(requests.length).toBeGreaterThan(10)
     expect(requests[0]?.url).toContain('/api/manga/m1/chapters/c1/pages/2')
-    expect(requests.some((r) => r.url.includes('w=800'))).toBe(true)
+    expect(requests.some(r => r.url.includes('w=800'))).toBe(true)
   })
 
   it('purges via caches.default.delete', async () => {

@@ -41,7 +41,7 @@ export class KvMediaTransformRateLimitStore implements MediaTransformRateLimitSt
       return false
     }
     await this.kv.put(key, String(count + 1), {
-      expirationTtl: Math.max(120, KV_MIN_EXPIRATION_TTL_SECONDS),
+      expirationTtl: Math.max(120, KV_MIN_EXPIRATION_TTL_SECONDS)
     })
     return true
   }

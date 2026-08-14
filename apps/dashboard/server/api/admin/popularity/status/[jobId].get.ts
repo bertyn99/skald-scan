@@ -1,7 +1,6 @@
-import { processedJobs } from '@skald-scan/shared'
-import { eq } from 'drizzle-orm'
 import { createError, defineEventHandler, setResponseHeader } from 'h3'
 
+import { findProcessedJobDetail } from '../../../../queries/jobs'
 import {
   jobTypeLabel,
   parseJobMetadata
@@ -22,16 +21,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const db = useDrizzle(event)
-  const row = await db.select({
-    jobId: processedJobs.jobId,
-    status: processedJobs.status,
-    metadata: processedJobs.metadata,
-    processedAt: processedJobs.processedAt,
-    claimedAt: processedJobs.claimedAt
-  })
-    .from(processedJobs)
-    .where(eq(processedJobs.jobId, jobId))
-    .get()
+  const row = await findProcessedJobDetail(db, jobId)
 
   if (!row) {
     throw createError({ statusCode: 404, statusMessage: 'Job not found' })

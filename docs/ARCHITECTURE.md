@@ -14,7 +14,8 @@ skald-scan/
 │   ├── sources/            @skald-scan/sources: 13-provider manga source library with orchestrator.
 │   └── tmp/                Gitignored reference clones (consumet.ts). Not tracked, not imported.
 ├── docs/                   This file.
-├── alchemy.run.ts          Root IaC: provisions DB (D1), STORAGE (R2), SESSIONS (KV), SYNC_QUEUE (Queue).
+├── infra/                  Alchemy v2 resource units + typed `Infra` handle.
+├── alchemy.run.ts          `Infra.make` composition root.
 ├── turbo.json              Task pipeline (build, lint, test, typecheck, deploy, destroy).
 └── package.json            pnpm workspaces + catalog versions.
 ```
@@ -275,25 +276,27 @@ See [`packages/sources/README.md`](../packages/sources/README.md) for full provi
 
 ## Alchemy / Cloudflare infrastructure
 
-### Root `alchemy.run.ts` — resource provisioning
+### `infra/` + `alchemy.run.ts` — resource provisioning
 
-App: `skald-scan-infra`. Provisions all Cloudflare resources.
+Stack: `skald-scan-infra` (Alchemy v2 typed handle `Infra`). `alchemy.run.ts` is `Infra.make`; resources live in `infra/`. Dashboard `yield* Infra` then `Resource.ref`. Reader `yield* Dashboard` for the admin URL.
 
 | Binding | Resource | Name pattern | Used by |
 |---------|----------|--------------|---------|
-| `db` | D1Database | `skald-scan-${stage}-db` | dashboard, reader |
-| `storage` | R2Bucket | `skald-scan-${stage}-manga` | dashboard, reader |
-| `sessions` | KVNamespace | `skald-scan-${stage}-sessions` | dashboard (bound, unused) |
-| `syncQueue` | Queue | `skald-scan-${stage}-sync-queue` | dashboard |
-| `syncDlq` | Queue (DLQ) | `skald-scan-${stage}-sync-dlq` | dashboard |
+| `db` | D1 Database | `skald-scan-${stage}-db` | dashboard |
+| `storage` | R2 Bucket | `skald-scan-${stage}-manga` | dashboard |
+| `cache` | KV Namespace | `skald-scan-${stage}-cache` | dashboard |
+| `syncControlQueue` | Queue | `skald-scan-${stage}-sync-control-queue` | dashboard |
+| `syncControlDlq` | Queue (DLQ) | `skald-scan-${stage}-sync-control-dlq` | dashboard |
+| `syncDownloadQueue` | Queue | `skald-scan-${stage}-sync-download-queue` | dashboard |
+| `syncDownloadDlq` | Queue (DLQ) | `skald-scan-${stage}-sync-download-dlq` | dashboard |
 
-D1 migrations applied automatically from `packages/shared/drizzle` on deploy.
+D1 migrations applied automatically from `packages/shared/drizzle-d1` on deploy (flat filenames — see ADR 0002 / YGG-17).
 
 ### App-level bindings
 
-**Dashboard**: `DB`, `STORAGE`, `SESSIONS`, `SYNC_QUEUE`. Queue consumer: batchSize 5, maxConcurrency 5, maxRetries 3. Secrets: `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `READER_URL`, `SEED_ADMIN_*`.
+**Dashboard**: `DB`, `STORAGE`, `CACHE`, `SYNC_QUEUE`, `SYNC_DOWNLOAD_QUEUE`. Queue consumers: control `batchSize: 1` / download `batchSize: 5`. Secrets: `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `READER_URL`, `SEED_ADMIN_*`.
 
-**Reader**: `DB`, `STORAGE` only. No secrets, no queue consumer.
+**Reader**: no Cloudflare data bindings (proxy-only). Custom domain `skaldscan.com`.
 
 ---
 
@@ -320,19 +323,19 @@ pnpm build            # turbo build
 pnpm typecheck        # turbo typecheck — run before lint
 pnpm lint             # turbo lint (apps only; shared/sources have no lint script)
 pnpm test             # turbo test — vitest run, non-watch
-pnpm deploy:infra     # root alchemy.run.ts → D1, R2, KV, Queue + migrations
-pnpm deploy:apps      # turbo deploy → alchemy deploy --app <dashboard|reader>
+pnpm deploy:infra     # alchemy.run.ts → D1, R2, KV, Queues + migrations (--stage bertyn)
+pnpm deploy:apps      # turbo deploy → alchemy deploy alchemy.run.ts in each app
 pnpm deploy           # deploy:infra then deploy:apps
 pnpm destroy          # apps first (reader → dashboard), then infra
 ```
 
-CI (`.github/workflows/ci.yml`) runs `lint`, `typecheck`, and `test`. Node 22, pnpm cached. No automated deploy.
+CI (`.github/workflows/ci.yml`) runs `lint`, `typecheck`, and `test`. Node 22, pnpm cached. Deploy to Cloudflare is `.github/workflows/deploy.yml` on `main` (`--stage bertyn`).
 
 ### Environment variables
 
 | Variable | Where | Default |
 |----------|-------|---------|
-| `ALCHEMY_PASSWORD` | Alchemy state encryption | `dev-only-alchemy-password` |
+| `--stage bertyn --profile bertyn` | All alchemy CLI commands | required for live names |
 | `BETTER_AUTH_SECRET` | Dashboard auth | required in prod |
 | `BETTER_AUTH_URL` | Dashboard public URL | `http://localhost:3000` |
 | `READER_URL` | Reader origin (CORS) | `http://localhost:3001` |

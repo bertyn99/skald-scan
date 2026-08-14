@@ -1,18 +1,17 @@
-# Deploy production (Alchemy) on every push to main.
-# No PR preview stages — see https://v1.alchemy.run/guides/ci/
+# Alchemy v2 CI/CD — https://alchemy.run/cloudflare/tutorial/part-5/
 #
-# Required GitHub Actions secrets (Settings → Secrets and variables → Actions):
-#   ALCHEMY_PASSWORD
-#   ALCHEMY_STATE_TOKEN          # openssl rand -base64 32
-#   CLOUDFLARE_API_TOKEN
-#   CLOUDFLARE_ACCOUNT_ID
-#   CLOUDFLARE_EMAIL
-#   BETTER_AUTH_SECRET
-#   BETTER_AUTH_URL              # https://admin.skaldscan.com
-#   READER_URL                   # https://skaldscan.com
-#   SEED_ADMIN_EMAIL             # optional bootstrap
-#   SEED_ADMIN_PASSWORD
-#   SEED_ADMIN_NAME
+# Stages:
+#   pull request → pr-{number}  (isolated preview, destroyed on close)
+#   push to main → prod
+#
+# Cloudflare credentials are minted by `stacks/github.ts` (laptop, --profile admin)
+# and stored as repository Actions secrets. App secrets (Better Auth URLs)
+# live on the GitHub Environment `prod` — the deploy job selects `prod` or
+# `preview` from STAGE so PR previews never read production URLs.
+#
+# One-time setup:
+#   alchemy login --profile admin
+#   pnpm deploy:github
 
 name: Deploy
 
@@ -20,13 +19,87 @@ on:
   push:
     branches:
       - main
+  pull_request:
+    types: [opened, reopened, synchronize, closed]
+  workflow_dispatch:
 
 concurrency:
-  group: deploy-main
+  group: deploy-${{ github.ref }}
   cancel-in-progress: false
+
+env:
+  STAGE: >-
+    ${{ github.event_name == 'pull_request'
+      && format('pr-{0}', github.event.number)
+      || (github.ref == 'refs/heads/main' && 'prod' || github.ref_name) }}
 
 jobs:
   deploy:
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    environment: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && 'prod' || 'preview' }}
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v5
+
+      - name: Install Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install
+
+      - name: Deploy infra
+        run: pnpm exec alchemy deploy alchemy.run.ts --stage ${{ env.STAGE }} --yes
+        env:
+          CI: true
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PULL_REQUEST: ${{ github.event.number }}
+          GITHUB_SHA: ${{ github.sha }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Deploy dashboard
+        working-directory: apps/dashboard
+        run: pnpm exec alchemy deploy alchemy.run.ts --stage ${{ env.STAGE }} --yes
+        env:
+          CI: true
+          NODE_OPTIONS: --max-old-space-size=8192
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
+          BETTER_AUTH_URL: ${{ env.STAGE == 'prod' && secrets.BETTER_AUTH_URL || '' }}
+          READER_URL: ${{ env.STAGE == 'prod' && secrets.READER_URL || '' }}
+          SEED_ADMIN_EMAIL: ${{ secrets.SEED_ADMIN_EMAIL }}
+          SEED_ADMIN_PASSWORD: ${{ secrets.SEED_ADMIN_PASSWORD }}
+          SEED_ADMIN_NAME: ${{ secrets.SEED_ADMIN_NAME }}
+          PULL_REQUEST: ${{ github.event.number }}
+          GITHUB_SHA: ${{ github.sha }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Deploy reader
+        working-directory: apps/reader
+        run: pnpm exec alchemy deploy alchemy.run.ts --stage ${{ env.STAGE }} --yes
+        env:
+          CI: true
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          BETTER_AUTH_URL: ${{ env.STAGE == 'prod' && secrets.BETTER_AUTH_URL || '' }}
+          READER_URL: ${{ env.STAGE == 'prod' && secrets.READER_URL || '' }}
+          PULL_REQUEST: ${{ github.event.number }}
+          GITHUB_SHA: ${{ github.sha }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  cleanup:
+    if: github.event_name == 'pull_request' && github.event.action == 'closed'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -46,21 +119,36 @@ jobs:
       - name: Install dependencies
         run: pnpm install
 
-      - name: Deploy infra + apps
-        # Matches local production profile (stage = bertyn). Do not use --stage prod —
-        # that would provision a parallel set of resources.
-        run: pnpm deploy
+      - name: Safety check
+        run: |
+          if [ "${{ env.STAGE }}" = "prod" ] || [ "${{ env.STAGE }}" = "bertyn" ]; then
+            echo "ERROR: Cannot destroy production stage in cleanup job"
+            exit 1
+          fi
+
+      - name: Destroy preview (reader)
+        working-directory: apps/reader
+        run: pnpm exec alchemy destroy alchemy.run.ts --stage ${{ env.STAGE }} --yes
         env:
-          NODE_OPTIONS: --max-old-space-size=8192
-          ALCHEMY_PASSWORD: ${{ secrets.ALCHEMY_PASSWORD }}
-          ALCHEMY_STATE_TOKEN: ${{ secrets.ALCHEMY_STATE_TOKEN }}
+          CI: true
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_EMAIL: ${{ secrets.CLOUDFLARE_EMAIL }}
-          BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
-          BETTER_AUTH_URL: ${{ secrets.BETTER_AUTH_URL }}
-          READER_URL: ${{ secrets.READER_URL }}
-          SEED_ADMIN_EMAIL: ${{ secrets.SEED_ADMIN_EMAIL }}
-          SEED_ADMIN_PASSWORD: ${{ secrets.SEED_ADMIN_PASSWORD }}
-          SEED_ADMIN_NAME: ${{ secrets.SEED_ADMIN_NAME }}
-          GITHUB_SHA: ${{ github.sha }}
+          PULL_REQUEST: ${{ github.event.number }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Destroy preview (dashboard)
+        working-directory: apps/dashboard
+        run: pnpm exec alchemy destroy alchemy.run.ts --stage ${{ env.STAGE }} --yes
+        env:
+          CI: true
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PULL_REQUEST: ${{ github.event.number }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Destroy preview (infra)
+        run: pnpm exec alchemy destroy alchemy.run.ts --stage ${{ env.STAGE }} --yes
+        env:
+          CI: true
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

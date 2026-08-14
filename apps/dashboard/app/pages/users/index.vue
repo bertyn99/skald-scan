@@ -7,8 +7,14 @@
 
     <UPageBody class="space-y-6">
       <UCard variant="subtle">
-        <form class="flex items-end gap-3" @submit.prevent="inviteUser">
-          <UFormField label="Email" class="grow">
+        <form
+          class="flex items-end gap-3"
+          @submit.prevent="inviteUser"
+        >
+          <UFormField
+            label="Email"
+            class="grow"
+          >
             <UInput
               v-model="inviteEmail"
               type="email"
@@ -27,8 +33,15 @@
         </form>
       </UCard>
 
-      <div v-if="pending" class="space-y-2">
-        <USkeleton v-for="i in 5" :key="i" class="h-14 rounded-lg" />
+      <div
+        v-if="pending"
+        class="space-y-2"
+      >
+        <USkeleton
+          v-for="i in 5"
+          :key="i"
+          class="h-14 rounded-lg"
+        />
       </div>
 
       <UAlert
@@ -49,7 +62,11 @@
         variant="subtle"
       />
 
-      <UCard v-else variant="subtle" :ui="{ body: 'p-0 sm:p-0' }">
+      <UCard
+        v-else
+        variant="subtle"
+        :ui="{ body: 'p-0 sm:p-0' }"
+      >
         <UTable
           :data="userList"
           :columns="columns"
@@ -76,7 +93,7 @@ interface UserRow {
   imageUrl: string | null
   createdAt: number | null
   disabled: boolean
-  }
+}
 
 const UAvatar = resolveComponent('UAvatar')
 const UBadge = resolveComponent('UBadge')
@@ -119,7 +136,7 @@ const columns: TableColumn<UserRow>[] = [
       icon: row.original.disabled ? 'i-lucide-toggle-left' : 'i-lucide-toggle-right',
       color: row.original.disabled ? 'neutral' : 'success',
       onClick: () => toggleDisableUser(row.original)
-    }),
+    })
   },
   {
     accessorKey: 'createdAt',
@@ -134,7 +151,7 @@ const columns: TableColumn<UserRow>[] = [
       onSelect: (item: { value?: string }) => {
         if (item.value) changeRole(row.original.id, item.value)
       }
-    }, () => h(UButton, { variant: 'ghost', size: 'xs', icon: 'i-lucide-more-horizontal', 'aria-label': 'Change role' }))
+    }, () => h(UButton, { 'variant': 'ghost', 'size': 'xs', 'icon': 'i-lucide-more-horizontal', 'aria-label': 'Change role' }))
   }
 ]
 

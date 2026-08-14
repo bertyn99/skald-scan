@@ -20,7 +20,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const session = await auth.api.getSession({
-    headers: new Headers(headerEntries),
+    headers: new Headers(headerEntries)
   })
 
   event.context.authSession = session

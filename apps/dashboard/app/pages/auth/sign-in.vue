@@ -138,7 +138,7 @@ const errorMessage = ref('')
 
 function resolveAuthErrorMessage(error: unknown): string {
   if (error && typeof error === 'object') {
-    const record = error as { message?: string; code?: string }
+    const record = error as { message?: string, code?: string }
     if (record.message) {
       return record.message
     }

@@ -1,7 +1,9 @@
 import type { SetMangaLanguagesRequest } from '@skald-scan/shared'
-import { manga, mangaSources, parseLanguageList, SyncStatus } from '@skald-scan/shared'
-import { and, eq, isNull } from 'drizzle-orm'
+import { parseLanguageList, SyncStatus } from '@skald-scan/shared'
 import { createError, defineEventHandler } from 'h3'
+
+import { findLiveMangaId } from '../../../queries/manga'
+import { updateSourceRowById } from '../../../queries/sources'
 
 import { getPrimarySourceRow, useDrizzle, readEventParam, readEventBody, requireAdminRole } from '../../../utils/storage'
 import { logger } from '../../../utils/logger'
@@ -26,10 +28,7 @@ export default defineEventHandler(async (event) => {
   const db = useDrizzle(event)
 
   // Ensure manga exists and is not deleted.
-  const target = await db.select({ id: manga.id })
-    .from(manga)
-    .where(and(eq(manga.id, mangaId), isNull(manga.deletedAt)))
-    .get()
+  const target = await findLiveMangaId(db, mangaId)
   if (!target) {
     throw createError({ statusCode: 404, statusMessage: 'Manga not found' })
   }
@@ -44,13 +43,11 @@ export default defineEventHandler(async (event) => {
   const oldLanguages = sourceRow.languages
   const oldSyncStatus = sourceRow.syncStatus
 
-  await db.update(mangaSources)
-    .set({
-      languages: languagesJson,
-      syncStatus: SyncStatus.Syncing,
-      lastError: null
-    })
-    .where(eq(mangaSources.id, sourceRow.id))
+  await updateSourceRowById(db, sourceRow.id, {
+    languages: languagesJson,
+    syncStatus: SyncStatus.Syncing,
+    lastError: null
+  })
 
   try {
     await dispatchSyncQueueMessage(
@@ -69,12 +66,10 @@ export default defineEventHandler(async (event) => {
       sourceId: sourceRow.sourceId,
       error: error instanceof Error ? error.message : String(error)
     })
-    await db.update(mangaSources)
-      .set({
-        languages: oldLanguages,
-        syncStatus: oldSyncStatus
-      })
-      .where(eq(mangaSources.id, sourceRow.id))
+    await updateSourceRowById(db, sourceRow.id, {
+      languages: oldLanguages,
+      syncStatus: oldSyncStatus
+    })
     throw createError({ statusCode: 500, statusMessage: 'Failed to queue sync job' })
   }
 

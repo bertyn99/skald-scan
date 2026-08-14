@@ -1,7 +1,6 @@
-import { users } from '@skald-scan/shared'
-import { desc } from 'drizzle-orm'
 import { defineEventHandler } from 'h3'
 
+import { listAdminUsers } from '../../../queries/auth'
 import { useDrizzle, requireAdminRole } from '../../../utils/storage'
 
 export default defineEventHandler(async (event) => {
@@ -13,18 +12,7 @@ export default defineEventHandler(async (event) => {
   // SELECTs unsafe at scale. Admin UI supports cursor pagination when needed.
   const ADMIN_USERS_LIMIT = 200
 
-  const allUsers = await db.select({
-    id: users.id,
-    email: users.email,
-    name: users.name,
-    role: users.role,
-    imageUrl: users.imageUrl,
-    createdAt: users.createdAt
-  })
-    .from(users)
-    .orderBy(desc(users.createdAt))
-    .limit(ADMIN_USERS_LIMIT)
-    .all()
+  const allUsers = await listAdminUsers(db, ADMIN_USERS_LIMIT)
 
   return { users: allUsers }
 })

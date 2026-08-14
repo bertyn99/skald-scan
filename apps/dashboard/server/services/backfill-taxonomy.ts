@@ -1,6 +1,3 @@
-import { manga } from '@skald-scan/shared'
-import { and, eq, inArray, isNull } from 'drizzle-orm'
-
 import { claimQueueJob, completeQueueJob, failQueueJob } from '../utils/queue-jobs'
 import type { BackfillTaxonomyQueueMessage } from '../utils/storage'
 import type { QueueHandlerEnv } from '../utils/handler-registry'

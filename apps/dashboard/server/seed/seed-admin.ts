@@ -1,6 +1,6 @@
-import { UserRole, users } from '@skald-scan/shared'
-import { eq } from 'drizzle-orm'
+import { UserRole } from '@skald-scan/shared'
 
+import { findUserByEmail, promoteUserToAdmin } from '../queries/auth'
 import { type D1Binding, useDrizzle } from '../utils/drizzle'
 import { createAuth } from '../utils/auth'
 import { type SeedAdminCredentialSource, type SeedAdminPayload, resolveSeedAdminCredentials } from './credentials'
@@ -26,13 +26,7 @@ export async function ensureSeedAdmin(
   const db = useDrizzle(env.DB)
   const auth = createAuth(env)
 
-  const existing = await db.select({
-    id: users.id,
-    role: users.role
-  })
-    .from(users)
-    .where(eq(users.email, credentials.email))
-    .get()
+  const existing = await findUserByEmail(db, credentials.email)
 
   if (existing) {
     if (existing.role === UserRole.Admin) {
@@ -43,13 +37,7 @@ export async function ensureSeedAdmin(
       }
     }
 
-    await db.update(users)
-      .set({
-        role: UserRole.Admin,
-        emailVerified: true,
-        updatedAt: new Date()
-      })
-      .where(eq(users.id, existing.id))
+    await promoteUserToAdmin(db, existing.id)
 
     return {
       status: 'promoted',
@@ -71,13 +59,7 @@ export async function ensureSeedAdmin(
 
   const userId = signUp.user.id
 
-  await db.update(users)
-    .set({
-      role: UserRole.Admin,
-      emailVerified: true,
-      updatedAt: new Date()
-    })
-    .where(eq(users.id, userId))
+  await promoteUserToAdmin(db, userId)
 
   return {
     status: 'created',

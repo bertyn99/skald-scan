@@ -9,7 +9,10 @@ defineProps<{
 </script>
 
 <template>
-  <section v-if="manga.length > 0" class="space-y-3">
+  <section
+    v-if="manga.length > 0"
+    class="space-y-3"
+  >
     <div class="flex items-center justify-between gap-3">
       <h2 class="font-display text-lg font-semibold text-highlighted">
         {{ title }}

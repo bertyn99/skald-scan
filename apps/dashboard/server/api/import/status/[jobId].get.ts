@@ -1,7 +1,6 @@
-import { processedJobs } from '@skald-scan/shared'
-import { eq } from 'drizzle-orm'
 import { createError, defineEventHandler, getRouterParam } from 'h3'
 
+import { findProcessedJobStatus } from '../../../queries/jobs'
 import { parseJobErrorFromMetadata } from '../../../utils/format-job-error'
 import { useDrizzle, requireAdminRole } from '../../../utils/storage'
 
@@ -14,15 +13,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const db = useDrizzle(event)
-
-  const job = await db.select({
-    jobId: processedJobs.jobId,
-    status: processedJobs.status,
-    metadata: processedJobs.metadata
-  })
-    .from(processedJobs)
-    .where(eq(processedJobs.jobId, jobId))
-    .get()
+  const job = await findProcessedJobStatus(db, jobId)
 
   if (!job) {
     return { status: 'queued' as const }

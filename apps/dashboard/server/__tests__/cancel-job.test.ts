@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, it } from 'vitest'
 
 import cancelJobHandler from '../api/admin/jobs/[jobId]/cancel.post'
 

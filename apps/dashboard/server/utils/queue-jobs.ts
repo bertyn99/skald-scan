@@ -1,9 +1,11 @@
-import { mangaSources, processedJobs, ProcessedJobStatus } from '@skald-scan/shared'
-import { and, asc, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm'
+import { processedJobs, ProcessedJobStatus } from '@skald-scan/shared'
+import { and, desc, eq, inArray, sql } from 'drizzle-orm'
 import { formatJobError } from './format-job-error'
 import { buildJobClaimMetadata, parseJobMetadata, type ParsedJobMetadata } from './parse-job-metadata'
 import { type D1Binding, useDrizzle } from './drizzle'
 import type { SyncQueueMessage } from './storage'
+
+export { getPrimarySourceRow } from '../queries/sources'
 
 export type ProcessedJobStatusValue = `${ProcessedJobStatus}`
 
@@ -29,7 +31,7 @@ export function isJobClaimStale(
 export async function findJobsForChapter(
   database: D1Binding,
   chapterId: string,
-  statuses: ProcessedJobStatusValue[] = [
+  statuses: ProcessedJobStatus[] = [
     ProcessedJobStatus.Processing,
     ProcessedJobStatus.Failed,
     ProcessedJobStatus.Cancelled
@@ -95,45 +97,6 @@ export async function findProcessingJobsForChapter(
 ): Promise<Array<{ jobId: string, claimedAt: Date | number | null, type: string }>> {
   const jobs = await findJobsForChapter(database, chapterId, [ProcessedJobStatus.Processing])
   return jobs.map(({ jobId, claimedAt, type }) => ({ jobId, claimedAt, type }))
-}
-
-/**
- * Returns the canonical source row for a manga, with syncPriority-aware fallback.
- *
- * 1. Try the row with the lowest non-null syncPriority.
- * 2. If none, fall back to the most recently synced source row.
- * 3. Returns null when no source row exists for this manga at all.
- *
- * Prevents mangas from becoming unmanageable when their primary source row
- * is deleted. Routes that previously filtered WHERE isPrimary = true should
- * use this helper instead.
- */
-export const getPrimarySourceRow = async (
-  db: ReturnType<typeof useDrizzle>,
-  mangaId: string
-): Promise<typeof mangaSources.$inferSelect | null> => {
-  // Try the highest-priority source (lowest syncPriority value).
-  const primary = await db.select()
-    .from(mangaSources)
-    .where(and(
-      eq(mangaSources.mangaId, mangaId),
-      isNotNull(mangaSources.syncPriority)
-    ))
-    .orderBy(asc(mangaSources.syncPriority))
-    .limit(1)
-    .get()
-
-  if (primary) return primary
-
-  // Fall back to the most recently synced source row for this manga.
-  const fallback = await db.select()
-    .from(mangaSources)
-    .where(eq(mangaSources.mangaId, mangaId))
-    .orderBy(desc(mangaSources.lastSyncedAt))
-    .limit(1)
-    .get()
-
-  return fallback ?? null
 }
 
 export type JobClaimContext = {
@@ -256,9 +219,9 @@ export const failQueueJob = async (
     .where(eq(processedJobs.jobId, jobId))
 }
 
-export type CancelQueueJobResult =
-  | { ok: true, metadata: ParsedJobMetadata }
-  | { ok: false, reason: 'not_found' | 'not_processing' }
+export type CancelQueueJobResult
+  = | { ok: true, metadata: ParsedJobMetadata }
+    | { ok: false, reason: 'not_found' | 'not_processing' }
 
 /**
  * Mark a stuck `processing` job as cancelled so workers stop treating it as active.

@@ -1,7 +1,7 @@
-import { ChapterStatus, chapters } from '@skald-scan/shared'
-import { and, count, eq, lt } from 'drizzle-orm'
+import { ChapterStatus } from '@skald-scan/shared'
 import { createError, defineEventHandler } from 'h3'
 
+import { countStuckProcessingChapters, listChapterStatusCounts } from '../../../queries/chapters'
 import {
   getPrimarySourceRow,
   useDrizzle,
@@ -26,17 +26,10 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, statusMessage: 'Sync status not found for this manga' })
   }
 
-  const statusRows = await db.select({
-    status: chapters.status,
-    count: count()
-  })
-    .from(chapters)
-    .where(eq(chapters.mangaId, mangaId))
-    .groupBy(chapters.status)
-    .all()
+  const statusRows = await listChapterStatusCounts(db, mangaId)
 
   const byStatus = new Map(
-    statusRows.map(row => [row.status ?? ChapterStatus.Available, Number(row.count) || 0])
+    statusRows.map(row => [row.status ?? ChapterStatus.Available, row.count])
   )
 
   const available = byStatus.get(ChapterStatus.Available) ?? 0
@@ -44,16 +37,7 @@ export default defineEventHandler(async (event) => {
   const unavailable = byStatus.get(ChapterStatus.Unavailable) ?? 0
 
   const stuckCutoff = new Date(Date.now() - STUCK_JOB_CUTOFF_MS)
-  const stuckRow = await db.select({ count: count() })
-    .from(chapters)
-    .where(and(
-      eq(chapters.mangaId, mangaId),
-      eq(chapters.status, ChapterStatus.Processing),
-      lt(chapters.updatedAt, stuckCutoff)
-    ))
-    .get()
-
-  const stuckProcessing = Number(stuckRow?.count) || 0
+  const stuckProcessing = await countStuckProcessingChapters(db, mangaId, stuckCutoff)
 
   return {
     ...sync,

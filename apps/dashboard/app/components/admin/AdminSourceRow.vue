@@ -62,7 +62,10 @@
 
     <!-- Right section: actions -->
     <div class="flex items-center gap-2 shrink-0">
-      <div v-if="syncPriority !== null" class="flex items-center gap-1">
+      <div
+        v-if="syncPriority !== null"
+        class="flex items-center gap-1"
+      >
         <UButton
           size="xs"
           variant="ghost"

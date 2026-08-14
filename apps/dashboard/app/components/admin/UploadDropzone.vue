@@ -19,16 +19,25 @@
       @change="onFileSelect"
     >
     <div class="mx-auto mb-3 flex size-12 items-center justify-center bg-default ring ring-default clip-cut-sm">
-      <UIcon name="i-lucide-upload" class="size-5 text-muted" />
+      <UIcon
+        name="i-lucide-upload"
+        class="size-5 text-muted"
+      />
     </div>
     <p class="text-sm text-toned">
       Drag and drop a file here, or
       <span class="text-primary font-medium">browse</span>
     </p>
-    <p v-if="maxSize" class="text-xs text-muted mt-1.5 tabular-nums">
+    <p
+      v-if="maxSize"
+      class="text-xs text-muted mt-1.5 tabular-nums"
+    >
       Max size: {{ formatBytes(maxSize) }}
     </p>
-    <p v-if="selectedFile" class="text-sm mt-3 font-medium text-highlighted tabular-nums">
+    <p
+      v-if="selectedFile"
+      class="text-sm mt-3 font-medium text-highlighted tabular-nums"
+    >
       {{ selectedFile.name }} ({{ formatBytes(selectedFile.size) }})
     </p>
   </div>

@@ -1,7 +1,7 @@
-import { manga, processedJobs } from '@skald-scan/shared'
-import { and, eq, isNull } from 'drizzle-orm'
 import { createError, defineEventHandler } from 'h3'
 
+import { findProcessedJobById } from '../../../queries/jobs'
+import { findLiveMangaId } from '../../../queries/manga'
 import { parseJobErrorFromMetadata } from '../../../utils/format-job-error'
 import type { FallbackCandidatePayload } from '../../../utils/fallback-score'
 import {
@@ -53,22 +53,13 @@ export default defineEventHandler(async (event) => {
 
   const db = useDrizzle(event)
 
-  const mangaRow = await db.select({ id: manga.id })
-    .from(manga)
-    .where(and(eq(manga.id, mangaId), isNull(manga.deletedAt)))
-    .get()
+  const mangaRow = await findLiveMangaId(db, mangaId)
 
   if (!mangaRow) {
     throw createError({ statusCode: 404, statusMessage: 'Manga not found' })
   }
 
-  const job = await db.select({
-    status: processedJobs.status,
-    metadata: processedJobs.metadata
-  })
-    .from(processedJobs)
-    .where(eq(processedJobs.jobId, jobId))
-    .get()
+  const job = await findProcessedJobById(db, jobId)
 
   if (!job) {
     return {

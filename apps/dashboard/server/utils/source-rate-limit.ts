@@ -65,10 +65,10 @@ export class KvSourceRateLimitStore implements SourceRateLimitStore {
   async setCooldown(sourceId: string, seconds: number): Promise<void> {
     const ttlSeconds = Math.max(seconds, KV_MIN_EXPIRATION_TTL_SECONDS)
     const value: CooldownValue = {
-      blockedUntil: Date.now() + seconds * 1000,
+      blockedUntil: Date.now() + seconds * 1000
     }
     await this.kv.put(cooldownKey(sourceId), JSON.stringify(value), {
-      expirationTtl: ttlSeconds,
+      expirationTtl: ttlSeconds
     })
   }
 

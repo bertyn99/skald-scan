@@ -1,11 +1,9 @@
-import { manga } from '@skald-scan/shared'
-import { and, eq, inArray, isNull } from 'drizzle-orm'
-
 import { claimQueueJob, completeQueueJob, failQueueJob } from '../utils/queue-jobs'
 import type { RecomputeMangaScoresQueueMessage } from '../utils/storage'
 import type { QueueHandlerEnv } from '../utils/handler-registry'
 import { invalidateEngagementCaches } from '../utils/nitro-cache'
 import { useDrizzle } from '../utils/drizzle'
+import { listLiveMangaIdsIn } from '../queries/manga'
 import { recomputeMangaPopularityBatch } from './popularity/recompute-manga'
 
 export async function handleRecomputeMangaScores(
@@ -18,15 +16,9 @@ export async function handleRecomputeMangaScores(
 
   const db = useDrizzle(env.DB)
   try {
-    const existing = await db.select({ id: manga.id })
-      .from(manga)
-      .where(and(
-        inArray(manga.id, message.mangaIds),
-        isNull(manga.deletedAt)
-      ))
-      .all()
+    const existing = await listLiveMangaIdsIn(db, message.mangaIds)
 
-    const updated = await recomputeMangaPopularityBatch(db, existing.map(r => r.id))
+    const updated = await recomputeMangaPopularityBatch(db, existing)
     await invalidateEngagementCaches()
     await completeQueueJob(env.DB, message.jobId, { updated })
   } catch (error) {

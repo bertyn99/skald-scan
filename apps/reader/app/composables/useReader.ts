@@ -1,14 +1,3 @@
-interface ReaderState {
-  mangaId: string
-  chapterId: string
-  totalPages: number
-  currentPage: number
-  chapterNumber: number
-  chapterTitle: string
-  prevChapterId: string | null
-  nextChapterId: string | null
-}
-
 export function useReader() {
   const currentPage = ref(1)
   const totalPages = ref(0)

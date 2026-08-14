@@ -18,6 +18,12 @@ server/api/
 server/middleware/auth.ts       Runs on everything except /api/auth/**. Sets context.auth + context.authSession.
 server/plugins/queue-handler.ts Nitro hook `cloudflare:queue`. Handles import-manga | sync-chapters |
                                 download-pages | extract-zip | resolve-fallback.
+server/queries/                 All Drizzle access. Handlers/services call these; do not add new db.select/insert/update in API routes.
+  auth.ts                       Auth-only `db.query` (RQB v1 object `where`). Counts/updates stay SQL-builder.
+  manga.ts / catalog.ts / chapters.ts / pages.ts
+  sources.ts / jobs.ts / stats.ts
+  library.ts / progress.ts / preferences.ts
+  popularity.ts / taxonomy.ts / engagement.ts
 server/services/                Queue worker implementations. Each checks processed_jobs for idempotency.
 server/tasks/                   Nitro tasks: sync-chapters (scheduled cron), seed-admin.
 server/utils/storage.ts         Binding accessors + auth gates + readEventBody/Query/Param. USE THESE.
@@ -29,6 +35,8 @@ lib/auth.ts                     Browser Better Auth client (basePath: '/api/auth
 ```
 
 ## Contracts an agent dropped here must follow
+
+**Query layer**: Drizzle lives in `server/queries/`. Catalog/library stay SQL-builder (ADR 0002). Auth **reads** use v1 RQB: `db.query.users.findFirst({ where: { email } })` — not `where: eq(users.email, …)` on `db.query`. SQLite selects still terminate with `.get()` / `.all()`; inserts that need a row use `.returning()`.
 
 **Never reach into `event.context.cloudflare.env.X` directly.** Go through `server/utils/storage.ts`:
 

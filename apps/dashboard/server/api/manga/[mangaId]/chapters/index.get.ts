@@ -1,7 +1,6 @@
-import { chapters } from '@skald-scan/shared'
-import { and, asc, eq } from 'drizzle-orm'
 import { createError, defineEventHandler, setResponseHeader } from 'h3'
 
+import { listChaptersForManga } from '../../../../queries/chapters'
 import { assertMangaReadable } from '../../../../utils/catalog-visibility'
 import { useDrizzle, readEventParam, readEventQuery } from '../../../../utils/storage'
 
@@ -29,26 +28,11 @@ export default defineEventHandler(async (event) => {
   }
 
   const db = useDrizzle(event)
-
-  const whereClause = lang
-    ? and(eq(chapters.mangaId, mangaId), eq(chapters.language, lang))
-    : eq(chapters.mangaId, mangaId)
-
-  const items = await db.select({
-    id: chapters.id,
-    title: chapters.title,
-    chapterNumber: chapters.chapterNumber,
-    language: chapters.language,
-    pagesCount: chapters.pagesCount,
-    status: chapters.status,
-    createdAt: chapters.createdAt
+  const items = await listChaptersForManga(db, mangaId, {
+    lang: lang || undefined,
+    limit,
+    offset
   })
-    .from(chapters)
-    .where(whereClause)
-    .orderBy(asc(chapters.chapterNumber))
-    .limit(limit)
-    .offset(offset)
-    .all()
 
   setResponseHeader(event, 'Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=600')
   if (lang) {

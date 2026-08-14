@@ -24,11 +24,12 @@ Search uses **FTS5** virtual tables (`manga_fts`, `manga_translations_fts`) main
 
 | Store | Cloudflare resource | Binding name | Provisioned in | Holds | Used by |
 |-------|---------------------|--------------|----------------|-------|---------|
-| **D1** | `skald-scan-<stage>-db` | `DB` | Root `alchemy.run.ts` | All SQLite tables: auth, catalog, library, `processed_jobs`, FTS5 virtual tables | Dashboard (read/write). Reader (bound, unused) |
-| **R2** | `skald-scan-<stage>-manga` | `STORAGE` | Root `alchemy.run.ts` | Page images (`.webp`), cover images, temp upload ZIPs/CBZs, optional resize variants | Dashboard (read/write). Reader (bound, unused) |
-| **KV** | `skald-scan-<stage>-sessions` | `SESSIONS` | Root `alchemy.run.ts` | *(empty — reserved)* | Dashboard (bound, unused). Sessions persist in D1 via Better Auth |
-| **Queue** | `skald-scan-<stage>-sync-queue` | `SYNC_QUEUE` | Root `alchemy.run.ts` | Sync pipeline messages: `import-manga`, `sync-chapters`, `download-pages`, `extract-zip`, `resolve-fallback` | Dashboard consumer (`batchSize: 5`, `maxConcurrency: 5`, `maxRetries: 3`) |
-| **Queue DLQ** | `skald-scan-<stage>-sync-dlq` | *(attached to sync queue)* | Root `alchemy.run.ts` | Intended for exhausted retries | **No consumer bound** — terminal failures are acked; ops use `processed_jobs` |
+| **D1** | `skald-scan-<stage>-db` | `DB` | Root `alchemy.run.ts` | All SQLite tables: auth, catalog, library, `processed_jobs`, FTS5 virtual tables | Dashboard (read/write) |
+| **R2** | `skald-scan-<stage>-manga` | `STORAGE` | Root `alchemy.run.ts` | Page images (`.webp`), cover images, temp upload ZIPs/CBZs, optional resize variants | Dashboard (read/write) |
+| **KV** | `skald-scan-<stage>-cache` | `CACHE` | Root `alchemy.run.ts` | Auth rate limits + catalog list cache | Dashboard |
+| **Control queue** | `skald-scan-<stage>-sync-control-queue` | `SYNC_QUEUE` | Root `alchemy.run.ts` | `import-manga`, `sync-chapters`, `resolve-fallback`, taxonomy jobs | Dashboard consumer (`batchSize: 1`, `maxConcurrency: 3`) |
+| **Download queue** | `skald-scan-<stage>-sync-download-queue` | `SYNC_DOWNLOAD_QUEUE` | Root `alchemy.run.ts` | `download-pages`, `extract-zip` | Dashboard consumer (`batchSize: 5`, `maxConcurrency: 20`) |
+| **Queue DLQs** | `skald-scan-<stage>-sync-*-dlq` | *(consumers on dashboard Worker)* | Root `alchemy.run.ts` | Exhausted retries | Dashboard DLQ consumers (`maxRetries: 0`) |
 
 **Access pattern.** Server code never reads `event.context.cloudflare.env` directly. Use typed helpers in `apps/dashboard/server/utils/storage.ts`: `getDatabaseFromEvent`, `getStorageFromEvent`, `getSyncQueueFromEvent`.
 
@@ -874,8 +875,7 @@ Admin import UI (`ImportCoverImage.vue`) calls `externalCoverProxyUrl()` — nev
 |------|-------|
 | **Legacy `manga_dex_sync`** | Table still exists; `manga_sources` is source-of-truth. Drop after full migration confidence. |
 | **`manga_dex_id` / `manga_dex_chapter_id`** | MangaDex-specific columns on canonical tables; newer code uses `manga_sources` / `source_chapter_id`. |
-| **KV `SESSIONS` binding** | Provisioned and bound but unused; sessions live in D1 via Better Auth. |
-| **Reader `DB` / `STORAGE`** | Bound in reader Alchemy config; page images are served via dashboard media CDN proxy (`/api/pages` → dashboard). |
+| **Reader data bindings** | Reader stack is proxy-only (no D1/R2). Page images go through `/api/pages` → dashboard media CDN. |
 | **`pages` uniqueness** | No UNIQUE (`chapter_id`, `page_number`); relies on worker discipline and `onConflictDoNothing`. |
 | **`progress_percent`** | Column exists but PUT handler does not update it. |
 | **Metadata refresh bound** | `last_metadata_refresh_at` on `manga_sources` is populated but `handleSyncChapters` does not yet implement the ≤1/day metadata refresh path described in shared AGENTS.md. |
@@ -896,7 +896,7 @@ Approximate Cloudflare platform limits and skald-scan-specific bottlenecks. Tune
 | D1 database size | 10 GB (paid) | All catalog + auth + jobs in one DB | Large libraries + `processed_jobs` growth need retention policy |
 | D1 reads/writes per Worker invocation | Time + subrequest caps | Sync/download loop many rows + R2 puts | Long series may hit Worker CPU; queue splits work per chapter |
 | D1 bound parameters | ~100 per statement | Chapter insert chunks of 6; page chunks of 10; purge chunks of 90 ids | Safe for bulk sync; very large batches need more chunking |
-| Queue throughput | Consumer `maxConcurrency: 5`, `batchSize: 5` | Parallel chapter downloads | Increase cautiously — provider rate limits |
+| Queue throughput | Control `maxConcurrency: 3` / download `20` | Parallel chapter downloads on the download queue | Increase download concurrency cautiously — provider rate limits |
 | Queue retries | `maxRetries: 3` + DLQ | Exponential backoff 30s–120s | Transient provider failures recover; permanent failures need ops |
 | Scheduled sync fan-out | `MAX_MANGA_PER_RUN = 5`, interval 30 min | At most 5 `sync-chapters` jobs per cron tick | Full library refresh time scales with manga count ÷ 5 × 30 min |
 | R2 object count | Very large per bucket | One object per page + cover + optional variants | Storage cost dominates at scale |
@@ -917,7 +917,7 @@ Distilled from Cloudflare docs and current binding usage — not a separate runb
 
 | Issue | Recommendation |
 |-------|----------------|
-| **KV `SESSIONS` bound but unused** | Remove from IaC, or repurpose as `CACHE` for hot catalog JSON (60–120s TTL). Do not move Better Auth sessions to KV — D1 is correct for revocation consistency. |
+| **KV `CACHE`** | Used for auth rate limits + catalog list cache. Sessions stay in D1 via Better Auth (do not move them to KV). |
 | **DLQ provisioned but bypassed** | `queue-handler.ts` acks terminal failures instead of dead-lettering. Add DLQ consumer or stop acking after max retries. |
 | **Media CDN** | Dashboard-only jSquash transforms; allowlisted query params + per-IP rate limit. See [IMAGE-CDN.md](./IMAGE-CDN.md). |
 
@@ -929,7 +929,7 @@ Distilled from Cloudflare docs and current binding usage — not a separate runb
 
 **Queues** — Raise `maxConcurrency` from 5 toward 15–25; throttle `sync-chapters` fan-out; split `download-pages` per-page for retry granularity. Keep Queues over Workflows for chapter fan-out — Workflows only worth it for per-manga import orchestration with admin-visible status. See [QUEUE-DEEP-DIVE.md](./QUEUE-DEEP-DIVE.md).
 
-**Workers** — Set `limits.cpu_ms: 300000` on dashboard for queue consumer; `download-pages` and `extract-zip` are CPU/memory heavy.
+**Workers** — Dashboard Nuxt sets `limits.cpuMs: 300_000` for the queue consumer; `download-pages` and `extract-zip` are CPU/memory heavy.
 
 ### Worth adopting (when needed)
 
@@ -943,11 +943,11 @@ Distilled from Cloudflare docs and current binding usage — not a separate runb
 
 ### Quick wins (P0)
 
-1. `processed_jobs` retention cron
-2. R2 lifecycle on `temp/`
+1. `processed_jobs` retention cron (scheduled `prune-processed-jobs`)
+2. R2 lifecycle on `temp/` (7-day expiry in infra stack)
 3. Fix DLQ behavior (stop acking terminal failures)
-4. Worker `cpu_ms` increase for queue consumer
-5. Remove or repurpose unused KV binding
+4. Worker `cpuMs` increase for queue consumer (done: `300_000`)
+5. Unused `SESSIONS` KV already removed; `CACHE` is the remaining KV namespace
 
 ---
 

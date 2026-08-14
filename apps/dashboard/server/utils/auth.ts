@@ -1,12 +1,9 @@
 import {
   UserRole,
-  accounts as sharedAccounts,
-  sessions as sharedSessions,
-  users as sharedUsers,
-  verifications as sharedVerifications
+  authSchema
 } from '@skald-scan/shared'
 import { betterAuth } from 'better-auth'
-import { drizzleAdapter } from 'better-auth/adapters/drizzle'
+import { drizzleAdapter } from '@better-auth/drizzle-adapter/relations-v2'
 import { bearer } from 'better-auth/plugins'
 import { memoryAdapter } from 'better-auth/adapters/memory'
 import type { H3Event } from 'h3'
@@ -35,12 +32,7 @@ const createDatabaseAdapter = (env?: AuthCloudflareEnv) => {
 
     return drizzleAdapter(db, {
       provider: 'sqlite',
-      schema: {
-        users: sharedUsers,
-        sessions: sharedSessions,
-        accounts: sharedAccounts,
-        verifications: sharedVerifications
-      }
+      schema: authSchema
     })
   }
 
@@ -134,17 +126,35 @@ export const createAuth = (env?: AuthCloudflareEnv, requestOrigin?: string) => {
     ...(cache
       ? {
           secondaryStorage: {
-            get: async (key) => {
+            get: async (key: string) => {
               const v = await cache.get(`auth:rl:${key}`, 'text')
               return typeof v === 'string' ? v : null
             },
-            set: async (key, value, ttl) => {
+            getAndDelete: async (key: string) => {
+              const storageKey = `auth:rl:${key}`
+              const v = await cache.get(storageKey, 'text')
+              await cache.delete(storageKey)
+              return typeof v === 'string' ? v : null
+            },
+            increment: async (key: string, ttl: number) => {
+              const storageKey = `auth:rl:${key}`
+              const raw = await cache.get(storageKey, 'text')
+              const current = typeof raw === 'string' ? Number.parseInt(raw, 10) : 0
+              const next = (Number.isFinite(current) ? current : 0) + 1
+              const options = {
+                expirationTtl: Math.max(ttl, KV_MIN_EXPIRATION_TTL_SECONDS)
+              }
+              // Apply TTL on every write: Workers KV has no create-only TTL.
+              await cache.put(storageKey, String(next), options)
+              return next
+            },
+            set: async (key: string, value: string, ttl?: number) => {
               const options = ttl
                 ? { expirationTtl: Math.max(ttl, KV_MIN_EXPIRATION_TTL_SECONDS) }
                 : undefined
               await cache.put(`auth:rl:${key}`, value, options)
             },
-            delete: async (key) => { await cache.delete(`auth:rl:${key}`) }
+            delete: async (key: string) => { await cache.delete(`auth:rl:${key}`) }
           }
         }
       : {}),

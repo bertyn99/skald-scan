@@ -254,7 +254,7 @@ function computeTargetSize(
   const effective = withoutEnlargement ? Math.min(scale, 1) : scale
   return {
     width: Math.max(1, Math.round(srcWidth * effective)),
-    height: Math.max(1, Math.round(srcHeight * effective)),
+    height: Math.max(1, Math.round(srcHeight * effective))
   }
 }
 
@@ -310,7 +310,7 @@ class SharpPipeline {
         method: 'lanczos3',
         fitMethod: 'stretch',
         premultiply: true,
-        linearRGB: true,
+        linearRGB: true
       })
     }
 

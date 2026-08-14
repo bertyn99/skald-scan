@@ -2,6 +2,13 @@ packages:
   - "apps/*"
   - "packages/*"
 
+overrides:
+  "drizzle-orm": "1.0.0-rc.5-ab785fc"
+
+peerDependencyRules:
+  allowedVersions:
+    nuxt: ">=4.4.8"
+
 ignoredBuiltDependencies:
   - "@parcel/watcher"
   - "@tailwindcss/oxide"

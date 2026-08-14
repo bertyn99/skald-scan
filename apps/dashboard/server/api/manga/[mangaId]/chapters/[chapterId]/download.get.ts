@@ -1,7 +1,6 @@
-import { pages } from '@skald-scan/shared'
-import { eq, asc } from 'drizzle-orm'
 import { createError, defineEventHandler } from 'h3'
 
+import { listPageKeysForChapter } from '../../../../../queries/pages'
 import { assertMangaReadable } from '../../../../../utils/catalog-visibility'
 import {
   buildPageR2Key,
@@ -57,11 +56,7 @@ export default defineEventHandler(async (event) => {
   await assertMangaReadable(event, mangaId)
 
   const db = useDrizzle(event)
-  const pageRecords = await db.select({ pageNumber: pages.pageNumber, r2Key: pages.r2Key })
-    .from(pages)
-    .where(eq(pages.chapterId, chapterId))
-    .orderBy(asc(pages.pageNumber))
-    .all()
+  const pageRecords = await listPageKeysForChapter(db, mangaId, chapterId)
 
   if (pageRecords.length === 0) {
     throw createError({ statusCode: 404, statusMessage: 'No pages found for this chapter' })

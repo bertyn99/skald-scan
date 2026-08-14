@@ -1,14 +1,5 @@
 import { describe, it, vi } from 'vitest'
 
-vi.mock('../services/prepare-manga-import', () => ({
-  prepareMangaImport: vi.fn().mockResolvedValue({ mangaId: 'lib-1', created: true }),
-  markMangaSourceImportError: vi.fn().mockResolvedValue(undefined)
-}))
-
-vi.mock('../utils/sync-queue', () => ({
-  dispatchSyncQueueMessage: vi.fn().mockResolvedValue(undefined)
-}))
-
 import {
   createAdminEvent,
   createAnonymousEvent,
@@ -28,12 +19,21 @@ import adminStats from '../api/admin/stats/index.get'
 import adminUsers from '../api/admin/users/index.get'
 import rolePut from '../api/admin/users/[id]/role.put'
 
+vi.mock('../services/prepare-manga-import', () => ({
+  prepareMangaImport: vi.fn().mockResolvedValue({ mangaId: 'lib-1', created: true }),
+  markMangaSourceImportError: vi.fn().mockResolvedValue(undefined)
+}))
+
+vi.mock('../utils/sync-queue', () => ({
+  dispatchSyncQueueMessage: vi.fn().mockResolvedValue(undefined)
+}))
+
 async function expectAdminPassesGate(fn: () => Promise<unknown>): Promise<void> {
   try {
     await fn()
   } catch (error) {
     if (isCreateError(error) && (error.statusCode === 401 || error.statusCode === 403)) {
-      throw new Error(`Admin should not receive ${error.statusCode}: ${error.statusMessage}`)
+      throw new Error(`Admin should not receive ${error.statusCode}: ${error.statusMessage}`, { cause: error })
     }
   }
 }
@@ -214,5 +214,4 @@ describe('auth gates', () => {
       await expectAdminPassesGate(() => rolePut(event))
     })
   })
-
 })

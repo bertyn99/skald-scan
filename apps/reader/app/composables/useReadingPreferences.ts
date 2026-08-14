@@ -185,9 +185,8 @@ export function useReadingPreferences(mangaId?: () => string) {
         dashboardApi(`/reading-preferences/${encodeURIComponent(id)}`),
         { method: 'DELETE' }
       )
-      const next = { ...seriesOverrides.value }
-      delete next[id]
-      seriesOverrides.value = next
+      const { [id]: _removed, ...rest } = seriesOverrides.value
+      seriesOverrides.value = rest
     } catch {
       // Silent fail
     }

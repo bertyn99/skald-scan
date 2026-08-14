@@ -1,7 +1,11 @@
-import { mangaSources, processedJobs } from '@skald-scan/shared'
-import { desc, eq, isNotNull } from 'drizzle-orm'
+import { ProcessedJobStatus } from '@skald-scan/shared'
 import { defineEventHandler, getQuery } from 'h3'
 
+import {
+  listJobSummarySample,
+  listProcessedJobs,
+  listSyncErrorRows
+} from '../../../queries/jobs'
 import {
   jobQueueLabel,
   jobTypeLabel,
@@ -11,12 +15,6 @@ import {
   type JobStatus
 } from '../../../utils/parse-job-metadata'
 import { requireAdminRole, useDrizzle } from '../../../utils/storage'
-
-const SUMMARY_SAMPLE_LIMIT = 500
-const JOB_LIST_LIMIT = 100
-// Cap the syncErrors subquery so a wave of upstream failures cannot make the
-// admin jobs panel OOM the Worker.
-const SYNC_ERRORS_LIMIT = 200
 
 function isJobQueue(value: string | undefined): value is JobQueue {
   return value === 'control' || value === 'download'
@@ -29,6 +27,23 @@ function isJobStatus(value: string | undefined): value is JobStatus {
     || value === 'cancelled'
 }
 
+function toProcessedJobStatus(status: JobStatus): ProcessedJobStatus {
+  switch (status) {
+    case 'processing':
+      return ProcessedJobStatus.Processing
+    case 'completed':
+      return ProcessedJobStatus.Completed
+    case 'failed':
+      return ProcessedJobStatus.Failed
+    case 'cancelled':
+      return ProcessedJobStatus.Cancelled
+    default: {
+      const _exhaustive: never = status
+      return _exhaustive
+    }
+  }
+}
+
 export default defineEventHandler(async (event) => {
   requireAdminRole(event)
 
@@ -37,45 +52,14 @@ export default defineEventHandler(async (event) => {
   const statusFilter = typeof query.status === 'string' ? query.status : undefined
   const queueFilter = typeof query.queue === 'string' ? query.queue : undefined
 
-  let jobsQuery = db.select({
-    jobId: processedJobs.jobId,
-    status: processedJobs.status,
-    metadata: processedJobs.metadata,
-    processedAt: processedJobs.processedAt,
-    claimedAt: processedJobs.claimedAt
-  })
-    .from(processedJobs)
-    .$dynamic()
-
-  if (isJobStatus(statusFilter)) {
-    jobsQuery = jobsQuery.where(eq(processedJobs.status, statusFilter))
-  }
-
-  const jobs = await jobsQuery
-    .orderBy(desc(processedJobs.processedAt))
-    .limit(JOB_LIST_LIMIT)
-    .all()
-
-  const summarySample = await db.select({
-    status: processedJobs.status,
-    metadata: processedJobs.metadata
-  })
-    .from(processedJobs)
-    .orderBy(desc(processedJobs.processedAt))
-    .limit(SUMMARY_SAMPLE_LIMIT)
-    .all()
-
-  const syncErrorRows = await db.select({
-    mangaId: mangaSources.mangaId,
-    lastError: mangaSources.lastError,
-    syncStatus: mangaSources.syncStatus,
-    sourceId: mangaSources.sourceId
-  })
-    .from(mangaSources)
-    .where(isNotNull(mangaSources.lastError))
-    .orderBy(desc(mangaSources.lastSyncedAt))
-    .limit(SYNC_ERRORS_LIMIT)
-    .all()
+  const [jobs, summarySample, syncErrorRows] = await Promise.all([
+    listProcessedJobs(
+      db,
+      isJobStatus(statusFilter) ? toProcessedJobStatus(statusFilter) : undefined
+    ),
+    listJobSummarySample(db),
+    listSyncErrorRows(db)
+  ])
 
   const enrichedJobs = jobs.map((job) => {
     const status = job.status as JobStatus

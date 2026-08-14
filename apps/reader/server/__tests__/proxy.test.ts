@@ -6,14 +6,14 @@ import * as h3 from 'h3'
 // Mock h3 with overridable return values
 vi.mock('h3', () => {
   return {
-    defineEventHandler: vi.fn((handler) => handler),
+    defineEventHandler: vi.fn(handler => handler),
     getMethod: vi.fn(() => 'GET'),
     getHeader: vi.fn(() => null),
-    getHeaders: vi.fn(() => ({ host: 'localhost', 'user-agent': 'test' })),
+    getHeaders: vi.fn(() => ({ 'host': 'localhost', 'user-agent': 'test' })),
     readRawBody: vi.fn(),
     setResponseHeaders: vi.fn(),
     setResponseHeader: vi.fn(),
-    appendResponseHeader: vi.fn(),
+    appendResponseHeader: vi.fn()
   }
 })
 
@@ -35,7 +35,7 @@ const fetchMock = vi.fn(async () => ({
 }))
 globalThis.fetch = fetchMock as unknown as typeof fetch
 
-function makeEvent(overrides: Partial<{ path: string; method: string }> = {}): Partial<H3Event> {
+function makeEvent(overrides: Partial<{ path: string, method: string }> = {}): Partial<H3Event> {
   return {
     path: overrides.path ?? '/api/proxy/manga',
     node: { req: { url: overrides.path ?? '/api/proxy/manga' } }
@@ -153,7 +153,7 @@ describe('Reader Proxy — Header Filtering', () => {
 
   it('forwards accept-language header', async () => {
     vi.mocked(h3.getHeaders).mockReturnValueOnce({
-      host: 'localhost',
+      'host': 'localhost',
       'accept-language': 'fr-FR,fr;q=0.9',
       'user-agent': 'test'
     })
@@ -172,7 +172,7 @@ describe('Reader Proxy — Header Filtering', () => {
 
   it('forwards cf-connecting-ip header (Sprint 2 observability addition)', async () => {
     vi.mocked(h3.getHeaders).mockReturnValueOnce({
-      host: 'localhost',
+      'host': 'localhost',
       'cf-connecting-ip': '203.0.113.5',
       'user-agent': 'test'
     })
@@ -191,7 +191,7 @@ describe('Reader Proxy — Header Filtering', () => {
 
   it('forwards cf-ray header', async () => {
     vi.mocked(h3.getHeaders).mockReturnValueOnce({
-      host: 'localhost',
+      'host': 'localhost',
       'cf-ray': 'abc123-LAX',
       'user-agent': 'test'
     })
@@ -208,8 +208,8 @@ describe('Reader Proxy — Header Filtering', () => {
 
   it('drops cookie header (prevents session hijacking through proxy)', async () => {
     vi.mocked(h3.getHeaders).mockReturnValueOnce({
-      host: 'localhost',
-      cookie: 'session=secret-session-token',
+      'host': 'localhost',
+      'cookie': 'session=secret-session-token',
       'user-agent': 'test'
     })
 
@@ -223,7 +223,7 @@ describe('Reader Proxy — Header Filtering', () => {
 
   it('drops host header', async () => {
     vi.mocked(h3.getHeaders).mockReturnValueOnce({
-      host: 'reader.example.com',
+      'host': 'reader.example.com',
       'user-agent': 'test'
     })
 
@@ -292,7 +292,7 @@ describe('Reader Proxy — Timeout', () => {
     // Restore factory defaults leaked by earlier describe blocks.
     vi.mocked(h3.getMethod).mockReset().mockReturnValue('GET')
     vi.mocked(h3.getHeader).mockReset().mockReturnValue(null)
-    vi.mocked(h3.getHeaders).mockReset().mockReturnValue({ host: 'localhost', 'user-agent': 'test' })
+    vi.mocked(h3.getHeaders).mockReset().mockReturnValue({ 'host': 'localhost', 'user-agent': 'test' })
   })
 
   it('includes AbortSignal.timeout(15000) in fetch options', async () => {
@@ -311,9 +311,8 @@ describe('Reader Proxy — Path Normalization', () => {
   beforeEach(() => {
     vi.mocked(h3.getMethod).mockReset().mockReturnValue('GET')
     vi.mocked(h3.getHeader).mockReset().mockReturnValue(null)
-    vi.mocked(h3.getHeaders).mockReset().mockReturnValue({ host: 'localhost', 'user-agent': 'test' })
+    vi.mocked(h3.getHeaders).mockReset().mockReturnValue({ 'host': 'localhost', 'user-agent': 'test' })
   })
-
 
   it('strips /api/proxy prefix and prepends /api', async () => {
     const event = makeEvent({ path: '/api/proxy/manga/123' })

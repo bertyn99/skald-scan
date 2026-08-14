@@ -1,6 +1,7 @@
-import { manga, MangaStatus } from '@skald-scan/shared'
+import { MangaStatus } from '@skald-scan/shared'
 import { createError, defineEventHandler } from 'h3'
 
+import { insertManga } from '../../queries/manga'
 import { useDrizzle, readEventBody, requireAdminRole } from '../../utils/storage'
 import { validateCoverUrlForWrite } from '../../utils/cover'
 
@@ -35,7 +36,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const db = useDrizzle(event)
-  await db.insert(manga).values(record).run()
+  await insertManga(db, record)
 
   return {
     item: record

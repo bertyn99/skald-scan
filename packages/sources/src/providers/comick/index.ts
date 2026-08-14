@@ -301,7 +301,7 @@ function buildTranslations(comic: ComickComicData): SourceMangaTranslations {
   const placed = new Set(Object.values(titles))
   const leftovers = normalizeComickAltTitles(comic.md_titles)
     .map(t => t.title)
-    .filter((t): t is string => Boolean(t) && !placed.has(t))
+    .filter((t): t is string => typeof t === 'string' && t.length > 0 && !placed.has(t))
   if (leftovers.length > 0) altTitles.en = leftovers
 
   const tags: Record<string, string[]> = {}

@@ -1,6 +1,6 @@
-import { chapters } from '@skald-scan/shared'
-import { and, eq } from 'drizzle-orm'
 import { createError, defineEventHandler, readMultipartFormData } from 'h3'
+
+import { findChapterIdInManga } from '../../queries/chapters'
 
 import {
   buildTempZipR2Key,
@@ -64,10 +64,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const db = useDrizzle(event)
-  const chapter = await db.select({ id: chapters.id })
-    .from(chapters)
-    .where(and(eq(chapters.id, chapterId), eq(chapters.mangaId, mangaId)))
-    .get()
+  const chapter = await findChapterIdInManga(db, mangaId, chapterId)
 
   if (!chapter) {
     throw createError({

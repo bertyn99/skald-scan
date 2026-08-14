@@ -30,7 +30,7 @@ pnpm deploy           # both, in sequence
 pnpm db:repair:fts    # repair corrupt local FTS indexes without wiping data
 ```
 
-Deploy secrets for dashboard: `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `READER_URL` (see `.env.example`). Pass `--profile <name>` to Alchemy commands for consistent staging.
+Deploy secrets for dashboard: `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `READER_URL` (see `.env.example`). Production is `--stage prod` from `main`; pull requests get `--stage pr-{n}` previews. One-time CI Cloudflare token: `alchemy login --profile admin` then `pnpm deploy:github`.
 
 ## Repository layout
 
@@ -39,7 +39,8 @@ apps/dashboard     Admin ops app. Nuxt 4 + Better Auth + Drizzle. Owns all API r
 apps/reader        End-user reader. Nuxt 4. Proxies /api/proxy/* → dashboard /api/*.
 packages/shared    @skald-scan/shared: Drizzle schema, enums, MangaDex client, types.
 packages/sources   @skald-scan/sources: 13 manga providers + orchestrator. Standalone.
-alchemy.run.ts     Root IaC: D1, R2, KV, Queue.
+infra/             Alchemy v2 resource units + typed `Infra` handle.
+alchemy.run.ts     `Infra.make`. Dashboard `yield* Infra`; reader `yield* Dashboard`.
 ```
 
 ## Documentation
@@ -60,7 +61,7 @@ alchemy.run.ts     Root IaC: D1, R2, KV, Queue.
 | Framework | Nuxt 4 + Nitro |
 | Database | Cloudflare D1 (SQLite) + Drizzle ORM |
 | Storage | Cloudflare R2 (+ dashboard jSquash variants at ingest / on demand) |
-| Sessions | D1 via Better Auth (KV bound but unused) |
+| Sessions | D1 via Better Auth |
 | Queue | Cloudflare Queues |
 | Auth | Better Auth (email/password + Bearer) |
 | UI | Nuxt UI v4 + Tailwind v4 |

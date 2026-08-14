@@ -63,7 +63,7 @@ CORS is **not** global `*` — `nuxt.config.ts` sets `cors: false` on `/api/**` 
 
 - `.nuxtrc` pins `@nuxt/test-utils` setup.
 - Reader `vitest` uses `globals: true`. Tests in `app/__tests__/` and `server/__tests__/`.
-- `DB` + `STORAGE` bindings exist in `alchemy.run.ts` but are not used for page delivery — use `/api/pages` → dashboard media CDN.
+- Reader has no D1/R2 bindings — page images go through `/api/pages` → dashboard media CDN.
 - Footer links to `/about` which has no page.
 - Collections API exists on dashboard but reader has no collections UI.
 - Auth pages use the default layout (header + footer) and are not linked from `layouts/default.vue`.

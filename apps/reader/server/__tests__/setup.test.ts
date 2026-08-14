@@ -6,13 +6,13 @@ import * as h3 from 'h3'
 // Mock h3
 vi.mock('h3', () => {
   return {
-    defineEventHandler: vi.fn((handler) => handler),
+    defineEventHandler: vi.fn(handler => handler),
     getMethod: vi.fn(() => 'GET'),
     getHeader: vi.fn(() => null),
-    getHeaders: vi.fn(() => ({ host: 'localhost', 'user-agent': 'test' })),
+    getHeaders: vi.fn(() => ({ 'host': 'localhost', 'user-agent': 'test' })),
     readRawBody: vi.fn(),
     setResponseHeaders: vi.fn(),
-    setResponseHeader: vi.fn(),
+    setResponseHeader: vi.fn()
   }
 })
 

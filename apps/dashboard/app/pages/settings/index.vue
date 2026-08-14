@@ -1,6 +1,9 @@
 <template>
   <UPage>
-    <UPageHeader title="Settings" description="Deployment and health configuration." />
+    <UPageHeader
+      title="Settings"
+      description="Deployment and health configuration."
+    />
     <UPageBody class="space-y-6">
       <UCard variant="subtle">
         <div class="space-y-3 text-sm">
@@ -17,7 +20,9 @@
 
       <UCard variant="subtle">
         <template #header>
-          <h2 class="font-semibold">Popularity maintenance</h2>
+          <h2 class="font-semibold">
+            Popularity maintenance
+          </h2>
         </template>
         <div class="flex flex-wrap gap-2">
           <UButton
@@ -40,17 +45,27 @@
             @click="runRecomputeAll"
           />
         </div>
-        <p v-if="lastJobStatus" class="mt-3 text-xs text-muted font-mono">
+        <p
+          v-if="lastJobStatus"
+          class="mt-3 text-xs text-muted font-mono"
+        >
           Last job {{ lastJobStatus.jobId.slice(0, 8) }}… · {{ lastJobStatus.typeLabel }} · {{ lastJobStatus.status }}
         </p>
       </UCard>
 
       <UCard variant="subtle">
         <template #header>
-          <h2 class="font-semibold">Health</h2>
+          <h2 class="font-semibold">
+            Health
+          </h2>
         </template>
-        <div v-if="healthPending">Loading...</div>
-        <pre v-else class="text-xs overflow-auto">{{ health }}</pre>
+        <div v-if="healthPending">
+          Loading...
+        </div>
+        <pre
+          v-else
+          class="text-xs overflow-auto"
+        >{{ health }}</pre>
       </UCard>
     </UPageBody>
   </UPage>
@@ -112,7 +127,9 @@ async function runRecomputeAll() {
   try {
     const result = await $fetch('/api/admin/popularity/recompute', { method: 'POST', body: {} })
     toast.add({ title: 'Recompute started', color: 'success' })
-    const firstJobId = !result.inline ? result.jobIds?.[0] : null
+    const firstJobId = !result.inline && 'jobIds' in result
+      ? result.jobIds?.[0] ?? null
+      : null
     if (firstJobId) await pollJob(firstJobId)
   } finally {
     recomputeAllLoading.value = false

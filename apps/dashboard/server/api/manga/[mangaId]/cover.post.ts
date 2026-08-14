@@ -1,6 +1,6 @@
-import { manga } from '@skald-scan/shared'
-import { eq } from 'drizzle-orm'
 import { createError, defineEventHandler, readRawBody } from 'h3'
+
+import { updateMangaCoverUrl } from '../../../queries/manga'
 
 import {
   buildCoverR2Key,
@@ -48,9 +48,7 @@ export default defineEventHandler(async (event) => {
   const db = useDrizzle(event)
   const coverUrl = `/api/manga/${mangaId}/cover`
 
-  await db.update(manga)
-    .set({ coverUrl })
-    .where(eq(manga.id, mangaId))
+  await updateMangaCoverUrl(db, mangaId, coverUrl)
 
   return { coverUrl }
 })

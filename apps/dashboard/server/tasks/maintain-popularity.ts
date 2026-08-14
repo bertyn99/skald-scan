@@ -9,7 +9,7 @@ export default defineTask({
     name: 'maintain-popularity',
     description: 'Batch trending scores, seed decay, and boost expiry'
   },
-  async run({ payload, context }) {
+  async run({ context }) {
     const event = context as { cloudflare?: { env?: { DB?: unknown } } }
     const dbBinding = event.cloudflare?.env?.DB
     if (!dbBinding) {

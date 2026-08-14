@@ -1,7 +1,8 @@
-import { manga, mangaSources, SyncStatus } from '@skald-scan/shared'
-import { eq, and, isNull } from 'drizzle-orm'
+import { SyncStatus } from '@skald-scan/shared'
 import { createError, defineEventHandler } from 'h3'
 
+import { findLiveMangaId } from '../../../queries/manga'
+import { updateSourceRowById } from '../../../queries/sources'
 import {
   getPrimarySourceRow,
   useDrizzle,
@@ -21,12 +22,7 @@ export default defineEventHandler(async (event) => {
 
   const db = useDrizzle(event)
 
-  const record = await db.select({
-    id: manga.id
-  })
-    .from(manga)
-    .where(and(eq(manga.id, mangaId), isNull(manga.deletedAt)))
-    .get()
+  const record = await findLiveMangaId(db, mangaId)
 
   if (!record) {
     throw createError({ statusCode: 404, statusMessage: 'Manga not found' })
@@ -44,9 +40,7 @@ export default defineEventHandler(async (event) => {
   const jobId = crypto.randomUUID()
 
   const oldSyncStatus = sourceRow.syncStatus
-  await db.update(mangaSources)
-    .set({ syncStatus: SyncStatus.Syncing, lastError: null })
-    .where(eq(mangaSources.id, sourceRow.id))
+  await updateSourceRowById(db, sourceRow.id, { syncStatus: SyncStatus.Syncing, lastError: null })
   try {
     await dispatchSyncQueueMessage(
       getSyncQueueRuntimeEnvFromEvent(event),
@@ -63,9 +57,7 @@ export default defineEventHandler(async (event) => {
       mangaId,
       error: error instanceof Error ? error.message : String(error)
     })
-    await db.update(mangaSources)
-      .set({ syncStatus: oldSyncStatus })
-      .where(eq(mangaSources.id, sourceRow.id))
+    await updateSourceRowById(db, sourceRow.id, { syncStatus: oldSyncStatus })
     throw createError({ statusCode: 500, statusMessage: 'Failed to queue sync job' })
   }
 

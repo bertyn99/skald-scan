@@ -1,5 +1,6 @@
 import {
   manga,
+  mangaSources,
   type InsertManga,
   type Manga
 } from '@skald-scan/shared'
@@ -209,4 +210,31 @@ export async function getUnseededMangaRow(
     .where(and(eq(manga.id, mangaId), isNull(manga.deletedAt)))
     .get()
   return row ?? null
+}
+
+export type UnseededMangaSourceRow = {
+  mangaId: string
+  sourceId: string
+  sourceMangaId: string
+}
+
+export async function listUnseededMangaSources(
+  db: DrizzleD1Database,
+  limit: number,
+  offset: number
+): Promise<UnseededMangaSourceRow[]> {
+  return db.select({
+    mangaId: manga.id,
+    sourceId: mangaSources.sourceId,
+    sourceMangaId: mangaSources.sourceMangaId
+  })
+    .from(manga)
+    .innerJoin(mangaSources, eq(mangaSources.mangaId, manga.id))
+    .where(and(
+      isNull(manga.deletedAt),
+      eq(manga.sourceSeedScore, 0)
+    ))
+    .limit(limit)
+    .offset(offset)
+    .all()
 }

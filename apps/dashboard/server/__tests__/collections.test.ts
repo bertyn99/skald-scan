@@ -7,7 +7,6 @@ import collectionMangaPostHandler from '../api/collections/[id]/manga/[mangaId].
 import collectionMangaDeleteHandler from '../api/collections/[id]/manga/[mangaId].delete'
 
 import {
-  createAdminEvent,
   createAnonymousEvent,
   createMockD1,
   createReaderEvent,
@@ -91,8 +90,8 @@ describe('POST /api/collections', () => {
 describe('GET /api/collections/:id', () => {
   it('returns manga in a collection owned by the user', async () => {
     const db = createMockD1([
-      { firstResult: { id: 'col-1' } },           // ownership check
-      { allResult: { results: [{ id: 'm-1', title: 'Manga A', cover_url: null, status: 'ongoing' }] } }  // manga query
+      { firstResult: { id: 'col-1' } }, // ownership check
+      { allResult: { results: [{ id: 'm-1', title: 'Manga A', cover_url: null, status: 'ongoing' }] } } // manga query
     ])
     const event = createReaderEvent({
       auth: { userId: 'user-A', role: 'reader' },
@@ -107,7 +106,7 @@ describe('GET /api/collections/:id', () => {
   })
 
   it('returns 404 for collection owned by another user (IDOR protection)', async () => {
-    const db = createMockD1([{ firstResult: null }])  // ownership check fails
+    const db = createMockD1([{ firstResult: null }]) // ownership check fails
     const event = createReaderEvent({
       auth: { userId: 'user-A', role: 'reader' },
       env: { DB: db },
@@ -133,8 +132,8 @@ describe('GET /api/collections/:id', () => {
 describe('POST /api/collections/:id/manga/:mangaId', () => {
   it('adds manga to a collection owned by the user', async () => {
     const db = createMockD1([
-      { firstResult: { id: 'col-1' } },  // ownership check
-      { runResult: { success: true } }   // insert
+      { firstResult: { id: 'col-1' } }, // ownership check
+      { runResult: { success: true } } // insert
     ])
     const event = createReaderEvent({
       auth: { userId: 'user-A', role: 'reader' },
@@ -174,8 +173,8 @@ describe('POST /api/collections/:id/manga/:mangaId', () => {
 describe('DELETE /api/collections/:id/manga/:mangaId', () => {
   it('removes manga from a collection owned by the user', async () => {
     const db = createMockD1([
-      { firstResult: { id: 'col-1' } },  // ownership check
-      { runResult: { success: true } }   // delete
+      { firstResult: { id: 'col-1' } }, // ownership check
+      { runResult: { success: true } } // delete
     ])
     const event = createReaderEvent({
       auth: { userId: 'user-A', role: 'reader' },

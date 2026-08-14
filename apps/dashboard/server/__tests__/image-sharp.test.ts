@@ -5,7 +5,7 @@ import {
   MAX_MEDIA_DECODE_BYTES,
   readRasterDimensions,
   sniffImageContentType,
-  assertDecodableRasterBytes,
+  assertDecodableRasterBytes
 } from '../utils/image-sharp'
 
 describe('sniffImageContentType', () => {

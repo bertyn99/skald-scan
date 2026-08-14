@@ -6,9 +6,14 @@
     >
       <div class="flex items-center justify-between gap-4 max-w-4xl mx-auto">
         <div class="flex items-center gap-3 text-sm">
-          <UIcon name="lucide:alert-triangle" class="size-5 shrink-0" />
+          <UIcon
+            name="lucide:alert-triangle"
+            class="size-5 shrink-0"
+          />
           <div>
-            <p class="font-semibold">Reading position conflict</p>
+            <p class="font-semibold">
+              Reading position conflict
+            </p>
             <p class="opacity-80">
               Server has page {{ conflictData.lastPageRead + 1 }}
               <span v-if="conflictData.deviceLabel"> on {{ conflictData.deviceLabel }}</span>

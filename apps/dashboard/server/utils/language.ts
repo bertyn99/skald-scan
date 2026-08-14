@@ -11,7 +11,7 @@ import { readEventQuery } from './storage'
 // Resolve the response language for a reader-facing request.
 // Priority: ?lang= query param → user.preferredLanguage → Accept-Language → Language.En.
 // Defensive against missing headers (test events don't always carry them).
-export function resolveResponseLanguage(event: H3Event): { language: string; fallback: false } {
+export function resolveResponseLanguage(event: H3Event): { language: string, fallback: false } {
   const query = readEventQuery(event)
   const queryLang = typeof query.lang === 'string' ? query.lang.trim() : ''
   if (isLanguageCode(queryLang)) {

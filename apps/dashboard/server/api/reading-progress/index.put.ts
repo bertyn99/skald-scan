@@ -1,8 +1,8 @@
-import { chapters, readingProgress } from '@skald-scan/shared'
 import type { UpsertProgressRequest } from '@skald-scan/shared'
-import { and, eq } from 'drizzle-orm'
 import { createError, defineEventHandler } from 'h3'
 
+import { findChapterIdInManga } from '../../queries/chapters'
+import { findProgressForChapter, upsertReadingProgress } from '../../queries/progress'
 import {
   useDrizzle,
   readEventBody,
@@ -26,31 +26,15 @@ export default defineEventHandler(async (event) => {
 
   const db = useDrizzle(event)
 
-  const chapter = await db.select({ id: chapters.id })
-    .from(chapters)
-    .where(and(eq(chapters.id, chapterId), eq(chapters.mangaId, mangaId)))
-    .get()
+  const chapter = await findChapterIdInManga(db, mangaId, chapterId)
 
   if (!chapter) {
     throw createError({ statusCode: 400, statusMessage: 'Chapter does not belong to manga' })
   }
 
-  // Missing client timestamp → epoch so existing server rows win the stale check.
   const clientUpdatedAt = body.updatedAt ? new Date(body.updatedAt) : new Date(0)
 
-  // Stale-client guard: if the server already has a newer entry for this
-  // (user, chapter) pair, skip the overwrite entirely. Offline clients with an
-  // older local timestamp must not clobber newer server data.
-  const existing = await db.select({
-    chapterId: readingProgress.chapterId,
-    lastPageRead: readingProgress.lastPageRead,
-    scrollPosition: readingProgress.scrollPosition,
-    deviceLabel: readingProgress.deviceLabel,
-    updatedAt: readingProgress.updatedAt
-  })
-    .from(readingProgress)
-    .where(and(eq(readingProgress.userId, userId), eq(readingProgress.chapterId, chapterId)))
-    .get()
+  const existing = await findProgressForChapter(db, userId, chapterId)
 
   if (existing && existing.updatedAt !== null && existing.updatedAt > clientUpdatedAt) {
     throw createError({
@@ -66,32 +50,17 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  // Atomic upsert on the (userId, chapterId) unique index. Eliminates the
-  // SELECT-then-INSERT/UPDATE race the previous implementation had.
-  const [result] = await db.insert(readingProgress)
-    .values({
-      id: crypto.randomUUID(),
-      userId,
-      mangaId,
-      chapterId,
-      lastPageRead,
-      read,
-      scrollPosition,
-      deviceLabel,
-      lastReadAt: new Date()
-    })
-    .onConflictDoUpdate({
-      target: [readingProgress.userId, readingProgress.chapterId],
-      set: {
-        mangaId,
-        lastPageRead,
-        read,
-        scrollPosition,
-        deviceLabel,
-        lastReadAt: new Date()
-      }
-    })
-    .returning({ updatedAt: readingProgress.updatedAt })
+  const result = await upsertReadingProgress(db, {
+    id: crypto.randomUUID(),
+    userId,
+    mangaId,
+    chapterId,
+    lastPageRead,
+    read,
+    scrollPosition,
+    deviceLabel,
+    lastReadAt: new Date()
+  })
 
   if (!result) {
     throw createError({ statusCode: 500, statusMessage: 'Failed to upsert progress' })

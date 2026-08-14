@@ -1,8 +1,7 @@
 import type { UpdatePreferencesRequest } from '@skald-scan/shared'
-import { users } from '@skald-scan/shared'
-import { eq } from 'drizzle-orm'
 import { createError, defineEventHandler } from 'h3'
 
+import { updateUserPreferredLanguage } from '../../../queries/auth'
 import { useDrizzle, readEventBody, requireAuthenticatedSession } from '../../../utils/storage'
 import { isValidLanguageCode } from '../../../utils/language'
 
@@ -26,9 +25,7 @@ export default defineEventHandler(async (event) => {
   // additionalFields (input: false) so it cannot be set via signUp, but the
   // client-side session still surfaces it on the next getSession call.
   const db = useDrizzle(event)
-  await db.update(users)
-    .set({ preferredLanguage: lang })
-    .where(eq(users.id, userId))
+  await updateUserPreferredLanguage(db, userId, lang)
 
   return { language: lang }
 })

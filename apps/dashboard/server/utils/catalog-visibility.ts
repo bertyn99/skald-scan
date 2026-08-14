@@ -1,7 +1,8 @@
 import { ContentRating, manga, passesPopularConfidence } from '@skald-scan/shared'
-import { and, eq, isNull, notInArray, sql, type SQL } from 'drizzle-orm'
+import { eq, isNull, notInArray, sql, type SQL } from 'drizzle-orm'
 import { createError, type H3Event } from 'h3'
 
+import { findMangaId } from '../queries/manga'
 import { type DrizzleD1Database, useDrizzle } from './drizzle'
 
 export function readerVisibilityFilters(confidenceGate = false): SQL[] {
@@ -42,10 +43,7 @@ export async function assertMangaReadable(
   db: DrizzleD1Database = useDrizzle(event)
 ): Promise<void> {
   const isAdmin = event.context.authSession?.user?.role === 'admin'
-  const row = await db.select({ id: manga.id })
-    .from(manga)
-    .where(and(eq(manga.id, mangaId), ...catalogVisibilityFilters(isAdmin)))
-    .get()
+  const row = await findMangaId(db, mangaId, catalogVisibilityFilters(isAdmin))
 
   if (!row) {
     throw createError({ statusCode: 404, statusMessage: 'Manga not found' })

@@ -1,6 +1,6 @@
-import { manga } from '@skald-scan/shared'
-import { and, eq, isNull } from 'drizzle-orm'
 import { createError, defineEventHandler } from 'h3'
+
+import { findLiveMangaId } from '../../../queries/manga'
 
 import {
   useDrizzle,
@@ -19,10 +19,7 @@ export default defineEventHandler(async (event) => {
 
   const db = useDrizzle(event)
 
-  const mangaRow = await db.select({ id: manga.id })
-    .from(manga)
-    .where(and(eq(manga.id, mangaId), isNull(manga.deletedAt)))
-    .get()
+  const mangaRow = await findLiveMangaId(db, mangaId)
 
   if (!mangaRow) {
     throw createError({ statusCode: 404, statusMessage: 'Manga not found' })

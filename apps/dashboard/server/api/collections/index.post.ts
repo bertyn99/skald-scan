@@ -1,6 +1,6 @@
-import { collections } from '@skald-scan/shared'
 import { createError, defineEventHandler } from 'h3'
 
+import { insertCollection } from '../../queries/library'
 import { useDrizzle, readEventBody, requireAuthenticatedSession } from '../../utils/storage'
 
 export default defineEventHandler(async (event) => {
@@ -10,7 +10,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 401, statusMessage: 'Authentication required' })
   }
 
-  const body = await readEventBody<{ name?: string; description?: string }>(event)
+  const body = await readEventBody<{ name?: string, description?: string }>(event)
   const name = body.name?.trim()
   if (!name) {
     throw createError({ statusCode: 400, statusMessage: 'name is required' })
@@ -19,7 +19,7 @@ export default defineEventHandler(async (event) => {
   const id = crypto.randomUUID()
   const db = useDrizzle(event)
 
-  await db.insert(collections).values({
+  await insertCollection(db, {
     id,
     userId,
     name,

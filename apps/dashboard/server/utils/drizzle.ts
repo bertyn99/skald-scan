@@ -1,8 +1,9 @@
-import { drizzle } from 'drizzle-orm/d1'
+import { authRelations } from '@skald-scan/shared/auth-relations'
+import { drizzle, type DrizzleD1Database as DrizzleD1Client } from 'drizzle-orm/d1'
 import type { H3Event } from 'h3'
 
 export type D1Binding = Parameters<typeof drizzle>[0]
-export type DrizzleD1Database = ReturnType<typeof drizzle>
+export type DrizzleD1Database = DrizzleD1Client<typeof authRelations>
 
 const drizzleByBinding = new WeakMap<D1Binding, DrizzleD1Database>()
 
@@ -38,7 +39,8 @@ export function useDrizzle(source: H3Event | D1Binding): DrizzleD1Database {
   let db = drizzleByBinding.get(binding)
 
   if (!db) {
-    db = drizzle(binding)
+    // Auth-only relations for Better Auth relations-v2 (`db.query`); catalog stays SQL-builder.
+    db = drizzle(binding, { relations: authRelations })
     drizzleByBinding.set(binding, db)
   }
 

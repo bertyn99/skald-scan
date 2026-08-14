@@ -61,7 +61,10 @@ const readBodyBytes = async (body: StoredObjectBody): Promise<ArrayBuffer> => {
     return body
   }
   if (ArrayBuffer.isView(body)) {
-    return body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength)
+    const view = new Uint8Array(body.buffer, body.byteOffset, body.byteLength)
+    const copy = new Uint8Array(view.byteLength)
+    copy.set(view)
+    return copy.buffer
   }
   return new Response(body).arrayBuffer()
 }
@@ -74,8 +77,8 @@ const originalImageResponse = (object: StoredImageObject, bytes: ArrayBuffer): R
       'Cache-Control': IMMUTABLE_CACHE,
       'X-Content-Type-Options': 'nosniff',
       'Content-Disposition': 'inline',
-      ...(object.httpEtag ? { ETag: object.httpEtag } : {}),
-    },
+      ...(object.httpEtag ? { ETag: object.httpEtag } : {})
+    }
   })
 }
 
@@ -111,7 +114,7 @@ export async function serveMediaImageFromR2(
     if (variant?.body) {
       return new Response(variant.body, {
         status: 200,
-        headers: imageResponseHeaders(),
+        headers: imageResponseHeaders()
       })
     }
   }
@@ -151,14 +154,14 @@ export async function serveMediaImageFromR2(
       {
         httpMetadata: {
           contentType: 'image/webp',
-          cacheControl: IMMUTABLE_CACHE,
-        },
+          cacheControl: IMMUTABLE_CACHE
+        }
       }
     )
   }
 
   return new Response(transformed, {
     status: 200,
-    headers: imageResponseHeaders(),
+    headers: imageResponseHeaders()
   })
 }

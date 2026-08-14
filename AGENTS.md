@@ -14,8 +14,9 @@ apps/reader        End-user reader (port 3001). Client auth via Bearer; proxies 
 packages/shared    @skald-scan/shared: Drizzle schema, enums, MangaDex client, types. Source-of-truth for the DB.
 packages/sources   @skald-scan/sources: Multi-source manga provider library (13 providers + fallback orchestrator). Standalone.
 packages/tmp       Gitignored reference clones (consumet.ts). Not tracked, not imported by app code.
-alchemy.run.ts     Root IaC: provisions DB (D1), STORAGE (R2), CACHE (KV), SESSIONS (KV, legacy), SYNC_QUEUE (Queue).
-                   Dashboard/reader each import these bindings in their own alchemy.run.ts.
+infra/             Alchemy v2 resource units + typed `Infra` stack handle. Composition root is alchemy.run.ts.
+stacks/            One-shot Alchemy stacks (GitHub CI credentials). Not part of turbo deploy.
+alchemy.run.ts     Infra Stack (`Infra.make`). Dashboard `yield* Infra` then `Resource.ref` for bindings; reader `yield* Dashboard` for the admin URL.
 ```
 
 Both shared packages are consumed as `workspace:*` and their `main`/`exports` point **directly at `src/`** (no build step for local dev). `packages/sources` is fully standalone — it does NOT depend on `packages/shared` (has its own copy of the MangaDex client).
@@ -31,10 +32,12 @@ pnpm build            # turbo build (depends on ^build)
 pnpm typecheck        # turbo typecheck (depends on ^build) — run before lint
 pnpm lint             # turbo lint (depends on ^build)
 pnpm test             # turbo test (depends on ^build) — vitest run, non-watch
-pnpm deploy:infra     # root alchemy.run.ts → D1, R2, KV, Queue (skald-scan-infra)
-pnpm deploy:apps      # turbo deploy → `alchemy deploy --app <dashboard|reader>`
-pnpm deploy           # deploy:infra then deploy:apps (pass --profile <name> to each alchemy command)
+pnpm deploy:infra     # alchemy.run.ts → D1, R2, KV, Queues (stack skald-scan-infra, --stage ${STAGE:-prod})
+pnpm deploy:apps      # turbo deploy → `alchemy deploy alchemy.run.ts` in dashboard then reader
+pnpm deploy           # deploy:infra then deploy:apps (--stage prod)
+pnpm deploy:github    # one-shot: mint CF API token + push GitHub Actions secrets (laptop, --profile admin)
 pnpm destroy          # turbo destroy --ui=stream → apps first, then infra
+# First cutover from Alchemy v1: append `-- --adopt` (do not run v1 destroy afterwards)
 ```
 
 Run a single package or test:
@@ -47,7 +50,7 @@ pnpm exec turbo run test --filter=dashboard
 pnpm exec turbo run build --filter=reader
 ```
 
-CI (`.github/workflows/ci.yml`) runs `lint`, `typecheck`, and `test`. Node 22, pnpm cached. No automated deploy.
+CI (`.github/workflows/ci.yml`) runs `lint`, `typecheck`, and `test`. Node 22, pnpm cached. Deploy is `.github/workflows/deploy.yml`: `main` → `--stage prod`, pull requests → `--stage pr-{number}` (destroyed on close). Cloudflare API credentials are provisioned by `stacks/github.ts`.
 
 ## Turborepo task graph
 
@@ -57,17 +60,26 @@ If you add a task, wire it in `turbo.json` AND each package's `package.json` scr
 
 ## Alchemy / Cloudflare bindings — READ THIS
 
-Bindings are defined in root `alchemy.run.ts` and attached to each app in `apps/<app>/alchemy.run.ts`:
+Bindings are defined in `infra/` (`Infra.make` in `alchemy.run.ts`). Dashboard `yield* Infra` (typed stack outputs) then `Resource.ref` for D1/R2/KV/Queue bindings. Reader `yield* Dashboard` for the admin URL (no data bindings):
 
 | Binding name (alchemy) | Resource | Used by |
 |---|---|---|
-| `DB` | D1 (`skald-scan-<stage>-db`) | dashboard, reader (reader unused today) |
-| `STORAGE` | R2 (`skald-scan-<stage>-manga`) | dashboard, reader (reader unused today) |
+| `DB` | D1 (`skald-scan-<stage>-db`) | dashboard |
+| `STORAGE` | R2 (`skald-scan-<stage>-manga`) | dashboard |
 | `CACHE` | KV (`skald-scan-<stage>-cache`) | dashboard (rate limits + catalog list cache via Nitro unstorage) |
-| `SESSIONS` | KV (`skald-scan-<stage>-sessions`) | dashboard (legacy binding — sessions live in D1 via Better Auth) |
 | Page variants at ingest | jSquash (WASM in Worker) | dashboard (`server/utils/image-sharp.ts` → R2 `_400w` / `_800w` WebP) |
-| `SYNC_QUEUE` | Queue (`skald-scan-<stage>-sync-queue`) | dashboard |
-| `syncDlq` | Queue DLQ (`skald-scan-<stage>-sync-dlq`) | dashboard (consumer + `deadLetterQueue` on primary) |
+| `SYNC_QUEUE` | Queue (`skald-scan-<stage>-sync-control-queue`) | dashboard |
+| `SYNC_DOWNLOAD_QUEUE` | Queue (`skald-scan-<stage>-sync-download-queue`) | dashboard |
+| DLQs | `skald-scan-<stage>-sync-control-dlq` / `sync-download-dlq` | dashboard consumers |
+
+v2 CLI has no `--app`. Pass the stack file, and **always** set `--stage` explicitly (`prod` for production, `pr-N` for PR previews). v2's default stage is `dev_$USER`, which would create new resources. Local deploys: `STAGE=prod pnpm deploy` (Alchemy profile via `ALCHEMY_PROFILE`, default login profile). First adopt of existing `skald-scan-bertyn-*` resources is a separate cutover — production CI now targets `skald-scan-prod-*`.
+
+One-time CI credentials (from a laptop, not Actions):
+
+```bash
+alchemy login --profile admin
+pnpm deploy:github    # stacks/github.ts → CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID
+```
 
 Deploy secrets for dashboard: `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `READER_URL`, `SEED_ADMIN_*` (see `.env.example`).
 
@@ -122,8 +134,9 @@ Reader proxy: `/api/proxy/<path>` → `dashboardUrl/api/<path>` (proxy normalize
 
 - Schema lives in `packages/shared/src/schema/` — single source of truth.
 - Dialect: `sqlite` (D1). Enums are string literals from `packages/shared/src/constants.ts`.
-- Generate migrations: `pnpm --filter @skald-scan/shared generate` (runs `drizzle-kit generate`). Output goes to `packages/shared/drizzle/`. Existing migrations committed (`0000`…`0008`).
-- Alchemy applies migrations on `pnpm deploy:infra` via `migrationsDir` in root `alchemy.run.ts`.
+- Generate migrations: `pnpm --filter @skald-scan/shared generate` (runs `drizzle-kit generate`). Kit output lives in `packages/shared/drizzle/`. **Alchemy applies** from `packages/shared/drizzle-d1/` (flat filenames for `d1_migrations` continuity — see ADR 0002 / YGG-17). Kit RC5 may require `drizzle-kit up` before generate; do not point D1 `migrationsDir` at kit-v3 folders or at `Drizzle.Schema` `out`.
+- Infra stack registers `Drizzle.providers()` and `Drizzle.Schema` (`infra/Db.ts`, `out` → `infra/drizzle`). That generate tree is **not** applied to D1. Copy new SQL into `drizzle-d1/` as the next unused `NNNN_*.sql` name.
+- Alchemy applies migrations on `pnpm deploy:infra` via `migrationsDir` → `packages/shared/drizzle-d1` in `infra/Db.ts`. Keep the default `d1_migrations` table (do not switch to `drizzle_migrations`).
 - `manga_fts` / `manga_translations_fts` are **manual FTS5 virtual tables** with triggers — NOT managed by drizzle-kit. Apply those raw statements separately if you set up a fresh DB.
 - `processedJobs` table is the idempotency store for queue workers — every worker must check it before doing work (see `handleImportManga`).
 
@@ -183,13 +196,13 @@ Reader has no DB/auth of its own. `apps/reader/server/api/proxy/[...].ts` forwar
 
 ## Things that will trip you up
 
-- **`postinstall` runs `nuxt prepare`** in both apps. If `@nuxt/eslint`'s generated config (`./.nuxt/eslint.config.mjs`) is missing (e.g. after a clean clone without prepare), root `eslint.config.mjs` will fail to load. Run `pnpm install` or `pnpm --filter <app> postinstall` to regenerate.
-- **`tsconfig.json` at root references `.nuxt/tsconfig.*.json`** which only exist after `nuxt prepare`. Type-checking a clean clone without install will fail with missing references.
+- **`postinstall` runs `nuxt prepare`** in both apps. Lint uses **Oxlint** (`.oxlintrc.json` per app, migrated from `@nuxt/eslint`). Nuxt apps keep the `@nuxt/eslint` module for stylistic defaults in `nuxt.config.ts`; `@nuxt/eslint-plugin` and `@stylistic/eslint-plugin` load via Oxlint `jsPlugins`.
+- **App `tsconfig.json` files extend `./.nuxt/tsconfig.json`**, which only exists after `nuxt prepare`. Type-checking a clean clone without install will fail with missing references.
 - **`dist/` in `packages/shared` is gitignored** but `tsc` emits there. Apps still import from `src`, so `dist` is effectively dead unless someone changes the `exports` field — don't rely on it.
 - `.omo/` and `.sisyphus/` are agent runtime state (boulder plans, session lineage, evidence). Do not hand-edit; do not commit changes to them as part of a feature.
 - `apps/reader/.nuxtrc` pins `@nuxt/test-utils` setup — leave it unless you know why.
 - Crypto: handlers use global `crypto.randomUUID()` (available in Workers + Node 22). Don't import `node:crypto`.
-- Dashboard deploy hardcodes `--profile bertyn`; pass `--profile <name>` consistently to all Alchemy commands for a given stage.
+- Deploy scripts take `--stage ${STAGE:-prod}`. CI: `main` → `prod`, PRs → `pr-N`. Do not omit `--stage` (v2 default is `dev_$USER`). Local profile: `ALCHEMY_PROFILE`. CI credentials: `pnpm deploy:github` once.
 - Two independent `MangaDexClient` copies exist: shared (admin search) and sources (sync pipeline). They can drift — types in sources are vendored with a sync reminder.
 
 ## Documentation
