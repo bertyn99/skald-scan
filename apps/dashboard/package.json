@@ -4,15 +4,15 @@
   "type": "module",
   "scripts": {
     "build": "nuxt build",
-    "dev": "alchemy dev --stage bertyn --profile bertyn",
+    "dev": "alchemy dev --stage ${STAGE:-dev} --profile ${ALCHEMY_PROFILE:-bertyn}",
     "dev:local": "nuxt dev --port 3000",
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare",
     "test": "vitest run",
     "lint": "oxlint .",
     "typecheck": "nuxt typecheck",
-    "deploy": "NODE_OPTIONS='--max-old-space-size=8192' alchemy deploy alchemy.run.ts --stage bertyn --profile bertyn",
-    "destroy": "alchemy destroy alchemy.run.ts --stage bertyn --profile bertyn"
+    "deploy": "NODE_OPTIONS='--max-old-space-size=8192' alchemy deploy alchemy.run.ts --stage ${STAGE:-prod}",
+    "destroy": "alchemy destroy alchemy.run.ts --stage ${STAGE:-prod}"
   },
   "dependencies": {
     "@better-auth/drizzle-adapter": "1.7.0-rc.5",

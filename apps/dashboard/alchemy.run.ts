@@ -1,6 +1,8 @@
 import * as Alchemy from 'alchemy'
 import * as Cloudflare from 'alchemy/Cloudflare'
+import * as Config from 'effect/Config'
 import * as Effect from 'effect/Effect'
+import * as Option from 'effect/Option'
 import * as Redacted from 'effect/Redacted'
 import { fileURLToPath } from 'node:url'
 
@@ -27,31 +29,39 @@ export default Dashboard.make(
     const syncDownloadQueue = yield* Cloudflare.Queues.Queue.ref(InfraId.syncDownloadQueue, { stack: INFRA_STACK })
     const syncDownloadDlq = yield* Cloudflare.Queues.Queue.ref(InfraId.syncDownloadDlq, { stack: INFRA_STACK })
 
+    const isProd = stage === 'prod'
+
     const dashboardUrl = isDev
       ? (process.env.BETTER_AUTH_URL ?? 'http://localhost:3000')
-      : (process.env.BETTER_AUTH_URL ?? 'https://admin.skaldscan.com')
+      : isProd
+        ? (process.env.BETTER_AUTH_URL ?? 'https://admin.skaldscan.com')
+        : (process.env.BETTER_AUTH_URL ?? '')
 
     const readerUrl = isDev
       ? (process.env.READER_URL ?? 'http://localhost:3001')
-      : (process.env.READER_URL ?? 'https://skaldscan.com')
+      : isProd
+        ? (process.env.READER_URL ?? 'https://skaldscan.com')
+        : (process.env.READER_URL ?? '')
 
-    const betterAuthSecret = process.env.BETTER_AUTH_SECRET
-    if (!isDev && !betterAuthSecret) {
+    const betterAuthSecret = yield* Config.option(Config.redacted('BETTER_AUTH_SECRET'))
+    if (!isDev && Option.isNone(betterAuthSecret)) {
       throw new Error('BETTER_AUTH_SECRET is required for non-local dashboard deploys')
     }
 
-    const seedAdminPassword = process.env.SEED_ADMIN_PASSWORD
-    if (!isDev && !seedAdminPassword) {
-      throw new Error('SEED_ADMIN_PASSWORD is required for non-local dashboard deploys')
-    }
+    const seedAdminPassword = yield* Config.option(Config.redacted('SEED_ADMIN_PASSWORD'))
+    const seedAdminEmail = yield* Config.string('SEED_ADMIN_EMAIL').pipe(
+      Config.withDefault('admin@skald-scan.test')
+    )
+    const seedAdminName = yield* Config.string('SEED_ADMIN_NAME').pipe(
+      Config.withDefault('Skald Admin')
+    )
 
     const site = yield* Cloudflare.Website.Nuxt('dashboard', {
       name: `skald-scan-${stage}-dashboard`,
       rootDir,
       limits: { cpuMs: 300_000 },
-      ...(isDev
-        ? {}
-        : {
+      ...(isProd
+        ? {
             domain: 'admin.skaldscan.com',
             nuxt: {
               runtimeConfig: {
@@ -60,19 +70,20 @@ export default Dashboard.make(
                 }
               }
             }
-          }),
+          }
+        : {}),
       env: {
         DB: db,
         STORAGE: storage,
         CACHE: cache,
         SYNC_QUEUE: syncQueue,
         SYNC_DOWNLOAD_QUEUE: syncDownloadQueue,
-        BETTER_AUTH_SECRET: Redacted.make(betterAuthSecret ?? 'dev-only-secret-change-me'),
-        BETTER_AUTH_URL: dashboardUrl,
-        READER_URL: readerUrl,
-        SEED_ADMIN_EMAIL: process.env.SEED_ADMIN_EMAIL ?? 'admin@skald-scan.test',
-        SEED_ADMIN_PASSWORD: Redacted.make(seedAdminPassword ?? 'SkaldAdmin123!'),
-        SEED_ADMIN_NAME: process.env.SEED_ADMIN_NAME ?? 'Skald Admin'
+        BETTER_AUTH_SECRET: Option.getOrElse(betterAuthSecret, () => Redacted.make('dev-only-secret-change-me')),
+        ...(dashboardUrl ? { BETTER_AUTH_URL: dashboardUrl } : {}),
+        ...(readerUrl ? { READER_URL: readerUrl } : {}),
+        SEED_ADMIN_EMAIL: seedAdminEmail,
+        SEED_ADMIN_PASSWORD: Option.getOrElse(seedAdminPassword, () => Redacted.make('SkaldAdmin123!')),
+        SEED_ADMIN_NAME: seedAdminName
       }
     })
 

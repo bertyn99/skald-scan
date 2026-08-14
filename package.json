@@ -11,11 +11,12 @@
     "db:reset:local": "bash packages/shared/scripts/reset-local-db.sh",
     "db:repair:fts": "bash packages/shared/scripts/repair-d1-fts.sh",
     "db:reset:remote": "wrangler d1 execute skald-scan-bertyn-db --remote --file=packages/shared/scripts/reset-d1-remote.sql",
-    "deploy:infra": "alchemy deploy alchemy.run.ts --stage bertyn --profile bertyn",
+    "deploy:infra": "alchemy deploy alchemy.run.ts --stage ${STAGE:-prod}",
     "deploy:apps": "turbo run deploy --ui=stream",
     "deploy": "pnpm deploy:infra && pnpm deploy:apps",
+    "deploy:github": "alchemy deploy stacks/github.ts --stage prod --profile ${ALCHEMY_PROFILE_ADMIN:-admin}",
     "destroy:apps": "turbo run destroy --ui=stream",
-    "destroy:infra": "alchemy destroy alchemy.run.ts --stage bertyn --profile bertyn",
+    "destroy:infra": "alchemy destroy alchemy.run.ts --stage ${STAGE:-prod}",
     "destroy": "pnpm destroy:apps && pnpm destroy:infra"
   },
   "devDependencies": {

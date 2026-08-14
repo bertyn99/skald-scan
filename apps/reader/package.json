@@ -11,8 +11,8 @@
     "typecheck": "nuxt typecheck",
     "test": "vitest run",
     "test:watch": "vitest",
-    "deploy": "alchemy deploy alchemy.run.ts --stage bertyn --profile bertyn",
-    "destroy": "alchemy destroy alchemy.run.ts --stage bertyn --profile bertyn"
+    "deploy": "alchemy deploy alchemy.run.ts --stage ${STAGE:-prod}",
+    "destroy": "alchemy destroy alchemy.run.ts --stage ${STAGE:-prod}"
   },
   "dependencies": {
     "@iconify-json/lucide": "^1.2.100",

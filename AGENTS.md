@@ -15,6 +15,7 @@ packages/shared    @skald-scan/shared: Drizzle schema, enums, MangaDex client, t
 packages/sources   @skald-scan/sources: Multi-source manga provider library (13 providers + fallback orchestrator). Standalone.
 packages/tmp       Gitignored reference clones (consumet.ts). Not tracked, not imported by app code.
 infra/             Alchemy v2 resource units + typed `Infra` stack handle. Composition root is alchemy.run.ts.
+stacks/            One-shot Alchemy stacks (GitHub CI credentials). Not part of turbo deploy.
 alchemy.run.ts     Infra Stack (`Infra.make`). Dashboard `yield* Infra` then `Resource.ref` for bindings; reader `yield* Dashboard` for the admin URL.
 ```
 
@@ -31,9 +32,10 @@ pnpm build            # turbo build (depends on ^build)
 pnpm typecheck        # turbo typecheck (depends on ^build) — run before lint
 pnpm lint             # turbo lint (depends on ^build)
 pnpm test             # turbo test (depends on ^build) — vitest run, non-watch
-pnpm deploy:infra     # alchemy.run.ts → D1, R2, KV, Queues (stack skald-scan-infra, --stage bertyn)
+pnpm deploy:infra     # alchemy.run.ts → D1, R2, KV, Queues (stack skald-scan-infra, --stage ${STAGE:-prod})
 pnpm deploy:apps      # turbo deploy → `alchemy deploy alchemy.run.ts` in dashboard then reader
-pnpm deploy           # deploy:infra then deploy:apps (--stage bertyn --profile bertyn)
+pnpm deploy           # deploy:infra then deploy:apps (--stage prod)
+pnpm deploy:github    # one-shot: mint CF API token + push GitHub Actions secrets (laptop, --profile admin)
 pnpm destroy          # turbo destroy --ui=stream → apps first, then infra
 # First cutover from Alchemy v1: append `-- --adopt` (do not run v1 destroy afterwards)
 ```
@@ -48,7 +50,7 @@ pnpm exec turbo run test --filter=dashboard
 pnpm exec turbo run build --filter=reader
 ```
 
-CI (`.github/workflows/ci.yml`) runs `lint`, `typecheck`, and `test`. Node 22, pnpm cached. Deploy to Cloudflare is `.github/workflows/deploy.yml` on `main` (`--stage bertyn`).
+CI (`.github/workflows/ci.yml`) runs `lint`, `typecheck`, and `test`. Node 22, pnpm cached. Deploy is `.github/workflows/deploy.yml`: `main` → `--stage prod`, pull requests → `--stage pr-{number}` (destroyed on close). Cloudflare API credentials are provisioned by `stacks/github.ts`.
 
 ## Turborepo task graph
 
@@ -70,7 +72,14 @@ Bindings are defined in `infra/` (`Infra.make` in `alchemy.run.ts`). Dashboard `
 | `SYNC_DOWNLOAD_QUEUE` | Queue (`skald-scan-<stage>-sync-download-queue`) | dashboard |
 | DLQs | `skald-scan-<stage>-sync-control-dlq` / `sync-download-dlq` | dashboard consumers |
 
-v2 CLI has no `--app`. Pass the stack file, and **always** `--stage bertyn --profile bertyn` so physical names stay `skald-scan-bertyn-*` (v2's default stage is `dev_$USER`, which would create new resources). First adopt: `pnpm deploy:infra -- --adopt` then the same for each app. Do **not** run v1 `destroy` after adopt.
+v2 CLI has no `--app`. Pass the stack file, and **always** set `--stage` explicitly (`prod` for production, `pr-N` for PR previews). v2's default stage is `dev_$USER`, which would create new resources. Local deploys: `STAGE=prod pnpm deploy` (Alchemy profile via `ALCHEMY_PROFILE`, default login profile). First adopt of existing `skald-scan-bertyn-*` resources is a separate cutover — production CI now targets `skald-scan-prod-*`.
+
+One-time CI credentials (from a laptop, not Actions):
+
+```bash
+alchemy login --profile admin
+pnpm deploy:github    # stacks/github.ts → CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID
+```
 
 Deploy secrets for dashboard: `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `READER_URL`, `SEED_ADMIN_*` (see `.env.example`).
 
@@ -193,7 +202,7 @@ Reader has no DB/auth of its own. `apps/reader/server/api/proxy/[...].ts` forwar
 - `.omo/` and `.sisyphus/` are agent runtime state (boulder plans, session lineage, evidence). Do not hand-edit; do not commit changes to them as part of a feature.
 - `apps/reader/.nuxtrc` pins `@nuxt/test-utils` setup — leave it unless you know why.
 - Crypto: handlers use global `crypto.randomUUID()` (available in Workers + Node 22). Don't import `node:crypto`.
-- Dashboard deploy hardcodes `--stage bertyn --profile bertyn`; pass both consistently so adopt hits live `skald-scan-bertyn-*` names. v2 default stage is `dev_$USER`.
+- Deploy scripts take `--stage ${STAGE:-prod}`. CI: `main` → `prod`, PRs → `pr-N`. Do not omit `--stage` (v2 default is `dev_$USER`). Local profile: `ALCHEMY_PROFILE`. CI credentials: `pnpm deploy:github` once.
 - Two independent `MangaDexClient` copies exist: shared (admin search) and sources (sync pipeline). They can drift — types in sources are vendored with a sync reminder.
 
 ## Documentation

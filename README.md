@@ -30,7 +30,7 @@ pnpm deploy           # both, in sequence
 pnpm db:repair:fts    # repair corrupt local FTS indexes without wiping data
 ```
 
-Deploy secrets for dashboard: `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `READER_URL` (see `.env.example`). First v2 cutover: `pnpm deploy:infra -- --adopt` then apps, with `--stage bertyn --profile bertyn` (already in the scripts). Do not run v1 `destroy` after adopt.
+Deploy secrets for dashboard: `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `READER_URL` (see `.env.example`). Production is `--stage prod` from `main`; pull requests get `--stage pr-{n}` previews. One-time CI Cloudflare token: `alchemy login --profile admin` then `pnpm deploy:github`.
 
 ## Repository layout
 
