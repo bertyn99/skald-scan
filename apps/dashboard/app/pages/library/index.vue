@@ -75,7 +75,10 @@
             :manga="manga"
           />
         </div>
-        <div v-if="total > limit" class="flex justify-center gap-2">
+        <div
+          v-if="total > limit"
+          class="flex justify-center gap-2"
+        >
           <UButton
             variant="outline"
             color="neutral"

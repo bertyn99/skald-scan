@@ -1,4 +1,5 @@
-import { ChapterStatus, Language, OriginFormat, parseLanguageList, suggestedReadingModeFromFormat } from '@skald-scan/shared'
+import type { OriginFormat } from '@skald-scan/shared'
+import { ChapterStatus, Language, parseLanguageList, suggestedReadingModeFromFormat } from '@skald-scan/shared'
 import { createError, defineEventHandler, setResponseHeader } from 'h3'
 
 import { listChapterSummariesForManga } from '../../queries/chapters'

@@ -10,7 +10,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 401, statusMessage: 'Authentication required' })
   }
 
-  const body = await readEventBody<{ name?: string; description?: string }>(event)
+  const body = await readEventBody<{ name?: string, description?: string }>(event)
   const name = body.name?.trim()
   if (!name) {
     throw createError({ statusCode: 400, statusMessage: 'name is required' })

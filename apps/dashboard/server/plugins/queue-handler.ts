@@ -1,7 +1,7 @@
 import {
   processQueueBatch,
   type QueueBatch,
-  type QueueHandlerEnv,
+  type QueueHandlerEnv
 } from '../utils/queue-consumer'
 
 interface QueuePayload {

@@ -1,6 +1,25 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { readMultipartFormData } from 'h3'
 
+import chapterIndexGetHandler from '../api/manga/[mangaId]/chapters/index.get'
+import chapterIndexPostHandler from '../api/manga/[mangaId]/chapters/index.post'
+import pageGetHandler from '../api/manga/[mangaId]/chapters/[chapterId]/pages/[pageId].get'
+import mangaGetHandler from '../api/manga/[mangaId].get'
+import mangaPutHandler from '../api/manga/[mangaId].put'
+import mangaIndexGetHandler from '../api/manga/index.get'
+import mangaIndexPostHandler from '../api/manga/index.post'
+import uploadUrlHandler from '../api/storage/upload-url.post'
+import uploadZipHandler from '../api/storage/upload-zip.post'
+import {
+  buildCoverR2Key,
+  buildPageR2Key,
+  buildTempZipR2Key,
+  generateR2UploadPresignedUrl,
+  isZipLikeFileName,
+  resolvePageR2KeyFromFileName,
+  type StorageBucketBinding
+} from '../utils/storage'
+
 vi.mock('../utils/nitro-cache', () => ({
   buildCatalogListCacheKey: (
     audience: string,
@@ -25,25 +44,6 @@ vi.mock('h3', async () => {
     readMultipartFormData: vi.fn()
   }
 })
-
-import chapterIndexGetHandler from '../api/manga/[mangaId]/chapters/index.get'
-import chapterIndexPostHandler from '../api/manga/[mangaId]/chapters/index.post'
-import pageGetHandler from '../api/manga/[mangaId]/chapters/[chapterId]/pages/[pageId].get'
-import mangaGetHandler from '../api/manga/[mangaId].get'
-import mangaPutHandler from '../api/manga/[mangaId].put'
-import mangaIndexGetHandler from '../api/manga/index.get'
-import mangaIndexPostHandler from '../api/manga/index.post'
-import uploadUrlHandler from '../api/storage/upload-url.post'
-import uploadZipHandler from '../api/storage/upload-zip.post'
-import {
-  buildCoverR2Key,
-  buildPageR2Key,
-  buildTempZipR2Key,
-  generateR2UploadPresignedUrl,
-  isZipLikeFileName,
-  resolvePageR2KeyFromFileName,
-  type StorageBucketBinding
-} from '../utils/storage'
 
 describe('storage + manga APIs', () => {
   beforeEach(() => {
@@ -101,8 +101,8 @@ describe('storage + manga APIs', () => {
   })
 
   it('stores zip file and enqueues async extraction job', async () => {
-    const uuid: `${string}-${string}-${string}-${string}-${string}` =
-      '00000000-0000-4000-8000-000000000045'
+    const uuid: `${string}-${string}-${string}-${string}-${string}`
+      = '00000000-0000-4000-8000-000000000045'
     vi.spyOn(crypto, 'randomUUID').mockReturnValue(uuid)
 
     const storage = createStorageBinding()
@@ -119,7 +119,7 @@ describe('storage + manga APIs', () => {
         STORAGE: storage,
         SYNC_QUEUE: { send: queueSend },
         SYNC_DOWNLOAD_QUEUE: { send: downloadQueueSend }
-      },
+      }
     })
 
     vi.mocked(readMultipartFormData).mockResolvedValue([
@@ -180,8 +180,8 @@ describe('storage + manga APIs', () => {
   })
 
   it('creates manga via post route (auth required)', async () => {
-    const uuid: `${string}-${string}-${string}-${string}-${string}` =
-      '00000000-0000-4000-8000-000000000046'
+    const uuid: `${string}-${string}-${string}-${string}-${string}`
+      = '00000000-0000-4000-8000-000000000046'
     vi.spyOn(crypto, 'randomUUID').mockReturnValue(uuid)
 
     const db = createDatabaseBinding([{ runResult: { success: true } }])
@@ -192,7 +192,7 @@ describe('storage + manga APIs', () => {
     })
 
     const result = await mangaIndexPostHandler(event)
-    const item = (result as { item: { id: string; title: string } }).item
+    const item = (result as { item: { id: string, title: string } }).item
 
     expect(item.id).toBe(uuid)
     expect(item.title).toBe('New Manga')
@@ -236,7 +236,7 @@ describe('storage + manga APIs', () => {
 
     await expect(mangaGetHandler(event)).resolves.toMatchObject({
       manga: { id: 'm1', title: 'Manga One', chapterCount: 1 },
-      chapters: [{ id: 'c1' }],
+      chapters: [{ id: 'c1' }]
     })
   })
 
@@ -288,8 +288,8 @@ describe('storage + manga APIs', () => {
   })
 
   it('creates chapter for manga (auth required)', async () => {
-    const uuid: `${string}-${string}-${string}-${string}-${string}` =
-      '00000000-0000-4000-8000-000000000047'
+    const uuid: `${string}-${string}-${string}-${string}-${string}`
+      = '00000000-0000-4000-8000-000000000047'
     vi.spyOn(crypto, 'randomUUID').mockReturnValue(uuid)
 
     const db = createDatabaseBinding([{ runResult: { success: true } }])
@@ -301,7 +301,7 @@ describe('storage + manga APIs', () => {
     })
 
     const result = await chapterIndexPostHandler(event)
-    const item = (result as { item: { id: string; chapterNumber: number } }).item
+    const item = (result as { item: { id: string, chapterNumber: number } }).item
 
     expect(item.id).toBe(uuid)
     expect(item.chapterNumber).toBe(2)

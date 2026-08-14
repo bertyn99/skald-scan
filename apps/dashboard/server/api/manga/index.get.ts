@@ -91,9 +91,9 @@ function buildListResponse(
   rows: CatalogListRow[],
   limit: number,
   offset: number,
-  sort: CatalogListSort = 'updated',
-  audience: CatalogAudience = 'reader',
-  category = ''
+  _sort: CatalogListSort = 'updated',
+  _audience: CatalogAudience = 'reader',
+  _category = ''
 ) {
   const total = rows.length > 0 ? Number(rows[0]?.total ?? 0) : 0
 

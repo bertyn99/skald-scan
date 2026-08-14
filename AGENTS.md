@@ -187,8 +187,8 @@ Reader has no DB/auth of its own. `apps/reader/server/api/proxy/[...].ts` forwar
 
 ## Things that will trip you up
 
-- **`postinstall` runs `nuxt prepare`** in both apps. If `@nuxt/eslint`'s generated config (`./.nuxt/eslint.config.mjs`) is missing (e.g. after a clean clone without prepare), root `eslint.config.mjs` will fail to load. Run `pnpm install` or `pnpm --filter <app> postinstall` to regenerate.
-- **`tsconfig.json` at root references `.nuxt/tsconfig.*.json`** which only exist after `nuxt prepare`. Type-checking a clean clone without install will fail with missing references.
+- **`postinstall` runs `nuxt prepare`** in both apps. Lint uses **Oxlint** (`.oxlintrc.json` per app, migrated from `@nuxt/eslint`). Nuxt apps keep the `@nuxt/eslint` module for stylistic defaults in `nuxt.config.ts`; `@nuxt/eslint-plugin` and `@stylistic/eslint-plugin` load via Oxlint `jsPlugins`.
+- **App `tsconfig.json` files extend `./.nuxt/tsconfig.json`**, which only exists after `nuxt prepare`. Type-checking a clean clone without install will fail with missing references.
 - **`dist/` in `packages/shared` is gitignored** but `tsc` emits there. Apps still import from `src`, so `dist` is effectively dead unless someone changes the `exports` field — don't rely on it.
 - `.omo/` and `.sisyphus/` are agent runtime state (boulder plans, session lineage, evidence). Do not hand-edit; do not commit changes to them as part of a feature.
 - `apps/reader/.nuxtrc` pins `@nuxt/test-utils` setup — leave it unless you know why.

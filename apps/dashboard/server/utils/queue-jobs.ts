@@ -219,9 +219,9 @@ export const failQueueJob = async (
     .where(eq(processedJobs.jobId, jobId))
 }
 
-export type CancelQueueJobResult =
-  | { ok: true, metadata: ParsedJobMetadata }
-  | { ok: false, reason: 'not_found' | 'not_processing' }
+export type CancelQueueJobResult
+  = | { ok: true, metadata: ParsedJobMetadata }
+    | { ok: false, reason: 'not_found' | 'not_processing' }
 
 /**
  * Mark a stuck `processing` job as cancelled so workers stop treating it as active.

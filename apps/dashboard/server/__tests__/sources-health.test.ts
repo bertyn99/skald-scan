@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import sourcesHealthHandler from '../api/admin/sources/health.get'
+import { createAdminEvent, createReaderEvent, expectThrowWithStatus } from './fixtures'
+
 const {
   mockSelect,
   mockFrom,
@@ -58,9 +61,6 @@ vi.mock('@skald-scan/sources', () => ({
     get: (sourceId: string) => ({ name: sourceId })
   }))
 }))
-
-import sourcesHealthHandler from '../api/admin/sources/health.get'
-import { createAdminEvent, createReaderEvent, expectThrowWithStatus } from './fixtures'
 
 describe('GET /api/admin/sources/health', () => {
   beforeEach(() => {

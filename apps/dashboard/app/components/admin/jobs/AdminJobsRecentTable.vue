@@ -108,10 +108,10 @@ const columns: TableColumn<JobRow>[] = [
     header: '',
     cell: ({ row }) => h(UTooltip, { text: row.original.typeLabel }, {
       default: () => h(UButton, {
-        icon: jobTypeIcon(row.original.type),
-        color: 'neutral',
-        variant: 'ghost',
-        size: 'xs',
+        'icon': jobTypeIcon(row.original.type),
+        'color': 'neutral',
+        'variant': 'ghost',
+        'size': 'xs',
         'aria-label': row.original.typeLabel
       })
     })
@@ -136,11 +136,11 @@ const columns: TableColumn<JobRow>[] = [
       }, () => row.original.status),
       row.original.error
         ? h(UTooltip, { text: row.original.error }, {
-          default: () => h(UIcon, {
-            name: 'i-lucide-alert-circle',
-            class: 'size-4 text-error shrink-0'
+            default: () => h(UIcon, {
+              name: 'i-lucide-alert-circle',
+              class: 'size-4 text-error shrink-0'
+            })
           })
-        })
         : null
     ])
   },
@@ -149,11 +149,11 @@ const columns: TableColumn<JobRow>[] = [
     header: 'Manga',
     cell: ({ row }) => row.original.mangaId
       ? h(UTooltip, { text: row.original.mangaId }, {
-        default: () => h(NuxtLink, {
-          to: `/library/${row.original.mangaId}`,
-          class: 'text-primary hover:underline text-sm font-mono'
-        }, () => shortId(row.original.mangaId!))
-      })
+          default: () => h(NuxtLink, {
+            to: `/library/${row.original.mangaId}`,
+            class: 'text-primary hover:underline text-sm font-mono'
+          }, () => shortId(row.original.mangaId!))
+        })
       : h('span', { class: 'text-muted' }, '—')
   },
   {
@@ -166,21 +166,21 @@ const columns: TableColumn<JobRow>[] = [
     header: '',
     cell: ({ row }) => h('div', { class: 'flex items-center justify-end gap-1' }, [
       h(UButton, {
-        size: 'xs',
-        color: 'neutral',
-        variant: 'ghost',
-        icon: 'i-lucide-eye',
+        'size': 'xs',
+        'color': 'neutral',
+        'variant': 'ghost',
+        'icon': 'i-lucide-eye',
         'aria-label': 'View job details',
-        onClick: () => openDetailsModal(row.original)
+        'onClick': () => openDetailsModal(row.original)
       }),
       row.original.status === 'processing'
         ? h(UButton, {
-            size: 'xs',
-            color: 'error',
-            variant: 'ghost',
-            icon: 'i-lucide-square',
+            'size': 'xs',
+            'color': 'error',
+            'variant': 'ghost',
+            'icon': 'i-lucide-square',
             'aria-label': 'Stop job',
-            onClick: () => openCancelModal(row.original)
+            'onClick': () => openCancelModal(row.original)
           })
         : null
     ])

@@ -166,5 +166,5 @@ export const imageResponseHeaders = (maxAge = 31536000): Record<string, string> 
   'Content-Type': 'image/webp',
   'Cache-Control': `public, max-age=${maxAge}, immutable`,
   'X-Content-Type-Options': 'nosniff',
-  'Content-Disposition': 'inline',
+  'Content-Disposition': 'inline'
 })

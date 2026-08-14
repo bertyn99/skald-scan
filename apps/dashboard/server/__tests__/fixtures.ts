@@ -19,13 +19,13 @@ interface TestAuthSession {
   user: TestAuthUser
 }
 
-type AuthConfig = boolean | { userId?: string; role?: UserRole }
+type AuthConfig = boolean | { userId?: string, role?: UserRole }
 
 interface MockD1Statement {
   onBind?: (args: unknown[]) => void
-  allResult?: { results: Record<string, unknown>[]; meta?: unknown }
+  allResult?: { results: Record<string, unknown>[], meta?: unknown }
   firstResult?: Record<string, unknown> | null
-  runResult?: { success: boolean; meta?: unknown }
+  runResult?: { success: boolean, meta?: unknown }
 }
 
 interface TestEnv {
@@ -72,10 +72,8 @@ export function createMockD1(statements: MockD1Statement[] = []): D1Database {
   return {
     prepare: vi.fn(() => {
       const stmt = queue.shift() ?? {}
-      let bound = false
       return {
         bind: (...args: unknown[]) => {
-          bound = true
           stmt.onBind?.(args)
           return {
             all: vi.fn().mockResolvedValue(stmt.allResult ?? { results: [] }),
@@ -83,7 +81,7 @@ export function createMockD1(statements: MockD1Statement[] = []): D1Database {
             run: vi.fn().mockResolvedValue(stmt.runResult ?? { success: true }),
             raw: vi.fn().mockResolvedValue(
               stmt.allResult
-                ? stmt.allResult.results.map((r) => Object.values(r))
+                ? stmt.allResult.results.map(r => Object.values(r))
                 : stmt.firstResult
                   ? [Object.values(stmt.firstResult)]
                   : []
@@ -95,7 +93,7 @@ export function createMockD1(statements: MockD1Statement[] = []): D1Database {
         run: vi.fn().mockResolvedValue(stmt.runResult ?? { success: true }),
         raw: vi.fn().mockResolvedValue(
           stmt.allResult
-            ? stmt.allResult.results.map((r) => Object.values(r))
+            ? stmt.allResult.results.map(r => Object.values(r))
             : stmt.firstResult
               ? [Object.values(stmt.firstResult)]
               : []
@@ -125,7 +123,7 @@ export function createMockR2(
     get: vi.fn(async (key: string): Promise<MockR2Object | null> => {
       return storage[key] ?? null
     }),
-    put: vi.fn(async (key: string, _value: unknown): Promise<void> => {
+    put: vi.fn(async (_key: string, _value: unknown): Promise<void> => {
       // Track the put if needed
     }),
     delete: vi.fn(async (_key: string): Promise<void> => {}),
@@ -212,12 +210,12 @@ export function createAnonymousEvent(config: Omit<TestEventConfig, 'auth'> = {})
 
 // ─── Type Guards ────────────────────────────────────────
 
-export function isCreateError(value: unknown): value is { statusCode: number; statusMessage: string } {
+export function isCreateError(value: unknown): value is { statusCode: number, statusMessage: string } {
   return (
-    typeof value === 'object' &&
-    value !== null &&
-    'statusCode' in value &&
-    'statusMessage' in value
+    typeof value === 'object'
+    && value !== null
+    && 'statusCode' in value
+    && 'statusMessage' in value
   )
 }
 
@@ -229,7 +227,7 @@ export function expectThrowWithStatus(statusCode: number) {
     } catch (error) {
       if (isCreateError(error)) {
         if (error.statusCode !== statusCode) {
-          throw new Error(`Expected status ${statusCode}, got ${error.statusCode}: ${error.statusMessage}`)
+          throw new Error(`Expected status ${statusCode}, got ${error.statusCode}: ${error.statusMessage}`, { cause: error })
         }
         return
       }

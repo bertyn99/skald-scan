@@ -99,15 +99,15 @@ export async function findProgressForChapter(
 export async function upsertReadingProgress(
   db: DrizzleD1Database,
   values: Pick<InsertReadingProgress,
-    | 'id'
-    | 'userId'
-    | 'mangaId'
-    | 'chapterId'
-    | 'lastPageRead'
-    | 'read'
-    | 'scrollPosition'
-    | 'deviceLabel'
-    | 'lastReadAt'
+  | 'id'
+  | 'userId'
+  | 'mangaId'
+  | 'chapterId'
+  | 'lastPageRead'
+  | 'read'
+  | 'scrollPosition'
+  | 'deviceLabel'
+  | 'lastReadAt'
   >
 ): Promise<{ updatedAt: Date | null } | null> {
   const [result] = await db.insert(readingProgress)

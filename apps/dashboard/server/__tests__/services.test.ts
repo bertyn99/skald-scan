@@ -35,21 +35,21 @@ const mockTransformImageWidth = vi.hoisted(() =>
 const mockFetchSourcePageImage = vi.hoisted(() =>
   vi.fn(async (url: string) => ({
     buffer: new Uint8Array([1, 2, 3]).buffer,
-    contentType: url.endsWith('.png') ? 'image/png' : 'image/webp',
+    contentType: url.endsWith('.png') ? 'image/png' : 'image/webp'
   }))
 )
 
 vi.mock('../utils/image-sharp', () => ({
   sharp: vi.fn(),
   transformImageWidth: mockTransformImageWidth,
-  sniffImageContentType: vi.fn(),
+  sniffImageContentType: vi.fn()
 }))
 
 vi.mock('../utils/cover', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../utils/cover')>()
   return {
     ...actual,
-    fetchSourcePageImage: mockFetchSourcePageImage,
+    fetchSourcePageImage: mockFetchSourcePageImage
   }
 })
 
@@ -136,8 +136,8 @@ describe('handleExtractZip', () => {
       expect.objectContaining({
         httpMetadata: {
           contentType: 'image/webp',
-          cacheControl: 'public, max-age=31536000, immutable',
-        },
+          cacheControl: 'public, max-age=31536000, immutable'
+        }
       })
     )
     expect(storage.put).toHaveBeenCalledWith(
@@ -146,8 +146,8 @@ describe('handleExtractZip', () => {
       expect.objectContaining({
         httpMetadata: {
           contentType: 'image/webp',
-          cacheControl: 'public, max-age=31536000, immutable',
-        },
+          cacheControl: 'public, max-age=31536000, immutable'
+        }
       })
     )
     expect(storage.put).toHaveBeenCalledWith(
@@ -156,8 +156,8 @@ describe('handleExtractZip', () => {
       expect.objectContaining({
         httpMetadata: {
           contentType: 'image/webp',
-          cacheControl: 'public, max-age=31536000, immutable',
-        },
+          cacheControl: 'public, max-age=31536000, immutable'
+        }
       })
     )
     expect(storage.delete).toHaveBeenCalledWith('temp/job-1.zip')

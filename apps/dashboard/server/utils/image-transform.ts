@@ -19,8 +19,8 @@ export async function storePageVariants(
   await env.STORAGE.put(baseKey, originalBytes, {
     httpMetadata: {
       contentType,
-      cacheControl,
-    },
+      cacheControl
+    }
   })
 
   for (const width of widths) {
@@ -29,8 +29,8 @@ export async function storePageVariants(
       await env.STORAGE.put(buildVariantR2Key(baseKey, width), variantBytes, {
         httpMetadata: {
           contentType: 'image/webp',
-          cacheControl,
-        },
+          cacheControl
+        }
       })
     } catch (error) {
       if (error instanceof ImageDecodeLimitError) {

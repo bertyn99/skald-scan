@@ -51,8 +51,8 @@ describe('auth scaffold', () => {
     const event = {
       path: '/api/auth/sign-in/email',
       context: {
-        auth: { untouched: true },
-      },
+        auth: { untouched: true }
+      }
     } as MiddlewareEventStub
 
     await authMiddleware(event as Parameters<typeof authMiddleware>[0])
@@ -62,7 +62,7 @@ describe('auth scaffold', () => {
   it('middleware sets auth context for non-auth routes', async () => {
     const event = {
       path: '/api/manga',
-      context: {},
+      context: {}
     } as MiddlewareEventStub
 
     await authMiddleware(event as Parameters<typeof authMiddleware>[0])

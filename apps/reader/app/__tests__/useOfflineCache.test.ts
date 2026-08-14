@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { ref } from 'vue'
-import * as offlineDb from '~/utils/offline-cache-db'
+import type * as offlineDb from '~/utils/offline-cache-db'
 
 vi.mock('~/utils/offline-cache-db', async () => {
   const actual = await vi.importActual<typeof offlineDb>('~/utils/offline-cache-db')
@@ -41,7 +41,7 @@ describe('service worker registration', () => {
   it('does not register sw.js from useOfflineCache source', async () => {
     const { readFile } = await import('node:fs/promises')
     const source = await readFile(new URL('../composables/useOfflineCache.ts', import.meta.url), 'utf8')
-    expect(source).not.toContain("register('/sw.js'")
+    expect(source).not.toContain('register(\'/sw.js\'')
     expect(source).not.toContain('registerServiceWorker')
   })
 })

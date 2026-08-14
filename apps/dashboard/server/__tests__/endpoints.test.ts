@@ -34,7 +34,7 @@ function getErrorChecks(error: unknown): Record<string, unknown> | undefined {
 
 describe('GET /api/admin/health', () => {
   it('returns ok status when all bindings healthy', async () => {
-    const db = createMockD1([{ firstResult: { '1': 1 } }])
+    const db = createMockD1([{ firstResult: { 1: 1 } }])
     const event = createAdminEvent({
       env: {
         DB: db,

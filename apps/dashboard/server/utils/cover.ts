@@ -254,7 +254,7 @@ export function validateCoverUrlForWrite(coverUrl: string | null | undefined): s
 
 const SOURCE_PAGE_HTTP = new HttpClient({
   timeoutMs: 30_000,
-  retry: 3,
+  retry: 3
 })
 
 const SCRAPER_CDN_HOST_FRAGMENTS = [
@@ -268,7 +268,7 @@ const SCRAPER_CDN_HOST_FRAGMENTS = [
   'asurascans',
   'flamecomics',
   'readdetectiveconan',
-  'mangapill',
+  'mangapill'
 ] as const
 
 function usesBrowserUserAgent(hostname: string): boolean {
@@ -297,7 +297,7 @@ export async function fetchSourcePageImage(
   const headers = coverFetchHeaders(url)
   const response = await SOURCE_PAGE_HTTP.get(url, {
     headers,
-    responseType: 'arrayBuffer',
+    responseType: 'arrayBuffer'
   })
   await options?.beforeAssert?.(response.status, response.headers)
   assertStatus(response.status, 'Source page', url)
@@ -307,14 +307,14 @@ export async function fetchSourcePageImage(
 
   return {
     buffer: response._data as ArrayBuffer,
-    contentType,
+    contentType
   }
 }
 
 export function coverFetchHeaders(coverUrl: string): Record<string, string> {
   const headers: Record<string, string> = {
-    Accept: 'image/*,*/*;q=0.8',
-    'User-Agent': SKALD_USER_AGENT,
+    'Accept': 'image/*,*/*;q=0.8',
+    'User-Agent': SKALD_USER_AGENT
   }
 
   try {

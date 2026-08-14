@@ -1,9 +1,16 @@
 <template>
   <UContainer class="py-8 space-y-12">
-    <div v-if="discoverPending" class="space-y-10">
+    <div
+      v-if="discoverPending"
+      class="space-y-10"
+    >
       <USkeleton class="h-48 md:h-64 clip-cut-sm" />
       <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
-        <USkeleton v-for="n in 8" :key="n" class="aspect-[2/3] clip-cut-sm" />
+        <USkeleton
+          v-for="n in 8"
+          :key="n"
+          class="aspect-[2/3] clip-cut-sm"
+        />
       </div>
     </div>
 

@@ -1,4 +1,4 @@
-import { getMethod, getRequestHeader, getRequestIP, getRequestURL, type H3Event } from 'h3'
+import { getMethod, getRequestURL, type H3Event } from 'h3'
 
 import {
   MEDIA_ALLOWED_QUALITIES,
@@ -45,7 +45,7 @@ export function buildMediaEdgeCacheRequest(event: H3Event): Request | null {
       w: url.searchParams.get('w') ?? undefined,
       q: url.searchParams.get('q') ?? undefined,
       f: url.searchParams.get('f') ?? undefined,
-      fit: url.searchParams.get('fit') ?? undefined,
+      fit: url.searchParams.get('fit') ?? undefined
     }
     // Invalid transform params must not be edge-cached (handler returns 400).
     parseMediaCdnQuery(query)
@@ -149,7 +149,7 @@ export async function purgeChapterPageMediaEdgeCache(
   pageNumber: number
 ): Promise<void> {
   const requests = buildChapterPageEdgeCacheRequests(origin, mangaId, chapterId, pageNumber)
-  await Promise.all(requests.map((request) => purgeMediaEdgeCache(request)))
+  await Promise.all(requests.map(request => purgeMediaEdgeCache(request)))
 }
 
 export async function putMediaEdgeCache(request: Request, response: Response): Promise<void> {
@@ -167,7 +167,7 @@ function withEdgeCacheAnnotation(response: Response, status: 'HIT' | 'MISS'): Re
   return new Response(response.body, {
     status: response.status,
     statusText: response.statusText,
-    headers,
+    headers
   })
 }
 

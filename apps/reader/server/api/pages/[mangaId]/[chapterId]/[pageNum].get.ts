@@ -3,7 +3,7 @@ import {
   defineEventHandler,
   getQuery,
   getRouterParam,
-  proxyRequest,
+  proxyRequest
 } from 'h3'
 
 /**

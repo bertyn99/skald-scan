@@ -10,22 +10,43 @@
       <UCard variant="subtle">
         <div class="space-y-8">
           <div class="space-y-4">
-            <h2 class="text-sm font-semibold text-highlighted">Metadata</h2>
+            <h2 class="text-sm font-semibold text-highlighted">
+              Metadata
+            </h2>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <UFormField label="Title" required>
-                <UInput v-model="form.title" placeholder="Manga title" :disabled="!!createdMangaId" />
+              <UFormField
+                label="Title"
+                required
+              >
+                <UInput
+                  v-model="form.title"
+                  placeholder="Manga title"
+                  :disabled="!!createdMangaId"
+                />
               </UFormField>
               <UFormField label="Author">
-                <UInput v-model="form.author" placeholder="Author name" :disabled="!!createdMangaId" />
+                <UInput
+                  v-model="form.author"
+                  placeholder="Author name"
+                  :disabled="!!createdMangaId"
+                />
               </UFormField>
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
               <UFormField label="Artist">
-                <UInput v-model="form.artist" placeholder="Artist name" :disabled="!!createdMangaId" />
+                <UInput
+                  v-model="form.artist"
+                  placeholder="Artist name"
+                  :disabled="!!createdMangaId"
+                />
               </UFormField>
               <UFormField label="Tags (comma separated)">
-                <UInput v-model="form.tags" placeholder="action, comedy, romance" :disabled="!!createdMangaId" />
+                <UInput
+                  v-model="form.tags"
+                  placeholder="action, comedy, romance"
+                  :disabled="!!createdMangaId"
+                />
               </UFormField>
             </div>
 
@@ -46,7 +67,10 @@
                 :disabled="!!createdMangaId"
                 @upload="handleCoverUpload"
               />
-              <div v-if="coverPreview" class="mt-3">
+              <div
+                v-if="coverPreview"
+                class="mt-3"
+              >
                 <img
                   :src="coverPreview"
                   alt="Cover preview"
@@ -60,13 +84,18 @@
 
           <div class="space-y-4">
             <div>
-              <h2 class="text-sm font-semibold text-highlighted">Chapter archive</h2>
+              <h2 class="text-sm font-semibold text-highlighted">
+                Chapter archive
+              </h2>
               <p class="text-sm text-muted mt-1">
                 Upload a ZIP or CBZ file containing chapter pages after the manga is created.
               </p>
             </div>
 
-            <UFormField label="Chapter number" required>
+            <UFormField
+              label="Chapter number"
+              required
+            >
               <UInput
                 v-model.number="chapterNumber"
                 type="number"
@@ -95,7 +124,11 @@
           </div>
 
           <div class="flex flex-col-reverse sm:flex-row sm:justify-end gap-3 pt-2">
-            <UButton variant="outline" color="neutral" to="/library">
+            <UButton
+              variant="outline"
+              color="neutral"
+              to="/library"
+            >
               Cancel
             </UButton>
             <UButton
@@ -147,8 +180,12 @@ const { uploading: zipUploading, status: zipStatus, uploadChapterZip } = useChap
 function handleCoverUpload(file: File) {
   const reader = new FileReader()
   reader.onload = (e) => {
-    coverPreview.value = e.target?.result as string
-    coverData.value = (e.target?.result as string).split(',')[1] ?? null
+    const result = e.target?.result
+    if (typeof result !== 'string') {
+      return
+    }
+    coverPreview.value = result
+    coverData.value = result.split(',')[1] ?? null
   }
   reader.readAsDataURL(file)
 }

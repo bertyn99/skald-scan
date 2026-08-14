@@ -37,7 +37,7 @@ export type DiscoverMangaRow = Pick<Manga,
   chapterCount: number
 }
 
-export function resolvedDiscoverTitle(lang: string) {
+export function resolvedDiscoverTitle(_lang: string) {
   return sql<string>`coalesce(${mangaTranslations.title}, ${manga.title})`.as('resolved_title')
 }
 

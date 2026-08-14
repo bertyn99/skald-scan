@@ -1,0 +1,1285 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": [
+    "import"
+  ],
+  "jsPlugins": [
+    "@nuxt/eslint-plugin"
+  ],
+  "categories": {
+    "correctness": "off"
+  },
+  "env": {
+    "builtin": true,
+    "browser": true,
+    "es2024": true,
+    "node": true
+  },
+  "globals": {
+    "defineNuxtConfig": "readonly",
+    "computed": "readonly",
+    "defineEmits": "readonly",
+    "defineExpose": "readonly",
+    "defineProps": "readonly",
+    "onMounted": "readonly",
+    "onUnmounted": "readonly",
+    "reactive": "readonly",
+    "ref": "readonly",
+    "shallowReactive": "readonly",
+    "shallowRef": "readonly",
+    "toRef": "readonly",
+    "toRefs": "readonly",
+    "watch": "readonly",
+    "watchEffect": "readonly",
+    "$fetch": "readonly",
+    "useAdminJobs": "readonly",
+    "useAdminNav": "readonly",
+    "useAuthClient": "readonly",
+    "AuthUser": "readonly",
+    "useChapterZipUpload": "readonly",
+    "useImportPagination": "readonly",
+    "formatJobTimestamp": "readonly",
+    "jobTypeIcon": "readonly",
+    "QUEUE_FILTER_ITEMS": "readonly",
+    "queueColor": "readonly",
+    "shortId": "readonly",
+    "STATUS_FILTER_ITEMS": "readonly",
+    "statusColor": "readonly",
+    "externalCoverProxyUrl": "readonly",
+    "mangaCoverUrl": "readonly",
+    "uploadMangaCover": "readonly",
+    "safeInternalPath": "readonly",
+    "createAuth": "readonly",
+    "DashboardAuth": "readonly",
+    "DashboardAuthSession": "readonly",
+    "getAuthFromEvent": "readonly",
+    "catalogGenreFilter": "readonly",
+    "CatalogListSort": "readonly",
+    "parseCatalogCategory": "readonly",
+    "parseCatalogGenre": "readonly",
+    "parseCatalogListSort": "readonly",
+    "adminVisibilityFilters": "readonly",
+    "assertMangaReadable": "readonly",
+    "catalogVisibilityFilters": "readonly",
+    "passesConfidence": "readonly",
+    "readerVisibilityFilters": "readonly",
+    "buildExternalCoverFetchInit": "readonly",
+    "canonicalCoverApiPath": "readonly",
+    "coverFetchHeaders": "readonly",
+    "coverUrlWeakEtag": "readonly",
+    "EXTERNAL_COVER_LIBRARY_PROXY_CACHE_CONTROL": "readonly",
+    "EXTERNAL_COVER_NEGATIVE_CACHE_CONTROL": "readonly",
+    "EXTERNAL_COVER_PREVIEW_CACHE_CONTROL": "readonly",
+    "ExternalCoverFetchPurpose": "readonly",
+    "externalCoverNegativeResponseHeaders": "readonly",
+    "externalCoverResponseHeaders": "readonly",
+    "fetchExternalCover": "readonly",
+    "fetchSourcePageImage": "readonly",
+    "isAllowedExternalCoverUrl": "readonly",
+    "isAllowedExternalMediaUrl": "readonly",
+    "isExternalCoverUrl": "readonly",
+    "mirrorCoverToR2": "readonly",
+    "normalizeExternalCoverUrl": "readonly",
+    "validateCoverUrlForWrite": "readonly",
+    "DrizzleD1Database": "readonly",
+    "getD1Binding": "readonly",
+    "assertEngageableManga": "readonly",
+    "assertLikeWriteAllowed": "readonly",
+    "createEngagementRateLimitStore": "readonly",
+    "EngagementRateLimitStore": "readonly",
+    "KvEngagementRateLimitStore": "readonly",
+    "LIKE_MANGA_LIMIT_PER_MINUTE": "readonly",
+    "LIKE_USER_LIMIT_PER_MINUTE": "readonly",
+    "MemoryEngagementRateLimitStore": "readonly",
+    "EnrichedSearchResult": "readonly",
+    "enrichSearchBatch": "readonly",
+    "EnrichSearchBatchOptions": "readonly",
+    "groupSearchResults": "readonly",
+    "MangaSearchGroup": "readonly",
+    "propagateMetadata": "readonly",
+    "scoreTitleRelevance": "readonly",
+    "buildLocalInventory": "readonly",
+    "candidateFromSearch": "readonly",
+    "collectDescriptionTexts": "readonly",
+    "collectTitleTexts": "readonly",
+    "DescriptionSource": "readonly",
+    "FallbackCandidateInput": "readonly",
+    "FallbackCandidatePayload": "readonly",
+    "FallbackScoreResult": "readonly",
+    "FallbackTier": "readonly",
+    "foldedStringSim": "readonly",
+    "LocalInventory": "readonly",
+    "pickDisplayDescription": "readonly",
+    "scoreFallbackCandidate": "readonly",
+    "toCandidatePayload": "readonly",
+    "formatJobError": "readonly",
+    "parseJobErrorFromMetadata": "readonly",
+    "buildMediaVariantR2Key": "readonly",
+    "buildResizeOptions": "readonly",
+    "buildVariantR2Key": "readonly",
+    "clampWidth": "readonly",
+    "DEFAULT_QUALITY": "readonly",
+    "ImageFormat": "readonly",
+    "imageResponseHeaders": "readonly",
+    "isAllowedQuality": "readonly",
+    "isAllowedWidth": "readonly",
+    "isValidWidth": "readonly",
+    "MEDIA_ALLOWED_FITS": "readonly",
+    "MEDIA_ALLOWED_FORMATS": "readonly",
+    "MEDIA_ALLOWED_QUALITIES": "readonly",
+    "MEDIA_ALLOWED_WIDTHS": "readonly",
+    "MediaAllowedFit": "readonly",
+    "MediaAllowedFormat": "readonly",
+    "MediaAllowedQuality": "readonly",
+    "MediaAllowedWidth": "readonly",
+    "MediaCdnQuery": "readonly",
+    "MediaCdnQueryError": "readonly",
+    "parseMediaCdnQuery": "readonly",
+    "ResizeFit": "readonly",
+    "ResizeOptions": "readonly",
+    "assertDecodableRasterBytes": "readonly",
+    "ImageDecodeLimitError": "readonly",
+    "MAX_MEDIA_DECODE_BYTES": "readonly",
+    "MAX_MEDIA_DECODE_DIMENSION": "readonly",
+    "MAX_MEDIA_DECODE_HEIGHT": "readonly",
+    "MAX_MEDIA_DECODE_PIXELS": "readonly",
+    "MAX_MEDIA_DECODE_WIDTH": "readonly",
+    "readRasterDimensions": "readonly",
+    "sharp": "readonly",
+    "SharpFit": "readonly",
+    "SharpInputOptions": "readonly",
+    "SharpResizeOptions": "readonly",
+    "SharpWebpOptions": "readonly",
+    "sniffImageContentType": "readonly",
+    "transformImageWidth": "readonly",
+    "DEFAULT_PAGE_VARIANT_WIDTHS": "readonly",
+    "createInlineQueuePool": "readonly",
+    "ensureJsquashInit": "readonly",
+    "isValidLanguageCode": "readonly",
+    "parseAcceptLanguage": "readonly",
+    "resolveResponseLanguage": "readonly",
+    "ensureUserLibraryCollection": "readonly",
+    "createLogger": "readonly",
+    "logger": "readonly",
+    "MangaDexSearchItem": "readonly",
+    "mapMangaDexSearchItem": "readonly",
+    "mapMangaDexSearchResults": "readonly",
+    "buildChapterPageEdgeCacheRequests": "readonly",
+    "buildMediaEdgeCacheRequest": "readonly",
+    "getMediaCdnPublicOrigin": "readonly",
+    "isMediaEdgeCacheAvailable": "readonly",
+    "listMediaTransformEdgeCacheQueries": "readonly",
+    "matchMediaEdgeCache": "readonly",
+    "MediaEdgeCacheOptions": "readonly",
+    "purgeChapterPageMediaEdgeCache": "readonly",
+    "purgeMediaEdgeCache": "readonly",
+    "putMediaEdgeCache": "readonly",
+    "withMediaEdgeCache": "readonly",
+    "assertMediaTransformAllowed": "readonly",
+    "createMediaTransformRateLimitStore": "readonly",
+    "KvMediaTransformRateLimitStore": "readonly",
+    "MEDIA_TRANSFORM_LIMIT_PER_MINUTE": "readonly",
+    "MemoryMediaTransformRateLimitStore": "readonly",
+    "getMediaCdnClientKey": "readonly",
+    "getOptionalCacheKv": "readonly",
+    "mediaCdnServeOptions": "readonly",
+    "serveMediaOrThrow": "readonly",
+    "ServeMediaOrThrowOptions": "readonly",
+    "renderMediaResize": "readonly",
+    "serveMediaImageFromR2": "readonly",
+    "ServeMediaImageOptions": "readonly",
+    "StoredImageObject": "readonly",
+    "buildCatalogListCacheKey": "readonly",
+    "buildDiscoverCacheKey": "readonly",
+    "bumpCatalogScoresGen": "readonly",
+    "CATALOG_LIST_CACHE_TTL_SECONDS": "readonly",
+    "CATALOG_POPULAR_TTL_SECONDS": "readonly",
+    "CATALOG_SCORES_GEN_KEY": "readonly",
+    "CatalogAudience": "readonly",
+    "DISCOVER_CACHE_TTL_SECONDS": "readonly",
+    "getCachedCatalogList": "readonly",
+    "getCachedDiscover": "readonly",
+    "getCatalogScoresGen": "readonly",
+    "invalidateCatalogListCache": "readonly",
+    "invalidateCatalogSortKeys": "readonly",
+    "invalidateDiscoverCache": "readonly",
+    "invalidateEngagementCaches": "readonly",
+    "setCachedCatalogList": "readonly",
+    "setCachedDiscover": "readonly",
+    "buildJobClaimMetadata": "readonly",
+    "emptyJobSummary": "readonly",
+    "JobQueue": "readonly",
+    "jobQueueLabel": "readonly",
+    "JobStatus": "readonly",
+    "JobSummaryCounts": "readonly",
+    "JobType": "readonly",
+    "jobTypeLabel": "readonly",
+    "ParsedJobMetadata": "readonly",
+    "parseJobMetadata": "readonly",
+    "summarizeJobs": "readonly",
+    "DLQ_QUEUE_SUFFIX": "readonly",
+    "isDlqQueue": "readonly",
+    "MAX_RETRIES_BEFORE_DEAD_LETTER": "readonly",
+    "processQueueBatch": "readonly",
+    "QueueBatch": "readonly",
+    "QueueHandlerEnv": "readonly",
+    "QueueMessage": "readonly",
+    "RETRY_BASE_DELAY_SECONDS": "readonly",
+    "QueueRetryAfterError": "readonly",
+    "CancelQueueJobResult": "readonly",
+    "JobClaimContext": "readonly",
+    "ProcessedJobStatusValue": "readonly",
+    "DOWNLOAD_QUEUE_TYPES": "readonly",
+    "isDownloadQueueMessage": "readonly",
+    "queueBindingForMessage": "readonly",
+    "SyncQueueBindingName": "readonly",
+    "backfillMangaDescription": "readonly",
+    "ResolvedMangaDescription": "readonly",
+    "resolveMangaDescription": "readonly",
+    "assertSourceRequestAllowed": "readonly",
+    "createSourceRateLimitStore": "readonly",
+    "handleSourceRateLimitResponse": "readonly",
+    "KvSourceRateLimitStore": "readonly",
+    "MemorySourceRateLimitStore": "readonly",
+    "SourceRateLimitStore": "readonly",
+    "getSource": "readonly",
+    "getSourceOrchestrator": "readonly",
+    "getSourceRegistry": "readonly",
+    "BackfillTaxonomyQueueMessage": "readonly",
+    "buildCoverR2Key": "readonly",
+    "buildPageR2Key": "readonly",
+    "buildTempZipR2Key": "readonly",
+    "CacheKvBinding": "readonly",
+    "cancelQueueJob": "readonly",
+    "claimQueueJob": "readonly",
+    "completeQueueJob": "readonly",
+    "D1Binding": "readonly",
+    "DashboardStorageCloudflareEnv": "readonly",
+    "DashboardStorageEnv": "readonly",
+    "DownloadPagesQueueMessage": "readonly",
+    "ExtractZipQueueMessage": "readonly",
+    "failQueueJob": "readonly",
+    "findJobsForChapter": "readonly",
+    "findProcessingJobsForChapter": "readonly",
+    "generateR2UploadPresignedUrl": "readonly",
+    "getCacheFromEvent": "readonly",
+    "getCloudflareStorageEnv": "readonly",
+    "getDatabaseFromEvent": "readonly",
+    "getPageNumberFromFileName": "readonly",
+    "getPrimarySourceRow": "readonly",
+    "getStorageFromEvent": "readonly",
+    "getSyncDownloadQueueFromEvent": "readonly",
+    "getSyncQueueFromEvent": "readonly",
+    "ImportMangaQueueMessage": "readonly",
+    "isCatalogAdmin": "readonly",
+    "isJobClaimStale": "readonly",
+    "isZipLikeFileName": "readonly",
+    "purgeChapterPartialPages": "readonly",
+    "purgeChapterStorage": "readonly",
+    "purgeR2BaseKeys": "readonly",
+    "QueueBinding": "readonly",
+    "readEventBody": "readonly",
+    "readEventParam": "readonly",
+    "readEventQuery": "readonly",
+    "RecomputeMangaScoresQueueMessage": "readonly",
+    "reconcileOrphanedChaptersForDeletedManga": "readonly",
+    "RefreshSourceSeedQueueMessage": "readonly",
+    "requireAdminRole": "readonly",
+    "requireAuthenticatedSession": "readonly",
+    "ResolveFallbackQueueMessage": "readonly",
+    "resolvePageR2KeyFromFileName": "readonly",
+    "softDeleteMangaChapters": "readonly",
+    "StorageBucketBinding": "readonly",
+    "StorageObject": "readonly",
+    "STUCK_JOB_CUTOFF_MS": "readonly",
+    "SyncChaptersQueueMessage": "readonly",
+    "SyncQueueMessage": "readonly",
+    "useDrizzle": "readonly",
+    "dispatchMessage": "readonly",
+    "dispatchSyncQueueMessage": "readonly",
+    "getSyncQueueRuntimeEnvFromEvent": "readonly",
+    "SyncQueueRuntimeEnv": "readonly",
+    "buildTranslationRows": "readonly",
+    "buildTranslationRowsFromSource": "readonly",
+    "refreshMangaTranslations": "readonly",
+    "refreshTranslationsFromSource": "readonly",
+    "useImage": "readonly",
+    "defineAppConfig": "readonly",
+    "__buildAssetsURL": "readonly",
+    "__publicAssetsURL": "readonly",
+    "defineLocale": "readonly",
+    "extendLocale": "readonly",
+    "defineShortcuts": "readonly",
+    "extractShortcuts": "readonly",
+    "useContentSearch": "readonly",
+    "useFileUpload": "readonly",
+    "useFormField": "readonly",
+    "useKbd": "readonly",
+    "useOverlay": "readonly",
+    "useResizable": "readonly",
+    "useScrollShadow": "readonly",
+    "useScrollspy": "readonly",
+    "useToast": "readonly",
+    "useColorMode": "readonly",
+    "createEvlogError": "readonly",
+    "log": "readonly",
+    "clearIdentity": "readonly",
+    "setIdentity": "readonly",
+    "setMinLevel": "readonly",
+    "useLogger": "readonly",
+    "parseError": "readonly",
+    "defineNuxtLink": "readonly",
+    "useAnnouncer": "readonly",
+    "clearNuxtData": "readonly",
+    "createUseAsyncData": "readonly",
+    "refreshNuxtData": "readonly",
+    "useAsyncData": "readonly",
+    "useLazyAsyncData": "readonly",
+    "useNuxtData": "readonly",
+    "reloadNuxtApp": "readonly",
+    "defineNuxtComponent": "readonly",
+    "refreshCookie": "readonly",
+    "useCookie": "readonly",
+    "clearError": "readonly",
+    "createError": "readonly",
+    "isNuxtError": "readonly",
+    "showError": "readonly",
+    "useError": "readonly",
+    "createUseFetch": "readonly",
+    "useFetch": "readonly",
+    "useLazyFetch": "readonly",
+    "injectHead": "readonly",
+    "useHead": "readonly",
+    "useHeadSafe": "readonly",
+    "useSeoMeta": "readonly",
+    "useServerHead": "readonly",
+    "useServerHeadSafe": "readonly",
+    "useServerSeoMeta": "readonly",
+    "useHydration": "readonly",
+    "defineLazyHydrationComponent": "readonly",
+    "useLoadingIndicator": "readonly",
+    "getAppManifest": "readonly",
+    "getRouteRules": "readonly",
+    "callOnce": "readonly",
+    "definePageMeta": "readonly",
+    "PageMeta": "readonly",
+    "definePayloadReducer": "readonly",
+    "definePayloadReviver": "readonly",
+    "isPrerendered": "readonly",
+    "loadPayload": "readonly",
+    "preloadPayload": "readonly",
+    "prefetchComponents": "readonly",
+    "preloadComponents": "readonly",
+    "preloadRouteComponents": "readonly",
+    "usePreviewMode": "readonly",
+    "onNuxtReady": "readonly",
+    "useRouteAnnouncer": "readonly",
+    "abortNavigation": "readonly",
+    "addRouteMiddleware": "readonly",
+    "defineNuxtRouteMiddleware": "readonly",
+    "navigateTo": "readonly",
+    "setPageLayout": "readonly",
+    "useRoute": "readonly",
+    "useRouter": "readonly",
+    "useRuntimeHook": "readonly",
+    "useScript": "readonly",
+    "useScriptAhrefsAnalytics": "readonly",
+    "useScriptBingUet": "readonly",
+    "useScriptCalendly": "readonly",
+    "useScriptClarity": "readonly",
+    "useScriptCloudflareWebAnalytics": "readonly",
+    "useScriptCrisp": "readonly",
+    "useScriptDatabuddyAnalytics": "readonly",
+    "useScriptEventPage": "readonly",
+    "useScriptFathomAnalytics": "readonly",
+    "useScriptGoogleAdsense": "readonly",
+    "useScriptGoogleAnalytics": "readonly",
+    "useScriptGoogleMaps": "readonly",
+    "useScriptGoogleRecaptcha": "readonly",
+    "useScriptGoogleSignIn": "readonly",
+    "useScriptGoogleTagManager": "readonly",
+    "useScriptGravatar": "readonly",
+    "useScriptHotjar": "readonly",
+    "useScriptIntercom": "readonly",
+    "useScriptLemonSqueezy": "readonly",
+    "useScriptLinkedInInsight": "readonly",
+    "useScriptMatomoAnalytics": "readonly",
+    "useScriptMetaPixel": "readonly",
+    "useScriptMixpanelAnalytics": "readonly",
+    "useScriptNpm": "readonly",
+    "useScriptPayPal": "readonly",
+    "useScriptPlausibleAnalytics": "readonly",
+    "useScriptPostHog": "readonly",
+    "useScriptRedditPixel": "readonly",
+    "useScriptRybbitAnalytics": "readonly",
+    "useScriptSegment": "readonly",
+    "useScriptSnapchatPixel": "readonly",
+    "useScriptSpeedCurve": "readonly",
+    "useScriptStripe": "readonly",
+    "useScriptTikTokPixel": "readonly",
+    "useScriptTriggerConsent": "readonly",
+    "useScriptTriggerElement": "readonly",
+    "useScriptUmamiAnalytics": "readonly",
+    "useScriptUsercentrics": "readonly",
+    "useScriptVercelAnalytics": "readonly",
+    "useScriptVimeoPlayer": "readonly",
+    "useScriptXPixel": "readonly",
+    "useScriptYouTubePlayer": "readonly",
+    "onPrehydrate": "readonly",
+    "prerenderRoutes": "readonly",
+    "setResponseStatus": "readonly",
+    "useRequestEvent": "readonly",
+    "useRequestFetch": "readonly",
+    "useRequestHeader": "readonly",
+    "useRequestHeaders": "readonly",
+    "useResponseHeader": "readonly",
+    "clearNuxtState": "readonly",
+    "useState": "readonly",
+    "useRequestURL": "readonly",
+    "updateAppConfig": "readonly",
+    "useAppConfig": "readonly",
+    "defineNuxtPlugin": "readonly",
+    "definePayloadPlugin": "readonly",
+    "tryUseNuxtApp": "readonly",
+    "useNuxtApp": "readonly",
+    "useRuntimeConfig": "readonly",
+    "appendCorsHeaders": "readonly",
+    "appendCorsPreflightHeaders": "readonly",
+    "appendHeader": "readonly",
+    "appendHeaders": "readonly",
+    "appendResponseHeader": "readonly",
+    "appendResponseHeaders": "readonly",
+    "assertMethod": "readonly",
+    "callNodeListener": "readonly",
+    "clearResponseHeaders": "readonly",
+    "clearSession": "readonly",
+    "createApp": "readonly",
+    "createAppEventHandler": "readonly",
+    "createEvent": "readonly",
+    "createEventStream": "readonly",
+    "createRouter": "readonly",
+    "defaultContentType": "readonly",
+    "defineEventHandler": "readonly",
+    "defineLazyEventHandler": "readonly",
+    "defineNodeListener": "readonly",
+    "defineNodeMiddleware": "readonly",
+    "defineRequestMiddleware": "readonly",
+    "defineResponseMiddleware": "readonly",
+    "defineWebSocket": "readonly",
+    "defineWebSocketHandler": "readonly",
+    "deleteCookie": "readonly",
+    "dynamicEventHandler": "readonly",
+    "eventHandler": "readonly",
+    "EventHandler": "readonly",
+    "EventHandlerObject": "readonly",
+    "EventHandlerRequest": "readonly",
+    "EventHandlerResponse": "readonly",
+    "fetchWithEvent": "readonly",
+    "fromNodeMiddleware": "readonly",
+    "fromPlainHandler": "readonly",
+    "fromWebHandler": "readonly",
+    "getCookie": "readonly",
+    "getHeader": "readonly",
+    "getHeaders": "readonly",
+    "getMethod": "readonly",
+    "getProxyRequestHeaders": "readonly",
+    "getQuery": "readonly",
+    "getRequestFingerprint": "readonly",
+    "getRequestHeader": "readonly",
+    "getRequestHeaders": "readonly",
+    "getRequestHost": "readonly",
+    "getRequestIP": "readonly",
+    "getRequestPath": "readonly",
+    "getRequestProtocol": "readonly",
+    "getRequestURL": "readonly",
+    "getRequestWebStream": "readonly",
+    "getResponseHeader": "readonly",
+    "getResponseHeaders": "readonly",
+    "getResponseStatus": "readonly",
+    "getResponseStatusText": "readonly",
+    "getRouterParam": "readonly",
+    "getRouterParams": "readonly",
+    "getSession": "readonly",
+    "getValidatedQuery": "readonly",
+    "getValidatedRouterParams": "readonly",
+    "H3Error": "readonly",
+    "H3Event": "readonly",
+    "H3EventContext": "readonly",
+    "handleCacheHeaders": "readonly",
+    "handleCors": "readonly",
+    "isCorsOriginAllowed": "readonly",
+    "isError": "readonly",
+    "isEvent": "readonly",
+    "isEventHandler": "readonly",
+    "isMethod": "readonly",
+    "isPreflightRequest": "readonly",
+    "isStream": "readonly",
+    "isWebResponse": "readonly",
+    "lazyEventHandler": "readonly",
+    "parseCookies": "readonly",
+    "promisifyNodeListener": "readonly",
+    "proxyRequest": "readonly",
+    "readBody": "readonly",
+    "readFormData": "readonly",
+    "readMultipartFormData": "readonly",
+    "readRawBody": "readonly",
+    "readValidatedBody": "readonly",
+    "removeResponseHeader": "readonly",
+    "sanitizeStatusCode": "readonly",
+    "sanitizeStatusMessage": "readonly",
+    "sealSession": "readonly",
+    "send": "readonly",
+    "sendError": "readonly",
+    "sendIterable": "readonly",
+    "sendNoContent": "readonly",
+    "sendProxy": "readonly",
+    "sendRedirect": "readonly",
+    "sendStream": "readonly",
+    "sendWebResponse": "readonly",
+    "serveStatic": "readonly",
+    "setCookie": "readonly",
+    "setHeader": "readonly",
+    "setHeaders": "readonly",
+    "setResponseHeader": "readonly",
+    "setResponseHeaders": "readonly",
+    "splitCookiesString": "readonly",
+    "toEventHandler": "readonly",
+    "toNodeListener": "readonly",
+    "toPlainHandler": "readonly",
+    "toWebHandler": "readonly",
+    "toWebRequest": "readonly",
+    "unsealSession": "readonly",
+    "updateSession": "readonly",
+    "useBase": "readonly",
+    "useSession": "readonly",
+    "writeEarlyHints": "readonly",
+    "useNitroApp": "readonly",
+    "cachedEventHandler": "readonly",
+    "cachedFunction": "readonly",
+    "defineCachedEventHandler": "readonly",
+    "defineCachedFunction": "readonly",
+    "useEvent": "readonly",
+    "defineNitroErrorHandler": "readonly",
+    "defineRouteMeta": "readonly",
+    "defineNitroPlugin": "readonly",
+    "nitroPlugin": "readonly",
+    "defineRenderHandler": "readonly",
+    "useStorage": "readonly",
+    "defineTask": "readonly",
+    "runTask": "readonly",
+    "Component": "readonly",
+    "ComponentPublicInstance": "readonly",
+    "ComputedRef": "readonly",
+    "customRef": "readonly",
+    "defineAsyncComponent": "readonly",
+    "defineComponent": "readonly",
+    "DirectiveBinding": "readonly",
+    "effect": "readonly",
+    "effectScope": "readonly",
+    "ExtractDefaultPropTypes": "readonly",
+    "ExtractPropTypes": "readonly",
+    "ExtractPublicPropTypes": "readonly",
+    "getCurrentInstance": "readonly",
+    "getCurrentScope": "readonly",
+    "h": "readonly",
+    "hasInjectionContext": "readonly",
+    "inject": "readonly",
+    "InjectionKey": "readonly",
+    "isProxy": "readonly",
+    "isReactive": "readonly",
+    "isReadonly": "readonly",
+    "isRef": "readonly",
+    "isShallow": "readonly",
+    "markRaw": "readonly",
+    "MaybeRef": "readonly",
+    "MaybeRefOrGetter": "readonly",
+    "nextTick": "readonly",
+    "onActivated": "readonly",
+    "onBeforeMount": "readonly",
+    "onBeforeUnmount": "readonly",
+    "onBeforeUpdate": "readonly",
+    "onDeactivated": "readonly",
+    "onErrorCaptured": "readonly",
+    "onRenderTracked": "readonly",
+    "onRenderTriggered": "readonly",
+    "onScopeDispose": "readonly",
+    "onServerPrefetch": "readonly",
+    "onUpdated": "readonly",
+    "onWatcherCleanup": "readonly",
+    "PropType": "readonly",
+    "provide": "readonly",
+    "proxyRefs": "readonly",
+    "readonly": "readonly",
+    "Ref": "readonly",
+    "resolveComponent": "readonly",
+    "shallowReadonly": "readonly",
+    "toRaw": "readonly",
+    "toValue": "readonly",
+    "triggerRef": "readonly",
+    "unref": "readonly",
+    "useAttrs": "readonly",
+    "useCssModule": "readonly",
+    "useCssVars": "readonly",
+    "useId": "readonly",
+    "useModel": "readonly",
+    "useShadowRoot": "readonly",
+    "useSlots": "readonly",
+    "useTemplateRef": "readonly",
+    "useTransitionState": "readonly",
+    "VNode": "readonly",
+    "watchPostEffect": "readonly",
+    "watchSyncEffect": "readonly",
+    "withCtx": "readonly",
+    "withDirectives": "readonly",
+    "withKeys": "readonly",
+    "withMemo": "readonly",
+    "withModifiers": "readonly",
+    "withScopeId": "readonly",
+    "WritableComputedRef": "readonly",
+    "isVue2": "readonly",
+    "isVue3": "readonly",
+    "onBeforeRouteLeave": "readonly",
+    "onBeforeRouteUpdate": "readonly",
+    "useLink": "readonly"
+  },
+  "ignorePatterns": [
+    "**/.output",
+    "**/.data",
+    "**/.nuxt",
+    "**/.nitro",
+    "**/.cache",
+    "**/.pnpm-store",
+    "**/dist",
+    "**/node_modules",
+    "**/logs",
+    "**/*.log",
+    "**/.DS_Store",
+    "**/.fleet",
+    "**/.idea",
+    "**/.env",
+    "**/.env.*",
+    "!**/.env.example",
+    "**/bertyn",
+    "**/.vercel",
+    "**/.netlify",
+    "**/public",
+    ".wrangler/**",
+    ".output/**",
+    "dist/**",
+    "coverage/**"
+  ],
+  "rules": {
+    "constructor-super": "error",
+    "for-direction": "error",
+    "getter-return": "error",
+    "no-async-promise-executor": "error",
+    "no-case-declarations": "error",
+    "no-class-assign": "error",
+    "no-compare-neg-zero": "error",
+    "no-cond-assign": "error",
+    "no-const-assign": "error",
+    "no-constant-binary-expression": "error",
+    "no-constant-condition": "error",
+    "no-control-regex": "error",
+    "no-debugger": "error",
+    "no-delete-var": "error",
+    "no-dupe-class-members": "error",
+    "no-dupe-else-if": "error",
+    "no-dupe-keys": "error",
+    "no-duplicate-case": "error",
+    "no-empty": "error",
+    "no-empty-character-class": "error",
+    "no-empty-pattern": "error",
+    "no-empty-static-block": "error",
+    "no-ex-assign": "error",
+    "no-extra-boolean-cast": "error",
+    "no-fallthrough": "error",
+    "no-func-assign": "error",
+    "no-global-assign": "error",
+    "no-import-assign": "error",
+    "no-invalid-regexp": "error",
+    "no-irregular-whitespace": "error",
+    "no-loss-of-precision": "error",
+    "no-misleading-character-class": "error",
+    "no-new-native-nonconstructor": "error",
+    "no-nonoctal-decimal-escape": "error",
+    "no-obj-calls": "error",
+    "no-prototype-builtins": "error",
+    "no-redeclare": "error",
+    "no-regex-spaces": "error",
+    "no-self-assign": "error",
+    "no-setter-return": "error",
+    "no-shadow-restricted-names": "error",
+    "no-sparse-arrays": "error",
+    "no-this-before-super": "error",
+    "no-unassigned-vars": "error",
+    "no-unexpected-multiline": "error",
+    "no-unreachable": "error",
+    "no-unsafe-finally": "error",
+    "no-unsafe-negation": "error",
+    "no-unsafe-optional-chaining": "error",
+    "no-unused-labels": "error",
+    "no-unused-private-class-members": "error",
+    "no-unused-vars": "error",
+    "no-useless-backreference": "error",
+    "no-useless-catch": "error",
+    "no-useless-escape": "error",
+    "no-with": "error",
+    "preserve-caught-error": "error",
+    "require-yield": "error",
+    "use-isnan": "error",
+    "valid-typeof": "error",
+    "import/first": "error",
+    "import/no-duplicates": "error",
+    "import/no-mutable-exports": "error",
+    "import/no-named-default": "error",
+    "import/newline-after-import": [
+      "error",
+      {
+        "count": 1
+      }
+    ],
+    "@nuxt/prefer-import-meta": "error"
+  },
+  "overrides": [
+    {
+      "files": [
+        "**/*.ts",
+        "**/*.tsx",
+        "**/*.mts",
+        "**/*.cts",
+        "**/*.vue"
+      ],
+      "rules": {
+        "constructor-super": "off",
+        "getter-return": "off",
+        "no-class-assign": "off",
+        "no-const-assign": "off",
+        "no-dupe-class-members": "off",
+        "no-dupe-keys": "off",
+        "no-func-assign": "off",
+        "no-import-assign": "off",
+        "no-new-native-nonconstructor": "off",
+        "no-obj-calls": "off",
+        "no-redeclare": "off",
+        "no-setter-return": "off",
+        "no-this-before-super": "off",
+        "no-unreachable": "off",
+        "no-unsafe-negation": "off",
+        "no-var": "error",
+        "no-with": "off",
+        "prefer-const": "error",
+        "prefer-rest-params": "error",
+        "prefer-spread": "error",
+        "no-array-constructor": "error",
+        "no-unused-expressions": "error",
+        "no-unused-vars": [
+          "error",
+          {
+            "args": "after-used",
+            "argsIgnorePattern": "^_",
+            "ignoreRestSiblings": true,
+            "vars": "all",
+            "varsIgnorePattern": "^_"
+          }
+        ],
+        "no-useless-constructor": "error",
+        "valid-typeof": "off",
+        "typescript/ban-ts-comment": [
+          "error",
+          {
+            "minimumDescriptionLength": 10
+          }
+        ],
+        "typescript/no-duplicate-enum-values": "error",
+        "typescript/no-empty-object-type": "error",
+        "typescript/no-explicit-any": "error",
+        "typescript/no-extra-non-null-assertion": "error",
+        "typescript/no-misused-new": "error",
+        "typescript/no-namespace": "error",
+        "typescript/no-non-null-asserted-optional-chain": "error",
+        "typescript/no-require-imports": "error",
+        "typescript/no-this-alias": "error",
+        "typescript/no-unnecessary-type-constraint": "error",
+        "typescript/no-unsafe-declaration-merging": "error",
+        "typescript/no-unsafe-function-type": "error",
+        "typescript/no-wrapper-object-types": "error",
+        "typescript/prefer-as-const": "error",
+        "typescript/prefer-namespace-keyword": "error",
+        "typescript/triple-slash-reference": "error",
+        "typescript/no-dynamic-delete": "error",
+        "typescript/no-extraneous-class": "error",
+        "typescript/no-invalid-void-type": "error",
+        "typescript/no-non-null-asserted-nullish-coalescing": "error",
+        "typescript/no-non-null-assertion": "off",
+        "typescript/prefer-literal-enum-member": "error",
+        "typescript/unified-signatures": "error",
+        "typescript/consistent-type-imports": [
+          "error",
+          {
+            "disallowTypeAnnotations": false,
+            "prefer": "type-imports"
+          }
+        ],
+        "typescript/no-import-type-side-effects": "error"
+      },
+      "plugins": [
+        "typescript"
+      ]
+    },
+    {
+      "files": [
+        "**/*.vue"
+      ],
+      "rules": {
+        "vue/no-arrow-functions-in-watch": "error",
+        "vue/no-async-in-computed-properties": "error",
+        "vue/no-computed-properties-in-data": "error",
+        "vue/no-deprecated-data-object-declaration": "error",
+        "vue/no-deprecated-delete-set": "error",
+        "vue/no-deprecated-destroyed-lifecycle": "error",
+        "vue/no-deprecated-events-api": "error",
+        "vue/no-deprecated-model-definition": "error",
+        "vue/no-deprecated-props-default-this": "error",
+        "vue/no-deprecated-vue-config-keycodes": "error",
+        "vue/no-dupe-keys": "error",
+        "vue/no-export-in-script-setup": "error",
+        "vue/no-expose-after-await": "error",
+        "vue/no-lifecycle-after-await": "error",
+        "vue/no-reserved-component-names": "error",
+        "vue/no-reserved-keys": "error",
+        "vue/no-reserved-props": "error",
+        "vue/no-shared-component-data": "error",
+        "vue/no-side-effects-in-computed-properties": "error",
+        "vue/no-watch-after-await": "error",
+        "vue/prefer-import-from-vue": "error",
+        "vue/require-prop-type-constructor": "error",
+        "vue/require-render-return": "error",
+        "vue/require-slots-as-functions": "error",
+        "vue/return-in-computed-property": "error",
+        "vue/return-in-emits-validator": "error",
+        "vue/valid-define-emits": "error",
+        "vue/valid-define-options": "error",
+        "vue/valid-define-props": "error",
+        "vue/valid-next-tick": "error",
+        "vue/component-definition-name-casing": "warn",
+        "vue/prop-name-casing": "warn",
+        "vue/require-default-prop": "off",
+        "vue/require-prop-types": "warn",
+        "vue/no-multiple-slot-args": "warn",
+        "vue/no-required-prop-with-default": "warn"
+      },
+      "plugins": [
+        "vue"
+      ]
+    },
+    {
+      "files": [
+        "app/pages/**/*.{js,ts,jsx,tsx,vue}"
+      ],
+      "rules": {
+        "@nuxt/no-page-meta-runtime-values": "error"
+      },
+      "jsPlugins": [
+        "@nuxt/eslint-plugin"
+      ]
+    },
+    {
+      "files": [
+        "**/.config/nuxt.?([cm])[jt]s?(x)",
+        "**/nuxt.config.?([cm])[jt]s?(x)"
+      ],
+      "rules": {
+        "@nuxt/no-nuxt-config-test-key": "error",
+        "@nuxt/nuxt-config-keys-order": "error"
+      },
+      "jsPlugins": [
+        "@nuxt/eslint-plugin"
+      ]
+    },
+    {
+      "files": [
+        "**/*.?([cm])[jt]s?(x)",
+        "**/*.vue"
+      ],
+      "rules": {
+        "@stylistic/array-bracket-spacing": [
+          "error",
+          "never"
+        ],
+        "@stylistic/arrow-parens": [
+          "error",
+          "as-needed",
+          {
+            "requireForBlockBody": true
+          }
+        ],
+        "@stylistic/arrow-spacing": [
+          "error",
+          {
+            "after": true,
+            "before": true
+          }
+        ],
+        "@stylistic/block-spacing": [
+          "error",
+          "always"
+        ],
+        "@stylistic/brace-style": [
+          "error",
+          "1tbs",
+          {
+            "allowSingleLine": true
+          }
+        ],
+        "@stylistic/comma-dangle": [
+          "error",
+          "never"
+        ],
+        "@stylistic/comma-spacing": [
+          "error",
+          {
+            "after": true,
+            "before": false
+          }
+        ],
+        "@stylistic/comma-style": [
+          "error",
+          "last"
+        ],
+        "@stylistic/computed-property-spacing": [
+          "error",
+          "never",
+          {
+            "enforceForClassMembers": true
+          }
+        ],
+        "@stylistic/dot-location": [
+          "error",
+          "property"
+        ],
+        "@stylistic/eol-last": "error",
+        "@stylistic/generator-star-spacing": [
+          "error",
+          {
+            "after": true,
+            "before": false
+          }
+        ],
+        "@stylistic/indent": [
+          "error",
+          2,
+          {
+            "ArrayExpression": 1,
+            "CallExpression": {
+              "arguments": 1
+            },
+            "flatTernaryExpressions": false,
+            "FunctionDeclaration": {
+              "body": 1,
+              "parameters": 1,
+              "returnType": 1
+            },
+            "FunctionExpression": {
+              "body": 1,
+              "parameters": 1,
+              "returnType": 1
+            },
+            "ignoreComments": false,
+            "ignoredNodes": [
+              "TSUnionType",
+              "TSIntersectionType"
+            ],
+            "ImportDeclaration": 1,
+            "MemberExpression": 1,
+            "ObjectExpression": 1,
+            "offsetTernaryExpressions": true,
+            "outerIIFEBody": 1,
+            "SwitchCase": 1,
+            "tabLength": 2,
+            "VariableDeclarator": 1
+          }
+        ],
+        "@stylistic/indent-binary-ops": [
+          "error",
+          2
+        ],
+        "@stylistic/key-spacing": [
+          "error",
+          {
+            "afterColon": true,
+            "beforeColon": false
+          }
+        ],
+        "@stylistic/keyword-spacing": [
+          "error",
+          {
+            "after": true,
+            "before": true
+          }
+        ],
+        "@stylistic/lines-between-class-members": [
+          "error",
+          "always",
+          {
+            "exceptAfterSingleLine": true
+          }
+        ],
+        "@stylistic/max-statements-per-line": [
+          "error",
+          {
+            "max": 1
+          }
+        ],
+        "@stylistic/member-delimiter-style": [
+          "error",
+          {
+            "multiline": {
+              "delimiter": "none",
+              "requireLast": false
+            },
+            "multilineDetection": "brackets",
+            "overrides": {
+              "interface": {
+                "multiline": {
+                  "delimiter": "none",
+                  "requireLast": false
+                }
+              }
+            },
+            "singleline": {
+              "delimiter": "comma"
+            }
+          }
+        ],
+        "@stylistic/multiline-ternary": [
+          "error",
+          "always-multiline"
+        ],
+        "@stylistic/new-parens": "error",
+        "@stylistic/no-extra-parens": [
+          "error",
+          "functions"
+        ],
+        "@stylistic/no-floating-decimal": "error",
+        "@stylistic/no-mixed-operators": [
+          "error",
+          {
+            "allowSamePrecedence": true,
+            "groups": [
+              [
+                "==",
+                "!=",
+                "===",
+                "!==",
+                ">",
+                ">=",
+                "<",
+                "<="
+              ],
+              [
+                "&&",
+                "||"
+              ],
+              [
+                "in",
+                "instanceof"
+              ]
+            ]
+          }
+        ],
+        "@stylistic/no-mixed-spaces-and-tabs": "error",
+        "@stylistic/no-multi-spaces": "error",
+        "@stylistic/no-multiple-empty-lines": [
+          "error",
+          {
+            "max": 1,
+            "maxBOF": 0,
+            "maxEOF": 0
+          }
+        ],
+        "@stylistic/no-tabs": "error",
+        "@stylistic/no-trailing-spaces": "error",
+        "@stylistic/no-whitespace-before-property": "error",
+        "@stylistic/object-curly-spacing": [
+          "error",
+          "always"
+        ],
+        "@stylistic/operator-linebreak": [
+          "error",
+          "before"
+        ],
+        "@stylistic/padded-blocks": [
+          "error",
+          {
+            "blocks": "never",
+            "classes": "never",
+            "switches": "never"
+          }
+        ],
+        "@stylistic/quote-props": [
+          "error",
+          "consistent-as-needed"
+        ],
+        "@stylistic/quotes": [
+          "error",
+          "single",
+          {
+            "allowTemplateLiterals": "always",
+            "avoidEscape": false
+          }
+        ],
+        "@stylistic/rest-spread-spacing": [
+          "error",
+          "never"
+        ],
+        "@stylistic/semi": [
+          "error",
+          "never"
+        ],
+        "@stylistic/semi-spacing": [
+          "error",
+          {
+            "after": true,
+            "before": false
+          }
+        ],
+        "@stylistic/space-before-blocks": [
+          "error",
+          "always"
+        ],
+        "@stylistic/space-before-function-paren": [
+          "error",
+          {
+            "anonymous": "always",
+            "asyncArrow": "always",
+            "named": "never"
+          }
+        ],
+        "@stylistic/space-in-parens": [
+          "error",
+          "never"
+        ],
+        "@stylistic/space-infix-ops": "error",
+        "@stylistic/space-unary-ops": [
+          "error",
+          {
+            "nonwords": false,
+            "words": true
+          }
+        ],
+        "@stylistic/spaced-comment": [
+          "error",
+          "always",
+          {
+            "block": {
+              "balanced": true,
+              "exceptions": [
+                "*"
+              ],
+              "markers": [
+                "!"
+              ]
+            },
+            "line": {
+              "exceptions": [
+                "/",
+                "#"
+              ],
+              "markers": [
+                "/"
+              ]
+            }
+          }
+        ],
+        "@stylistic/template-curly-spacing": "error",
+        "@stylistic/template-tag-spacing": [
+          "error",
+          "never"
+        ],
+        "@stylistic/type-annotation-spacing": [
+          "error",
+          {}
+        ],
+        "@stylistic/type-generic-spacing": "error",
+        "@stylistic/type-named-tuple-spacing": "error",
+        "@stylistic/wrap-iife": [
+          "error",
+          "any",
+          {
+            "functionPrototypeMethods": true
+          }
+        ],
+        "@stylistic/yield-star-spacing": [
+          "error",
+          {
+            "after": true,
+            "before": false
+          }
+        ],
+        "@stylistic/jsx-closing-bracket-location": "error",
+        "@stylistic/jsx-closing-tag-location": "error",
+        "@stylistic/jsx-curly-brace-presence": [
+          "error",
+          {
+            "propElementValues": "always"
+          }
+        ],
+        "@stylistic/jsx-curly-newline": "error",
+        "@stylistic/jsx-curly-spacing": [
+          "error",
+          "never"
+        ],
+        "@stylistic/jsx-equals-spacing": "error",
+        "@stylistic/jsx-first-prop-new-line": "error",
+        "@stylistic/jsx-function-call-newline": [
+          "error",
+          "multiline"
+        ],
+        "@stylistic/jsx-indent-props": [
+          "error",
+          2
+        ],
+        "@stylistic/jsx-max-props-per-line": [
+          "error",
+          {
+            "maximum": 1,
+            "when": "multiline"
+          }
+        ],
+        "@stylistic/jsx-one-expression-per-line": [
+          "error",
+          {
+            "allow": "single-child"
+          }
+        ],
+        "@stylistic/jsx-quotes": "error",
+        "@stylistic/jsx-tag-spacing": [
+          "error",
+          {
+            "afterOpening": "never",
+            "beforeClosing": "never",
+            "beforeSelfClosing": "always",
+            "closingSlash": "never"
+          }
+        ],
+        "@stylistic/jsx-wrap-multilines": [
+          "error",
+          {
+            "arrow": "parens-new-line",
+            "assignment": "parens-new-line",
+            "condition": "parens-new-line",
+            "declaration": "parens-new-line",
+            "logical": "parens-new-line",
+            "prop": "parens-new-line",
+            "propertyValue": "parens-new-line",
+            "return": "parens-new-line"
+          }
+        ]
+      },
+      "jsPlugins": [
+        "@stylistic/eslint-plugin"
+      ]
+    }
+  ]
+}

@@ -1,4 +1,4 @@
-import { createError, defineEventHandler, setResponseHeader } from 'h3'
+import { defineEventHandler, setResponseHeader } from 'h3'
 
 import {
   batchEngagementStatus,

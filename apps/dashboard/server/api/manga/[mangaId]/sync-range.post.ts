@@ -101,8 +101,8 @@ export default defineEventHandler(async (event) => {
 
   const selectedNumbers = !selectedChapterIds && Array.isArray(body?.chapterNumbers)
     ? [...new Set(body.chapterNumbers.filter(
-      (n): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0
-    ))]
+        (n): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0
+      ))]
     : null
 
   let fromChapter: number
@@ -256,9 +256,9 @@ export default defineEventHandler(async (event) => {
   }> = []
 
   for (const { existing, sourceChapter } of workItems) {
-    let chapterId = existing?.id ?? crypto.randomUUID()
+    const chapterId = existing?.id ?? crypto.randomUUID()
     let action: 'updated' | 'created' | 'replaced' = existing ? 'updated' : 'created'
-    let cancelledJobs: string[] = []
+    const cancelledJobs: string[] = []
 
     try {
       if (existing) {

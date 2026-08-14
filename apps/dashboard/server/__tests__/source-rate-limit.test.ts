@@ -1,10 +1,10 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 import { QueueRetryAfterError } from '../utils/queue-errors'
 import {
   assertSourceRequestAllowed,
   handleSourceRateLimitResponse,
-  MemorySourceRateLimitStore,
+  MemorySourceRateLimitStore
 } from '../utils/source-rate-limit'
 
 describe('MemorySourceRateLimitStore', () => {

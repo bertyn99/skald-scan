@@ -11,7 +11,7 @@ const mockTransformImageWidth = vi.hoisted(() =>
 vi.mock('../utils/image-sharp', () => ({
   sharp: vi.fn(),
   transformImageWidth: mockTransformImageWidth,
-  sniffImageContentType: vi.fn(),
+  sniffImageContentType: vi.fn()
 }))
 
 describe('storePageVariants', () => {

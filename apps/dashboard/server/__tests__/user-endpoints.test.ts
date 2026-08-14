@@ -7,7 +7,6 @@ import usersMeGetHandler from '../api/users/me.get'
 import usersMePrefsPutHandler from '../api/users/me/preferences.put'
 
 import {
-  createAdminEvent,
   createAnonymousEvent,
   createMockD1,
   createReaderEvent,
@@ -114,8 +113,8 @@ describe('PUT /api/reading-preferences', () => {
 describe('DELETE /api/reading-preferences/:mangaId', () => {
   it('deletes an existing preference', async () => {
     const db = createMockD1([
-      { firstResult: { id: 'pref-1', user_id: 'user-A', manga_id: 'manga-1' } },  // exists check
-      { runResult: { success: true } }  // delete
+      { firstResult: { id: 'pref-1', user_id: 'user-A', manga_id: 'manga-1' } }, // exists check
+      { runResult: { success: true } } // delete
     ])
     const event = createReaderEvent({
       auth: { userId: 'user-A', role: 'reader' },

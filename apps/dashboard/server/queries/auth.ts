@@ -14,7 +14,6 @@ export type AuthUserPublicRow = Pick<User, 'id' | 'email' | 'name' | 'role'>
 export type AuthUserUpdatedRow = Pick<User, 'id' | 'email' | 'name' | 'role' | 'disabled'>
 export type AdminUserListRow = Pick<User, 'id' | 'email' | 'name' | 'role' | 'imageUrl' | 'createdAt'>
 
-
 export async function findUserByEmail(
   db: DrizzleD1Database,
   email: string

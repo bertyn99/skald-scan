@@ -275,14 +275,14 @@ export async function listExistingChaptersInRange(
 export async function insertChapterIgnoreSourceConflict(
   db: DrizzleD1Database,
   values: Pick<InsertChapter,
-    | 'id'
-    | 'mangaId'
-    | 'chapterNumber'
-    | 'title'
-    | 'language'
-    | 'sourceId'
-    | 'sourceChapterId'
-    | 'status'
+  | 'id'
+  | 'mangaId'
+  | 'chapterNumber'
+  | 'title'
+  | 'language'
+  | 'sourceId'
+  | 'sourceChapterId'
+  | 'status'
   >
 ): Promise<number | null> {
   const insertResult = await db.insert(chapters).values(values)

@@ -10,7 +10,6 @@ import syncHandler from '../api/manga/[mangaId]/sync.post'
 
 import {
   createAdminEvent,
-  createAnonymousEvent,
   createMockD1,
   createMockQueue,
   createMockR2,

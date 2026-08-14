@@ -22,8 +22,13 @@
       <!-- Scrollable content -->
       <div class="flex-1 overflow-y-auto px-4 py-4 space-y-6">
         <!-- Scope toggle (authenticated only, series context) -->
-        <div v-if="hasSeriesContext" class="space-y-2">
-          <p class="text-xs text-muted uppercase tracking-wider">Apply to</p>
+        <div
+          v-if="hasSeriesContext"
+          class="space-y-2"
+        >
+          <p class="text-xs text-muted uppercase tracking-wider">
+            Apply to
+          </p>
           <div class="flex gap-2">
             <ReaderRavenButton
               size="sm"
@@ -55,7 +60,9 @@
 
         <!-- Reading mode -->
         <div class="space-y-2">
-          <p class="text-xs text-muted uppercase tracking-wider">Reading Mode</p>
+          <p class="text-xs text-muted uppercase tracking-wider">
+            Reading Mode
+          </p>
           <div class="grid grid-cols-2 gap-2">
             <ReaderRavenButton
               v-for="opt in modeOptions"
@@ -67,7 +74,10 @@
               class="justify-start"
               @click="onUpdate({ readingMode: opt.value })"
             >
-              <UIcon :name="opt.icon" class="size-4 mr-1" />
+              <UIcon
+                :name="opt.icon"
+                class="size-4 mr-1"
+              />
               {{ opt.label }}
             </ReaderRavenButton>
           </div>
@@ -75,7 +85,9 @@
 
         <!-- Image quality -->
         <div class="space-y-2">
-          <p class="text-xs text-muted uppercase tracking-wider">Image Quality</p>
+          <p class="text-xs text-muted uppercase tracking-wider">
+            Image Quality
+          </p>
           <div class="flex gap-2">
             <ReaderRavenButton
               v-for="opt in qualityOptions"
@@ -94,10 +106,15 @@
 
         <!-- Precache toggle -->
         <div class="space-y-2">
-          <p class="text-xs text-muted uppercase tracking-wider">Pre-cache</p>
+          <p class="text-xs text-muted uppercase tracking-wider">
+            Pre-cache
+          </p>
           <div class="flex items-center justify-between bg-muted/50 rounded-lg px-3 py-2">
             <div class="flex items-center gap-2">
-              <UIcon name="i-lucide-download-cloud" class="size-4 text-muted" />
+              <UIcon
+                name="i-lucide-download-cloud"
+                class="size-4 text-muted"
+              />
               <span class="text-sm text-white">Auto-preload next chapter</span>
             </div>
             <USwitch

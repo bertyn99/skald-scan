@@ -1,6 +1,7 @@
+import type {
+  OriginFormat } from '@skald-scan/shared'
 import {
   DISCOVER_GENRE_RAIL_ORDER,
-  OriginFormat,
   manga,
   suggestedReadingModeFromFormat
 } from '@skald-scan/shared'

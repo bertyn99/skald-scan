@@ -1,4 +1,4 @@
-import * as Alchemy from "alchemy"
+import * as Alchemy from 'alchemy'
 
 export type DashboardOutputs = {
   url: string
@@ -6,4 +6,4 @@ export type DashboardOutputs = {
 }
 
 /** Typed handle — reader `yield* Dashboard` reads the deployed admin URL. */
-export class Dashboard extends Alchemy.Stack<Dashboard, DashboardOutputs>()("dashboard") {}
+export class Dashboard extends Alchemy.Stack<Dashboard, DashboardOutputs>()('dashboard') {}

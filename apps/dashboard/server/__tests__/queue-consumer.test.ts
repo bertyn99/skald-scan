@@ -4,7 +4,7 @@ import {
   isDlqQueue,
   processQueueBatch,
   type QueueHandlerEnv,
-  type QueueMessage,
+  type QueueMessage
 } from '../utils/queue-consumer'
 import { QueueRetryAfterError } from '../utils/queue-errors'
 
@@ -12,30 +12,30 @@ const mockHandleImportManga = vi.hoisted(() => vi.fn())
 const mockFailQueueJob = vi.hoisted(() => vi.fn())
 
 vi.mock('../services/import-manga', () => ({
-  handleImportManga: mockHandleImportManga,
+  handleImportManga: mockHandleImportManga
 }))
 
 vi.mock('../services/sync-chapters', () => ({
-  handleSyncChapters: vi.fn(),
+  handleSyncChapters: vi.fn()
 }))
 
 vi.mock('../services/download-pages', () => ({
-  handleDownloadPages: vi.fn(),
+  handleDownloadPages: vi.fn()
 }))
 
 vi.mock('../services/extract-zip', () => ({
-  handleExtractZip: vi.fn(),
+  handleExtractZip: vi.fn()
 }))
 
 vi.mock('../services/resolve-fallback', () => ({
-  handleResolveFallback: vi.fn(),
+  handleResolveFallback: vi.fn()
 }))
 
 vi.mock('../utils/storage', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../utils/storage')>()
   return {
     ...actual,
-    failQueueJob: mockFailQueueJob,
+    failQueueJob: mockFailQueueJob
   }
 })
 
@@ -47,11 +47,11 @@ function createMessage(overrides: Partial<QueueMessage> = {}): QueueMessage {
       type: 'import-manga',
       jobId: 'job-1',
       sourceId: 'mangadex',
-      sourceMangaId: 'md-1',
+      sourceMangaId: 'md-1'
     },
     ack: vi.fn(),
     retry: vi.fn(),
-    ...overrides,
+    ...overrides
   }
 }
 
@@ -60,7 +60,7 @@ function createEnv(): QueueHandlerEnv {
     DB: {} as D1Database,
     STORAGE: {} as R2Bucket,
     SYNC_QUEUE: { send: vi.fn() },
-    SYNC_DOWNLOAD_QUEUE: { send: vi.fn() },
+    SYNC_DOWNLOAD_QUEUE: { send: vi.fn() }
   }
 }
 

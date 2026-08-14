@@ -1,42 +1,16 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
-  modules: ["@nuxt/eslint", "@nuxt/ui", "@nuxt/image", "evlog/nuxt"],
+  modules: ['@nuxt/eslint', '@nuxt/ui', '@nuxt/image', 'evlog/nuxt'],
 
-  image: {
-    domains: ["uploads.mangadex.org"],
-    provider: "none",
+  devtools: {
+    enabled: true
   },
 
-  evlog: {
-    env: { service: "skald-scan-dashboard" },
-    include: ["/api/**"],
-  },
+  css: ['~/assets/css/main.css'],
 
-  nitro: {
-    preset: "cloudflare_module",
-    experimental: {
-      tasks: true,
-      wasm: true,
-    },
-    wasm: {
-      esmImport: true,
-    },
-    storage: {
-      cache: {
-        driver: "cloudflare-kv-binding",
-        binding: "CACHE",
-      },
-    },
-    devStorage: {
-      cache: {
-        driver: "memory",
-      },
-    },
-    scheduledTasks: {
-      "*/30 * * * *": ["sync-chapters"],
-      "15,45 * * * *": ["maintain-popularity"],
-      "0 3 * * *": ["prune-processed-jobs"],
-    },
+  colorMode: {
+    preference: 'dark',
+    fallback: 'dark'
   },
 
   runtimeConfig: {
@@ -52,51 +26,78 @@ export default defineNuxtConfig({
     }
   },
 
-  devtools: {
-    enabled: true,
-  },
-
-  css: ["~/assets/css/main.css"],
-
-  colorMode: {
-    preference: "dark",
-    fallback: "dark",
-  },
-
-  compatibilityDate: "2026-04-24",
-
-  typescript: {
-    tsConfig: {
-      include: ["server/types/wasm.d.ts"],
-    },
-  },
-
   build: {
     transpile: [
-      "@jsquash/jpeg",
-      "@jsquash/png",
-      "@jsquash/resize",
-      "@jsquash/webp",
-    ],
+      '@jsquash/jpeg',
+      '@jsquash/png',
+      '@jsquash/resize',
+      '@jsquash/webp'
+    ]
+  },
+
+  compatibilityDate: '2026-04-24',
+
+  nitro: {
+    preset: 'cloudflare_module',
+    experimental: {
+      tasks: true,
+      wasm: true
+    },
+    wasm: {
+      esmImport: true
+    },
+    storage: {
+      cache: {
+        driver: 'cloudflare-kv-binding',
+        binding: 'CACHE'
+      }
+    },
+    devStorage: {
+      cache: {
+        driver: 'memory'
+      }
+    },
+    scheduledTasks: {
+      '*/30 * * * *': ['sync-chapters'],
+      '15,45 * * * *': ['maintain-popularity'],
+      '0 3 * * *': ['prune-processed-jobs']
+    }
   },
 
   vite: {
     optimizeDeps: {
       exclude: [
-        "@jsquash/jpeg",
-        "@jsquash/png",
-        "@jsquash/resize",
-        "@jsquash/webp",
-      ],
-    },
+        '@jsquash/jpeg',
+        '@jsquash/png',
+        '@jsquash/resize',
+        '@jsquash/webp'
+      ]
+    }
+  },
+
+  typescript: {
+    tsConfig: {
+      include: ['server/types/wasm.d.ts']
+    }
   },
 
   eslint: {
     config: {
+      autoInit: false,
       stylistic: {
-        commaDangle: "never",
-        braceStyle: "1tbs",
-      },
-    },
+        commaDangle: 'never',
+        braceStyle: '1tbs'
+      }
+    }
   },
-});
+
+  evlog: {
+    env: { service: 'skald-scan-dashboard' },
+    include: ['/api/**']
+  },
+
+  image: {
+    domains: ['uploads.mangadex.org'],
+    provider: 'none'
+  }
+})

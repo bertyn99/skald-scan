@@ -101,13 +101,13 @@ describe('cover utils', () => {
     expect(externalCoverResponseHeaders('image/jpeg', coverUrl, 'preview')).toEqual({
       'Content-Type': 'image/jpeg',
       'Cache-Control': EXTERNAL_COVER_PREVIEW_CACHE_CONTROL,
-      ETag: etag
+      'ETag': etag
     })
 
     expect(externalCoverResponseHeaders('image/jpeg', coverUrl, 'library')).toEqual({
       'Content-Type': 'image/jpeg',
       'Cache-Control': EXTERNAL_COVER_LIBRARY_PROXY_CACHE_CONTROL,
-      ETag: etag
+      'ETag': etag
     })
 
     expect(externalCoverNegativeResponseHeaders()).toEqual({

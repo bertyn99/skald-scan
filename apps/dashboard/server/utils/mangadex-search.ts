@@ -1,7 +1,7 @@
 import {
   buildMangaDexCoverUrl,
   type MangaDexManga,
-  type MangaDexSearchResponse,
+  type MangaDexSearchResponse
 } from '@skald-scan/shared'
 
 export interface MangaDexSearchItem {
@@ -15,7 +15,7 @@ export interface MangaDexSearchItem {
 }
 
 export function mapMangaDexSearchResults(
-  response: MangaDexSearchResponse<MangaDexManga>,
+  response: MangaDexSearchResponse<MangaDexManga>
 ): MangaDexSearchItem[] {
   const coverFileNames = new Map<string, string>()
   for (const item of response.included ?? []) {
@@ -24,14 +24,14 @@ export function mapMangaDexSearchResults(
     }
   }
 
-  return response.data.map((entry) => mapMangaDexSearchItem(entry, coverFileNames))
+  return response.data.map(entry => mapMangaDexSearchItem(entry, coverFileNames))
 }
 
 function resolveCoverFileName(
   entry: MangaDexManga,
-  coverFileNames: Map<string, string>,
+  coverFileNames: Map<string, string>
 ): string | undefined {
-  const coverRelationship = entry.relationships?.find((rel) => rel.type === 'cover_art')
+  const coverRelationship = entry.relationships?.find(rel => rel.type === 'cover_art')
   if (!coverRelationship) {
     return undefined
   }
@@ -45,7 +45,7 @@ function resolveCoverFileName(
 
 export function mapMangaDexSearchItem(
   entry: MangaDexManga,
-  coverFileNames: Map<string, string> = new Map(),
+  coverFileNames: Map<string, string> = new Map()
 ): MangaDexSearchItem {
   const title = pickLocalized(entry.attributes.title) ?? 'Unknown'
   const description = entry.attributes.description
@@ -53,7 +53,7 @@ export function mapMangaDexSearchItem(
     : null
 
   const tags = entry.attributes.tags
-    ?.map((tag) => pickLocalized(tag.attributes.name))
+    ?.map(tag => pickLocalized(tag.attributes.name))
     .filter((name): name is string => Boolean(name)) ?? []
 
   const coverFileName = resolveCoverFileName(entry, coverFileNames)
@@ -68,7 +68,7 @@ export function mapMangaDexSearchItem(
     coverUrl,
     author: null,
     status: entry.attributes.status ?? null,
-    tags,
+    tags
   }
 }
 

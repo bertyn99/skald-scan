@@ -192,7 +192,9 @@ let keyHandler: ((e: KeyboardEvent) => void) | null = null
 
 function autoHideOverlay() {
   if (overlayTimer) clearTimeout(overlayTimer)
-  overlayTimer = setTimeout(() => { showOverlay.value = false }, 3000)
+  overlayTimer = setTimeout(() => {
+    showOverlay.value = false
+  }, 3000)
 }
 
 watch(showOverlay, (v) => {

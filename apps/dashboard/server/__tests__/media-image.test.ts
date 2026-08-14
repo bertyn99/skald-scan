@@ -12,10 +12,10 @@ vi.mock('../utils/image-sharp', () => ({
   sharp: vi.fn(() => ({
     resize: vi.fn().mockReturnThis(),
     webp: vi.fn().mockReturnThis(),
-    toBuffer: mockToBuffer,
+    toBuffer: mockToBuffer
   })),
   sniffImageContentType: vi.fn(),
-  transformImageWidth: vi.fn(),
+  transformImageWidth: vi.fn()
 }))
 
 describe('serveMediaImageFromR2', () => {
@@ -23,8 +23,8 @@ describe('serveMediaImageFromR2', () => {
     const storage = createMockR2({
       'manga/m1/chapters/c1/pages/1_800w.webp': {
         body: new Uint8Array([8, 0, 0]).buffer,
-        httpMetadata: { contentType: 'image/webp' },
-      },
+        httpMetadata: { contentType: 'image/webp' }
+      }
     })
 
     const response = await serveMediaImageFromR2(
@@ -43,8 +43,8 @@ describe('serveMediaImageFromR2', () => {
     const storage = createMockR2({
       'manga/m1/chapters/c1/pages/1.webp': {
         body: original,
-        httpMetadata: { contentType: 'image/webp' },
-      },
+        httpMetadata: { contentType: 'image/webp' }
+      }
     })
 
     const response = await serveMediaImageFromR2(
@@ -59,7 +59,7 @@ describe('serveMediaImageFromR2', () => {
       'manga/m1/chapters/c1/pages/1_1200w.webp',
       expect.any(ArrayBuffer),
       expect.objectContaining({
-        httpMetadata: expect.objectContaining({ contentType: 'image/webp' }),
+        httpMetadata: expect.objectContaining({ contentType: 'image/webp' })
       })
     )
   })
@@ -72,7 +72,7 @@ describe('renderMediaResize', () => {
       width: 800,
       fit: 'scale-down',
       format: 'webp',
-      quality: 80,
+      quality: 80
     })
 
     expect(mockToBuffer).toHaveBeenCalled()

@@ -21,51 +21,6 @@ export default defineNuxtConfig({
     }
   },
 
-  pwa: {
-    strategies: 'injectManifest',
-    srcDir: '.',
-    filename: 'sw.ts',
-    registerType: 'prompt',
-    manifest: {
-      name: 'Skald Scan Reader',
-      short_name: 'Skald',
-      description: 'Self-hosted manga reader with offline downloads',
-      theme_color: '#f59e0b',
-      background_color: '#131316',
-      display: 'standalone',
-      start_url: '/',
-      scope: '/',
-      icons: [
-        {
-          src: '/icon-192.png',
-          sizes: '192x192',
-          type: 'image/png'
-        },
-        {
-          src: '/icon-512.png',
-          sizes: '512x512',
-          type: 'image/png',
-          purpose: 'any'
-        },
-        {
-          src: '/icon-512-maskable.png',
-          sizes: '512x512',
-          type: 'image/png',
-          purpose: 'maskable'
-        }
-      ]
-    },
-    client: {
-      installPrompt: true
-    },
-    injectManifest: {
-      globPatterns: ['**/*.{js,css,html,png,svg,ico,woff2}']
-    },
-    devOptions: {
-      enabled: true
-    }
-  },
-
   css: ['~/assets/css/main.css'],
 
   site: {
@@ -141,6 +96,7 @@ export default defineNuxtConfig({
 
   eslint: {
     config: {
+      autoInit: false,
       stylistic: {
         commaDangle: 'never',
         braceStyle: '1tbs'
@@ -156,6 +112,51 @@ export default defineNuxtConfig({
   // Dynamic OG generation (Satori) is heavy on Workers; use cover URLs via useSeoMeta instead.
   ogImage: {
     enabled: false
+  },
+
+  pwa: {
+    strategies: 'injectManifest',
+    srcDir: '.',
+    filename: 'sw.ts',
+    registerType: 'prompt',
+    manifest: {
+      name: 'Skald Scan Reader',
+      short_name: 'Skald',
+      description: 'Self-hosted manga reader with offline downloads',
+      theme_color: '#f59e0b',
+      background_color: '#131316',
+      display: 'standalone',
+      start_url: '/',
+      scope: '/',
+      icons: [
+        {
+          src: '/icon-192.png',
+          sizes: '192x192',
+          type: 'image/png'
+        },
+        {
+          src: '/icon-512.png',
+          sizes: '512x512',
+          type: 'image/png',
+          purpose: 'any'
+        },
+        {
+          src: '/icon-512-maskable.png',
+          sizes: '512x512',
+          type: 'image/png',
+          purpose: 'maskable'
+        }
+      ]
+    },
+    client: {
+      installPrompt: true
+    },
+    injectManifest: {
+      globPatterns: ['**/*.{js,css,html,png,svg,ico,woff2}']
+    },
+    devOptions: {
+      enabled: true
+    }
   },
 
   // Personal, auth, API proxy/pages, and chapter-reader surfaces stay out of the index.
