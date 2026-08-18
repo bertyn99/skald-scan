@@ -1,5 +1,4 @@
 import {
-  defaultLanguagesForSource,
   manga,
   mangaSources,
   normalizeMatchKey,
@@ -10,7 +9,7 @@ import type { SourceManga } from '@skald-scan/sources'
 import { and, eq, isNull } from 'drizzle-orm'
 
 import type { useDrizzle } from '../utils/drizzle'
-import { getSource } from '../utils/sources'
+import { getSources, sourceDescriptor } from '../utils/sources'
 import { dispatchSyncQueueMessage, type SyncQueueRuntimeEnv } from '../utils/sync-queue'
 
 type DrizzleDb = ReturnType<typeof useDrizzle>
@@ -37,10 +36,13 @@ export async function linkMangaSource(
     throw new Error(`Source already linked: ${input.sourceId}`)
   }
 
-  const sourceManga = input.sourceManga ?? await getSource(input.sourceId).getManga(input.sourceMangaId)
+  const sourceManga = input.sourceManga ?? await getSources().listing({
+    sourceId: input.sourceId,
+    listingId: input.sourceMangaId
+  }).manga()
   const { title: originalTitle, lang: originalLang } = pickOriginalTitle(sourceManga.translations.titles)
   const matchKey = normalizeMatchKey(originalTitle)
-  const languages = defaultLanguagesForSource(input.sourceId)
+  const languages = [...(sourceDescriptor(input.sourceId)?.defaultLanguages ?? ['en'])]
 
   const sourceRowId = crypto.randomUUID()
   const syncJobId = crypto.randomUUID()

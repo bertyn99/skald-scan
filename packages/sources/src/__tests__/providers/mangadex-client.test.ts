@@ -3,8 +3,8 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   DEFAULT_MANGADEX_USER_AGENT,
   MangaDexClient,
-  buildMangaDexCoverUrl,
-} from '../mangadex'
+  buildMangaDexCoverUrl
+} from '../../providers/mangadex/client'
 
 const jsonResponse = (body: unknown, status = 200, headers?: HeadersInit): Response =>
   new Response(JSON.stringify(body), {

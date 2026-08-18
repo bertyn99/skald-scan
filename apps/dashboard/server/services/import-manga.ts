@@ -17,7 +17,7 @@ import { logger } from '../utils/logger'
 import { dispatchSyncQueueMessage, type SyncQueueRuntimeEnv } from '../utils/sync-queue'
 import { useDrizzle } from '../utils/drizzle'
 import { refreshTranslationsFromSource } from '../utils/translations'
-import { getSource } from '../utils/sources'
+import { getSources } from '../utils/sources'
 import { markMangaSourceImportError } from './prepare-manga-import'
 import { invalidateCatalogListCache, invalidateEngagementCaches } from '../utils/nitro-cache'
 import { applyTaxonomyFromImport } from './popularity/taxonomy-write'
@@ -43,8 +43,10 @@ export async function handleImportManga(
   let didMerge = false
 
   try {
-    const source = getSource(message.sourceId)
-    const sourceManga = await source.getManga(message.sourceMangaId)
+    const sourceManga = await getSources().listing({
+      sourceId: message.sourceId,
+      listingId: message.sourceMangaId
+    }).manga()
 
     const title = sourceManga.title
     const description = sourceManga.description

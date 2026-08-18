@@ -4,7 +4,7 @@ import { claimQueueJob, completeQueueJob, failQueueJob } from '../utils/queue-jo
 import type { RefreshSourceSeedQueueMessage } from '../utils/storage'
 import type { QueueHandlerEnv } from '../utils/handler-registry'
 import { useDrizzle } from '../utils/drizzle'
-import { getSource } from '../utils/sources'
+import { getSources } from '../utils/sources'
 import { applyTaxonomyFromImport } from './popularity/taxonomy-write'
 
 export async function handleRefreshSourceSeed(
@@ -24,8 +24,10 @@ export async function handleRefreshSourceSeed(
       return
     }
 
-    const source = getSource(message.sourceId)
-    const sourceManga = await source.getManga(message.sourceMangaId)
+    const sourceManga = await getSources().listing({
+      sourceId: message.sourceId,
+      listingId: message.sourceMangaId
+    }).manga()
 
     await applyTaxonomyFromImport(db, message.mangaId, {
       tags: sourceManga.tags,

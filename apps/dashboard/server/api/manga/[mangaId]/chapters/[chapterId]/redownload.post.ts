@@ -1,11 +1,11 @@
-import { ChapterStatus, FULL_SOURCE_IDS } from '@skald-scan/shared'
+import { ChapterStatus } from '@skald-scan/shared'
 import { createError, defineEventHandler } from 'h3'
 
 import { findChapterNumberStatus, markChapterUnavailable, updateChapterById } from '../../../../../queries/chapters'
 import { findMangaId } from '../../../../../queries/manga'
 import { findLinkedSourceRow } from '../../../../../queries/sources'
 
-import { getSource } from '../../../../../utils/sources'
+import { getSources, isContentSource } from '../../../../../utils/sources'
 import {
   purgeChapterStorage,
   readEventBody,
@@ -34,13 +34,9 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'sourceId is required' })
   }
 
-  // Reject metadata-only sources — only FULL sources can serve pages.
-  if (!FULL_SOURCE_IDS.has(sourceId)) {
+  if (!isContentSource(sourceId)) {
     throw createError({ statusCode: 400, statusMessage: `Source "${sourceId}" does not support page downloads` })
   }
-
-  // Validate the sourceId is a registered provider.
-  getSource(sourceId)
 
   const db = useDrizzle(event)
 
@@ -65,7 +61,10 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, statusMessage: 'Source not linked to this manga' })
   }
 
-  const chaptersResult = await getSource(sourceId).getMangaChapters(sourceRow.sourceMangaId)
+  const chaptersResult = await getSources().listing({
+    sourceId,
+    listingId: sourceRow.sourceMangaId
+  }).chapters()
 
   const sourceChapter = chaptersResult.data.find(
     ch => ch.chapterNumber === chapterRow.chapterNumber

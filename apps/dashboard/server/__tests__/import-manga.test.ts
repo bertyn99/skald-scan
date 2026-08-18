@@ -41,8 +41,10 @@ vi.mock('../utils/storage', () => ({
 }))
 
 vi.mock('../utils/sources', () => ({
-  getSource: vi.fn(() => ({
-    getManga: mockGetManga
+  getSources: vi.fn(() => ({
+    listing: () => ({
+      manga: mockGetManga
+    })
   }))
 }))
 

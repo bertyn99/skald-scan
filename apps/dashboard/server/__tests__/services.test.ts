@@ -22,9 +22,17 @@ const { mockGetChapterPages, mockGetMangaChapters } = vi.hoisted(() => ({
 }))
 
 vi.mock('../utils/sources', () => ({
-  getSource: vi.fn(() => ({
-    getChapterPages: mockGetChapterPages,
-    getMangaChapters: mockGetMangaChapters
+  getSources: vi.fn(() => ({
+    describe: () => ({
+      id: 'mangadex',
+      name: 'MangaDex',
+      kind: 'content',
+      defaultLanguages: ['en', 'fr', 'es', 'pt']
+    }),
+    listing: ({ listingId }: { listingId: string }) => ({
+      chapters: (opts?: unknown) => mockGetMangaChapters(listingId, opts)
+    }),
+    pages: mockGetChapterPages
   }))
 }))
 
@@ -361,7 +369,7 @@ describe('handleDownloadPages', () => {
       )
     ).rejects.toThrow('MangaDex API error')
 
-    expect(mockGetChapterPages).toHaveBeenCalledWith('md-c-1')
+    expect(mockGetChapterPages).toHaveBeenCalledWith('mangadex', 'md-c-1')
     expect(capturedBinds.length).toBeGreaterThanOrEqual(1)
     expect(capturedBinds.some(args => args.includes('failed') || args.includes('unavailable'))).toBe(true)
   })

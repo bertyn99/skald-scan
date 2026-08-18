@@ -116,6 +116,7 @@ const SKIPPED_PROVIDERS: { sourceId: string, reason: string }[] = [
   { sourceId: 'mangakakalot', reason: 'Cloudflare blocks server-side requests (HTTP 403)' },
   { sourceId: 'comix', reason: 'Comix migrated to client-rendered pages (no SSR chapter images)' },
   { sourceId: 'olympusxyz', reason: 'OlympusXYZ chapter images load client-side only (no SSR/API)' },
+  { sourceId: 'japscan', reason: 'Cloudflare blocks content pages; still a Content Source by kind' }
 ]
 
 function assertChapterPages(pages: SourceChapterPage[], minPages = 1): void {
@@ -164,7 +165,7 @@ describe.skipIf(!RUN_E2E)('E2E: getChapterPages (FULL providers)', () => {
 
   it('covers every FULL builtin provider (working or documented skip)', () => {
     const fullIds = BUILTIN_SOURCES.factories
-      .filter(factory => factory.priority === 'FULL')
+      .filter(factory => factory.kind === 'content')
       .map(factory => factory.id)
 
     const covered = new Set([

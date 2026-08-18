@@ -19,28 +19,6 @@ import {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-// Mock @skald-scan/sources for the sources.get handler
-vi.mock('@skald-scan/sources', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@skald-scan/sources')>()
-  const mockGet = vi.fn((sourceId: string) => {
-    if (sourceId === 'mangadex') return { name: 'MangaDex' }
-    if (sourceId === 'comick') return { name: 'ComicK', getManga: vi.fn() }
-    return undefined
-  })
-  const mockRequire = vi.fn((sourceId: string) => {
-    const source = mockGet(sourceId)
-    if (!source) {
-      throw new Error(`Unknown source: ${sourceId}`)
-    }
-    return source
-  })
-  return {
-    ...actual,
-    BUILTIN_SOURCES: [],
-    createDefaultRegistry: vi.fn(() => ({ get: mockGet, require: mockRequire }))
-  }
-})
-
 const mockLinkMangaSource = vi.hoisted(() => vi.fn())
 
 vi.mock('../services/link-manga-source', () => ({

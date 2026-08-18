@@ -1,8 +1,8 @@
-import { DEFAULT_LANGUAGES, defaultLanguagesForSource, parseLanguageList } from '@skald-scan/shared'
-import { BUILTIN_SOURCES, createDefaultRegistry } from '@skald-scan/sources'
+import { DEFAULT_LANGUAGES, parseLanguageList } from '@skald-scan/shared'
 import { createError, defineEventHandler } from 'h3'
 
 import { listMangaSourceAdminRows } from '../../../queries/sources'
+import { sourceDescriptor } from '../../../utils/sources'
 import { useDrizzle, readEventParam, requireAdminRole } from '../../../utils/storage'
 
 function safeJsonParse(raw: string | null | undefined): unknown {
@@ -28,7 +28,7 @@ function sameLangSet(a: string[], b: string[]): boolean {
 }
 
 function resolveSourceLanguages(sourceId: string, raw: string | null): string[] {
-  const sourceDefaults = defaultLanguagesForSource(sourceId)
+  const sourceDefaults = [...(sourceDescriptor(sourceId)?.defaultLanguages ?? ['en'])]
   if (!raw) return sourceDefaults
 
   const parsed = parseLanguageList(safeJsonParse(raw))
@@ -53,12 +53,10 @@ export default defineEventHandler(async (event) => {
   const db = useDrizzle(event)
   const rows = await listMangaSourceAdminRows(db, mangaId)
 
-  const registry = createDefaultRegistry(BUILTIN_SOURCES)
-
   const sources = rows.map(row => ({
     id: row.id,
     sourceId: row.sourceId,
-    sourceName: registry.get(row.sourceId)?.name ?? row.sourceId,
+    sourceName: sourceDescriptor(row.sourceId)?.name ?? row.sourceId,
     sourceMangaId: row.sourceMangaId,
     sourceUrl: row.sourceUrl,
     originalTitle: row.originalTitle,

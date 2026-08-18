@@ -3,7 +3,7 @@ import { createError, defineEventHandler } from 'h3'
 import { findProcessedJobById } from '../../../queries/jobs'
 import { findLiveMangaId } from '../../../queries/manga'
 import { parseJobErrorFromMetadata } from '../../../utils/format-job-error'
-import type { FallbackCandidatePayload } from '../../../utils/fallback-score'
+import type { FallbackCandidatePayload } from '@skald-scan/sources'
 import {
   readEventParam,
   readEventQuery,

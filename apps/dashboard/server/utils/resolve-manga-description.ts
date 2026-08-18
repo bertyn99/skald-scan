@@ -8,7 +8,7 @@ import {
 } from '../queries/manga'
 import { findHighestPrioritySourceIds } from '../queries/sources'
 import type { useDrizzle } from './drizzle'
-import { getSource } from './sources'
+import { getSources } from './sources'
 import { logger } from './logger'
 
 type DrizzleDb = ReturnType<typeof useDrizzle>
@@ -92,7 +92,10 @@ export async function resolveMangaDescription(
   }
 
   try {
-    const sourceManga = await getSource(sourceRow.sourceId).getManga(sourceRow.sourceMangaId)
+    const sourceManga = await getSources().listing({
+      sourceId: sourceRow.sourceId,
+      listingId: sourceRow.sourceMangaId
+    }).manga()
     const description = pickDescriptionFromSourceManga(sourceManga)
 
     return {

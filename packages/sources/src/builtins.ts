@@ -14,36 +14,33 @@ import { OlympusXYZSource } from './providers/olympusxyz/index'
 import { JapScanSource } from './providers/japscan/index'
 import { FlameComicsSource } from './providers/flamecomics/index'
 
+const MULTI = ['en', 'fr', 'es', 'pt'] as const
+const EN = ['en'] as const
+const ES = ['es'] as const
+const FR = ['fr'] as const
+
 /**
- * Built-in source registry definition.
+ * Built-in Source factories.
  *
- * All 13 providers are registered here.
- * Sources are ordered by priority: FULL (search + chapters + pages) first,
- * then METADATA-only (search + manga info, no chapters/pages).
- *
- * @example
- * ```ts
- * import { createDefaultRegistry, BUILTIN_SOURCES } from '@skald-scan/sources'
- * const registry = createDefaultRegistry(BUILTIN_SOURCES)
- * ```
+ * Kind is origin nature: Content Source vs Metadata Source.
+ * JapScan is a Content Source even when Cloudflare blocks chapters.
  */
 export const BUILTIN_SOURCES: BuiltinSources = {
   factories: [
-    // ── FULL priority: can search, fetch manga info, list chapters, AND download pages ──
-    { id: 'mangadex', priority: 'FULL', create: () => new MangaDexSource({}) },
-    { id: 'comick', priority: 'FULL', create: () => new ComickSource() },
-    { id: 'mangahere', priority: 'FULL', create: () => new MangaHereSource() },
-    { id: 'mangapill', priority: 'FULL', create: () => new MangaPillSource() },
-    { id: 'mangareader', priority: 'FULL', create: () => new MangaReaderSource() },
-    { id: 'asurascans', priority: 'FULL', create: () => new AsuraScansSource() },
-    { id: 'weebcentral', priority: 'FULL', create: () => new WeebCentralSource() },
-    { id: 'mangakakalot', priority: 'FULL', create: () => new MangaKakalotSource() },
-    { id: 'comix', priority: 'FULL', create: () => new ComixSource() },
-    { id: 'olympusxyz', priority: 'FULL', create: () => new OlympusXYZSource() },
-    { id: 'flamecomics', priority: 'FULL', create: () => new FlameComicsSource() },
-
-    // ── METADATA priority: search + manga info only, NO chapters/pages ──
-    { id: 'anilist', priority: 'METADATA', create: () => new AniListSource() },
-    { id: 'japscan', priority: 'METADATA', create: () => new JapScanSource() },
-  ],
+    { id: 'mangadex', kind: 'content', defaultLanguages: MULTI, create: () => new MangaDexSource({}) },
+    { id: 'comick', kind: 'content', defaultLanguages: MULTI, create: () => new ComickSource() },
+    { id: 'mangahere', kind: 'content', defaultLanguages: EN, create: () => new MangaHereSource() },
+    { id: 'mangapill', kind: 'content', defaultLanguages: EN, create: () => new MangaPillSource() },
+    { id: 'mangareader', kind: 'content', defaultLanguages: EN, create: () => new MangaReaderSource() },
+    { id: 'asurascans', kind: 'content', defaultLanguages: EN, create: () => new AsuraScansSource() },
+    { id: 'weebcentral', kind: 'content', defaultLanguages: EN, create: () => new WeebCentralSource() },
+    { id: 'mangakakalot', kind: 'content', defaultLanguages: EN, create: () => new MangaKakalotSource() },
+    { id: 'comix', kind: 'content', defaultLanguages: MULTI, create: () => new ComixSource() },
+    { id: 'olympusxyz', kind: 'content', defaultLanguages: ES, create: () => new OlympusXYZSource() },
+    { id: 'flamecomics', kind: 'content', defaultLanguages: EN, create: () => new FlameComicsSource() },
+    { id: 'japscan', kind: 'content', defaultLanguages: FR, create: () => new JapScanSource() },
+    { id: 'anilist', kind: 'metadata', defaultLanguages: EN, create: () => new AniListSource() }
+  ]
 }
+
+export const IDENTITY_TRUSTED_SOURCE_IDS: ReadonlySet<string> = new Set(['anilist', 'mangadex'])

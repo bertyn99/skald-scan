@@ -27,7 +27,8 @@ server/queries/                 All Drizzle access. Handlers/services call these
 server/services/                Queue worker implementations. Each checks processed_jobs for idempotency.
 server/tasks/                   Nitro tasks: sync-chapters (scheduled cron), seed-admin.
 server/utils/storage.ts         Binding accessors + auth gates + readEventBody/Query/Param. USE THESE.
-server/utils/sources.ts         getSourceRegistry / getSource / getSourceOrchestrator singletons.
+server/utils/sources.ts         getSources() singleton (`createSources()`). sourceDescriptor / isContentSource / requireRegisteredSource.
+                                Worker routes must use these — never createSources() in a handler.
 server/utils/sync-queue.ts      dispatchSyncQueueMessage + dev inline processing.
 server/utils/auth.ts            Per-event Better Auth factory. Falls back to memory adapter when env.DB absent.
 server/types/auth.d.ts          H3EventContext augmentation. Update if you add authSession fields.
@@ -93,7 +94,7 @@ const event = createAdminEvent({
 
 - Mock at top of file: `vi.mock('h3', ...)` to stub `readBody`, `vi.mock('drizzle-orm/d1', ...)` to stub the query builder.
 - Import `describe/it/expect/beforeEach` from `vitest` explicitly — `globals: true` is NOT set here (unlike reader).
-- 14 test files in `server/__tests__/`. `nitro-test-utils` is installed but not wired yet.
+- 43 test files in `server/__tests__/`. `nitro-test-utils` is installed but not wired yet.
 
 ## App-side
 

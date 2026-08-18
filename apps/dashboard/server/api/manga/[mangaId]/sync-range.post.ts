@@ -1,6 +1,5 @@
 import {
   ChapterStatus,
-  FULL_SOURCE_IDS,
   normalizeChapterTitle
 } from '@skald-scan/shared'
 import { createError, defineEventHandler } from 'h3'
@@ -17,7 +16,7 @@ import { findMangaId } from '../../../queries/manga'
 import { countChapterPages } from '../../../queries/pages'
 import { findLinkedSourceRow } from '../../../queries/sources'
 
-import { getSource } from '../../../utils/sources'
+import { getSources, isContentSource } from '../../../utils/sources'
 import {
   cancelQueueJob,
   findProcessingJobsForChapter,
@@ -138,13 +137,9 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  // Reject metadata-only sources — only FULL sources can serve pages.
-  if (!FULL_SOURCE_IDS.has(sourceId)) {
+  if (!isContentSource(sourceId)) {
     throw createError({ statusCode: 400, statusMessage: `Source "${sourceId}" does not support page downloads` })
   }
-
-  // Validate the sourceId is a registered provider.
-  getSource(sourceId)
 
   const db = useDrizzle(event)
   const database = getDatabaseFromEvent(event)
@@ -162,7 +157,10 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, statusMessage: 'Source not linked to this manga' })
   }
 
-  const chaptersResult = await getSource(sourceId).getMangaChapters(sourceRow.sourceMangaId)
+  const chaptersResult = await getSources().listing({
+    sourceId,
+    listingId: sourceRow.sourceMangaId
+  }).chapters()
 
   type WorkItem = {
     existing: ExistingChapter | null

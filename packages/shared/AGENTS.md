@@ -1,6 +1,6 @@
 # packages/shared
 
-`@skald-scan/shared` — single source of truth for the DB schema, MangaDex client, and shared types. Consumed by both apps via `workspace:*`. See root `AGENTS.md` for how apps import it.
+`@skald-scan/shared` — single source of truth for the DB schema and shared types. Consumed by both apps via `workspace:*`. See root `AGENTS.md` for how apps import it.
 
 ## Critical facts
 
@@ -24,12 +24,6 @@ src/
                    parseLanguageList/isLanguageCode helpers.
   types.ts         Domain types (InferSelectModel/InferInsertModel per table).
   api-types.ts     Request/response shapes for the dashboard API.
-  mangadex/
-    client.ts      MangaDexClient — fetch + retry/backoff (429 AND 5xx),
-                   injectable fetch/sleep/random for tests. getAllMangaChapters
-                   paginates the feed (fixes the default-limit-10 bug).
-    types.ts       MangaDex API shapes.
-    index.ts       Re-export.
   index.ts         Barrel. Re-exports everything below.
 ```
 
@@ -54,5 +48,5 @@ src/
 ## Testing
 
 - `src/__tests__/**/*.test.ts`, vitest, `environment: 'node'`, `globals: true` is NOT set — import from `vitest` explicitly.
-- The MangaDex client is tested by injecting `fetch`/`sleep`/`random` mocks via the constructor options — don't monkey-patch globals.
+- The MangaDex client lives in `@skald-scan/sources` (`MangaDexClient`, injectable fetch/sleep/random). Don't add a second copy here.
 - **Drizzle typed selects use `.bind(...).raw()`** under the hood (not `.all()`). Test mocks for D1 must populate BOTH the `all()` and `raw()` return shapes — see the `rawForSql` / `allForSql` helpers in `apps/dashboard/server/__tests__/services.test.ts` for the pattern.

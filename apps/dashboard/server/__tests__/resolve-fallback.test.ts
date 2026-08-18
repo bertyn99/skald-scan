@@ -1,15 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { MangaStatus } from '@skald-scan/sources'
-
 import { handleResolveFallback } from '../services/resolve-fallback'
 
 const {
   mockClaimQueueJob,
   mockCompleteQueueJob,
   mockFailQueueJob,
-  mockSearchManga,
-  mockGetManga,
+  mockFallback,
   mockLinkMangaSource,
   mockGet,
   mockAll
@@ -17,8 +14,7 @@ const {
   mockClaimQueueJob: vi.fn(),
   mockCompleteQueueJob: vi.fn(),
   mockFailQueueJob: vi.fn(),
-  mockSearchManga: vi.fn(),
-  mockGetManga: vi.fn(),
+  mockFallback: vi.fn(),
   mockLinkMangaSource: vi.fn(),
   mockGet: vi.fn(),
   mockAll: vi.fn()
@@ -31,11 +27,8 @@ vi.mock('../utils/storage', () => ({
 }))
 
 vi.mock('../utils/sources', () => ({
-  getSourceOrchestrator: vi.fn(() => ({
-    searchManga: mockSearchManga
-  })),
-  getSource: vi.fn(() => ({
-    getManga: mockGetManga
+  getSources: vi.fn(() => ({
+    fallback: mockFallback
   }))
 }))
 
@@ -71,58 +64,41 @@ describe('handleResolveFallback', () => {
     mockGet.mockResolvedValue(mangaRow)
     mockAll.mockResolvedValue([])
     mockLinkMangaSource.mockResolvedValue({ sourceRowId: 'src-row', syncJobId: 'sync-job' })
-    mockGetManga.mockImplementation(async (id: string) => ({
-      id,
-      title: id === 'exact-match' ? 'Star-Fostered Swordmaster' : 'Star-Embracing Swordmaster',
-      description: id === 'exact-match'
-        ? 'A swordmaster reborn into a noble family.'
-        : 'A swordmaster reborn into a noble family and trains hard.',
-      status: MangaStatus.Ongoing,
-      tags: [],
-      author: null,
-      artist: null,
-      coverUrl: null,
-      translations: {
-        titles: {
-          en: id === 'exact-match' ? 'Star-Fostered Swordmaster' : 'Star-Embracing Swordmaster'
-        },
-        descriptions: {
-          en: id === 'exact-match'
-            ? 'A swordmaster reborn into a noble family.'
-            : 'A swordmaster reborn into a noble family and trains hard.'
-        },
-        altTitles: {},
-        tags: {}
-      }
-    }))
   })
 
-  it('auto-links exact match-key candidates and persists Mid suggestions', async () => {
-    mockSearchManga.mockResolvedValue([
-      {
+  it('auto-links High candidates and persists Mid suggestions', async () => {
+    mockFallback.mockResolvedValue({
+      high: [{
+        payload: {
+          sourceId: 'comick',
+          sourceMangaId: 'exact-match',
+          title: 'Star-Fostered Swordmaster',
+          description: 'A swordmaster reborn into a noble family.',
+          descriptionSource: 'search',
+          coverUrl: null,
+          score: 1,
+          titleScore: 1,
+          descriptionScore: 1,
+          tier: 'high',
+          reason: 'exact match-key'
+        },
+        sourceManga: { id: 'exact-match', title: 'Star-Fostered Swordmaster' }
+      }],
+      mid: [{
         sourceId: 'comick',
-        sourceName: 'ComicK',
-        durationMs: 1,
-        data: [
-          {
-            id: 'exact-match',
-            title: 'Star-Fostered Swordmaster',
-            description: 'A swordmaster reborn into a noble family.',
-            coverUrl: null,
-            status: MangaStatus.Ongoing,
-            tags: []
-          },
-          {
-            id: 'near-match',
-            title: 'Star-Embracing Swordmaster',
-            description: null,
-            coverUrl: null,
-            status: MangaStatus.Ongoing,
-            tags: []
-          }
-        ]
-      }
-    ])
+        sourceMangaId: 'near-match',
+        title: 'Star-Embracing Swordmaster',
+        description: null,
+        descriptionSource: 'missing',
+        coverUrl: null,
+        score: 0.5,
+        titleScore: 0.5,
+        descriptionScore: 0,
+        tier: 'mid',
+        reason: 'title similarity'
+      }],
+      nearMisses: []
+    })
 
     await handleResolveFallback({
       type: 'resolve-fallback',
@@ -156,22 +132,12 @@ describe('handleResolveFallback', () => {
     )
   })
 
-  it('skips metadata-only sources from candidate pool', async () => {
-    mockSearchManga.mockResolvedValue([
-      {
-        sourceId: 'anilist',
-        sourceName: 'AniList',
-        durationMs: 1,
-        data: [{
-          id: 'anilist:1',
-          title: 'Star-Fostered Swordmaster',
-          description: 'Same description',
-          coverUrl: null,
-          status: MangaStatus.Ongoing,
-          tags: []
-        }]
-      }
-    ])
+  it('does not link when Fallback returns no Content Source candidates', async () => {
+    mockFallback.mockResolvedValue({
+      high: [],
+      mid: [],
+      nearMisses: []
+    })
 
     await handleResolveFallback({
       type: 'resolve-fallback',
@@ -180,7 +146,6 @@ describe('handleResolveFallback', () => {
     }, { DB: {} as D1Database, SYNC_QUEUE: { send: vi.fn() } })
 
     expect(mockLinkMangaSource).not.toHaveBeenCalled()
-    expect(mockGetManga).not.toHaveBeenCalled()
     expect(mockCompleteQueueJob).toHaveBeenCalledWith(
       expect.anything(),
       'job-1',

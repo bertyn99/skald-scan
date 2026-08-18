@@ -1,15 +1,15 @@
-import type { MangaSource, SourceSearchResult } from '@skald-scan/sources'
+import type { MangaSource } from './interface'
 import {
   buildMetadataMatchKey,
+  foldMatchKey,
   normalizeAuthorKey,
-  normalizeMatchKey,
   pickOriginalTitle
-} from '@skald-scan/shared'
+} from './identity'
+import type { SourceSearchResult } from './types'
 
 const DETAIL_TIMEOUT_MS = 4_000
 const CHAPTER_TIMEOUT_MS = 3_000
 const ENRICH_CONCURRENCY = 4
-const TRUSTED_METADATA_SOURCES = new Set(['anilist', 'mangadex'])
 const ORIGINAL_SCRIPT_LOCALES = new Set(['ja', 'ko', 'zh', 'ja-ro', 'ko-ro', 'zh-hans', 'zh-hant'])
 
 export interface EnrichedSearchResult extends SourceSearchResult {
@@ -36,7 +36,7 @@ export interface MangaSearchGroup {
 }
 
 function titleGroupKey(entry: Pick<EnrichedSearchResult, 'matchKey' | 'title' | 'id'>): string {
-  return entry.matchKey ?? `title:${normalizeMatchKey(entry.title) ?? entry.id}`
+  return entry.matchKey ?? `title:${foldMatchKey(entry.title) ?? entry.id}`
 }
 
 function applyMetadata(
@@ -60,7 +60,7 @@ function enrichFromTitles(
 ): EnrichedSearchResult {
   const { title: originalTitle, lang: originalLang } = pickOriginalTitle(titles)
   const availableLocales = Object.keys(titles)
-  const matchKey = normalizeMatchKey(originalTitle) ?? normalizeMatchKey(result.title)
+  const matchKey = foldMatchKey(originalTitle) ?? foldMatchKey(result.title)
 
   return applyMetadata({
     ...result,
@@ -92,7 +92,7 @@ function enrichFromLocaleTitles(
     originalTitle: null,
     originalLang: null,
     availableLocales: [],
-    matchKey: normalizeMatchKey(result.title),
+    matchKey: foldMatchKey(result.title),
     chapterCount: result.chapterCount ?? null,
     author: result.author ?? null,
     startYear: result.startYear ?? null
@@ -112,19 +112,16 @@ function hasOriginalScriptLocale(locales: string[]): boolean {
 }
 
 function isEnrichmentComplete(result: EnrichedSearchResult): boolean {
-  // English-only search hits still need detail fetch for author/year unless we
-  // already have a metadata key or a non-English title for identity matching.
   if (result.metadataMatchKey != null) return true
   if (hasOriginalScriptLocale(result.availableLocales)) return true
   return false
 }
 
-/** Score how well a title matches the user's search query (higher = better). */
 export function scoreTitleRelevance(title: string | null | undefined, query: string): number {
   if (!title?.trim() || !query.trim()) return 0
 
-  const qKey = normalizeMatchKey(query)
-  const tKey = normalizeMatchKey(title)
+  const qKey = foldMatchKey(query)
+  const tKey = foldMatchKey(title)
   if (qKey && tKey) {
     if (tKey === qKey) return 100
     if (tKey.includes(qKey) || qKey.includes(tKey)) return 85
@@ -156,15 +153,14 @@ function scoreGroupRelevance(group: MangaSearchGroup, query: string): number {
   return bestEntry + sourceBonus + metadataBonus + originalBonus
 }
 
-/**
- * Fill missing start years from trusted metadata sources (AniList, MangaDex)
- * when the author name matches.
- */
-export function propagateMetadata(entries: EnrichedSearchResult[]): EnrichedSearchResult[] {
+export function propagateMetadata(
+  entries: EnrichedSearchResult[],
+  identityTrustedIds: ReadonlySet<string>
+): EnrichedSearchResult[] {
   const yearByAuthor = new Map<string, number>()
 
   for (const entry of entries) {
-    if (!TRUSTED_METADATA_SOURCES.has(entry.sourceId)) continue
+    if (!identityTrustedIds.has(entry.sourceId)) continue
     const authorKey = normalizeAuthorKey(entry.author)
     if (authorKey && entry.startYear != null && entry.startYear > 0) {
       yearByAuthor.set(authorKey, entry.startYear)
@@ -226,7 +222,7 @@ async function enrichWithDetail(
         )
         enriched = applyMetadata({ ...enriched, chapterCount: chapters.total })
       } catch {
-        // metadata-only or slow provider — leave null
+        // Metadata Source or slow origin — leave null
       }
     }
 
@@ -258,11 +254,8 @@ async function mapWithConcurrency<T, R>(
 }
 
 export type EnrichSearchBatchOptions = {
-  /** Wall-clock deadline; detail fetches are skipped once reached. */
   deadlineMs?: number
-  /** When false (default for import search), skip chapter-list round-trips. */
   fetchChapters?: boolean
-  /** Cap expensive detail fetches per source batch. */
   maxDetailFetches?: number
 }
 
@@ -317,7 +310,8 @@ export async function enrichSearchBatch(
 
 export function groupSearchResults(
   entries: EnrichedSearchResult[],
-  query?: string
+  query?: string,
+  identityTrustedIds: ReadonlySet<string> = new Set()
 ): MangaSearchGroup[] {
   if (entries.length === 0) return []
 
@@ -343,7 +337,7 @@ export function groupSearchResults(
       parent[rootB] = rootA
     } else {
       parent[rootB] = rootA
-      rank[rootA]!++
+      rank[rootA] = (rank[rootA] ?? 0) + 1
     }
   }
 
@@ -387,8 +381,8 @@ export function groupSearchResults(
         const scoreDiff = scoreEntryRelevance(b, query) - scoreEntryRelevance(a, query)
         if (scoreDiff !== 0) return scoreDiff
       }
-      const trustedA = TRUSTED_METADATA_SOURCES.has(a.sourceId) ? 0 : 1
-      const trustedB = TRUSTED_METADATA_SOURCES.has(b.sourceId) ? 0 : 1
+      const trustedA = identityTrustedIds.has(a.sourceId) ? 0 : 1
+      const trustedB = identityTrustedIds.has(b.sourceId) ? 0 : 1
       if (trustedA !== trustedB) return trustedA - trustedB
       return a.sourceName.localeCompare(b.sourceName)
     })
@@ -417,4 +411,17 @@ export function groupSearchResults(
     const titleB = b.originalTitle ?? b.entries[0]?.title ?? ''
     return titleA.localeCompare(titleB)
   })
+}
+
+/** Keep Content Source listings as Import picks; drop Metadata Source listings from the group. */
+export function pickableGroups(
+  groups: MangaSearchGroup[],
+  isContentSource: (sourceId: string) => boolean
+): MangaSearchGroup[] {
+  return groups
+    .map((group) => ({
+      ...group,
+      entries: group.entries.filter(entry => isContentSource(entry.sourceId))
+    }))
+    .filter(group => group.entries.length > 0)
 }

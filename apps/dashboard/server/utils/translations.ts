@@ -1,5 +1,5 @@
 import { mangaTranslations } from '@skald-scan/shared'
-import type { MangaDexManga } from '@skald-scan/shared'
+import type { MangaDexManga } from '@skald-scan/sources'
 import type { SourceMangaTranslations } from '@skald-scan/sources'
 import { and, eq, inArray, not, sql } from 'drizzle-orm'
 import type { BatchItem } from 'drizzle-orm/batch'

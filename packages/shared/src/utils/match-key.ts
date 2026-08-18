@@ -9,6 +9,9 @@
  * The matchKey is a normalized form (NFKC + lowercase + strip punctuation)
  * computed once at import time and stored in the `mangaSources.matchKey`
  * and `manga.canonicalMatchKey` columns.
+ *
+ * Fallback identity scoring in `@skald-scan/sources` (`foldMatchKey`) must
+ * stay identical — sources tests lock the pair.
  */
 
 /**

@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest'
+import { normalizeMatchKey } from '@skald-scan/shared'
 
 import {
   buildLocalInventory,
   collectDescriptionTexts,
+  foldMatchKey,
   foldedStringSim,
   scoreFallbackCandidate,
   type FallbackCandidateInput
-} from '../utils/fallback-score'
+} from '../match-score'
 
 function candidate(overrides: Partial<FallbackCandidateInput> = {}): FallbackCandidateInput {
   return {
@@ -20,7 +22,30 @@ function candidate(overrides: Partial<FallbackCandidateInput> = {}): FallbackCan
   }
 }
 
-describe('fallback-score', () => {
+describe('match-score', () => {
+  it('foldMatchKey stays identical to shared normalizeMatchKey', () => {
+    const samples = [
+      'Solo Leveling',
+      '俺だけレベルアップな件',
+      'Re:Zero',
+      'Solo Leveling!?',
+      'Berserk Vol.1',
+      'Official Edition Solo Leveling',
+      null,
+      '',
+      '   ',
+      undefined,
+      'SOLO Leveling',
+      'ソロ・レベリング！',
+      'Berserk 10',
+      'Star-Fostered Swordmaster'
+    ]
+
+    for (const sample of samples) {
+      expect(foldMatchKey(sample)).toBe(normalizeMatchKey(sample))
+    }
+  })
+
   it('collectDescriptionTexts reads contract description and translations', () => {
     const texts = collectDescriptionTexts('Hero synopsis', {
       titles: { en: 'Title' },

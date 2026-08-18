@@ -1,8 +1,6 @@
-import { describe, it, expect } from 'vitest'
-import { MangaSourceRegistry, createDefaultRegistry, type SourcePriority, type BuiltinSources } from '../registry'
+import { describe, expect, it } from 'vitest'
+import { MangaSourceRegistry, createDefaultRegistry, type BuiltinSources } from '../registry'
 import type { MangaSource } from '../interface'
-
-// ─── Mock helpers ──────────────────────────────────────────────────────────
 
 function createMockSource(id: string, name = id): MangaSource {
   return {
@@ -11,11 +9,9 @@ function createMockSource(id: string, name = id): MangaSource {
     searchManga: async () => ({ data: [], total: 0 }),
     getManga: async () => ({}) as never,
     getMangaChapters: async () => ({ data: [], total: 0 }),
-    getChapterPages: async () => [],
+    getChapterPages: async () => []
   }
 }
-
-// ─── register() + get() ────────────────────────────────────────────────────
 
 describe('MangaSourceRegistry.register()', () => {
   it('registers and retrieves a source', () => {
@@ -40,8 +36,6 @@ describe('MangaSourceRegistry.register()', () => {
     expect(() => reg.register(bad)).toThrow('non-empty id')
   })
 })
-
-// ─── get() / require() / has() ─────────────────────────────────────────────
 
 describe('MangaSourceRegistry.get() / require() / has()', () => {
   const reg = new MangaSourceRegistry()
@@ -70,8 +64,6 @@ describe('MangaSourceRegistry.get() / require() / has()', () => {
   })
 })
 
-// ─── size / ids ───────────────────────────────────────────────────────────
-
 describe('MangaSourceRegistry.size / ids', () => {
   it('tracks size', () => {
     const reg = new MangaSourceRegistry()
@@ -81,18 +73,7 @@ describe('MangaSourceRegistry.size / ids', () => {
     expect(reg.size).toBe(2)
   })
 
-  it('lists ids', () => {
-    const reg = new MangaSourceRegistry()
-    reg.register(createMockSource('alpha'))
-    reg.register(createMockSource('beta'))
-    expect(reg.ids().sort()).toEqual(['alpha', 'beta'])
-  })
-})
-
-// ─── list() ───────────────────────────────────────────────────────────────
-
-describe('MangaSourceRegistry.list()', () => {
-  it('returns sources in registration order', () => {
+  it('lists ids in registration order', () => {
     const reg = new MangaSourceRegistry()
     reg.register(createMockSource('first'))
     reg.register(createMockSource('second'))
@@ -102,66 +83,59 @@ describe('MangaSourceRegistry.list()', () => {
   })
 })
 
-// ─── listByPriority() ─────────────────────────────────────────────────────
-
-describe('MangaSourceRegistry.listByPriority()', () => {
-  it('FULL sources come before METADATA', () => {
+describe('MangaSourceRegistry.listByKind()', () => {
+  it('Content Sources come before Metadata Sources', () => {
     const reg = new MangaSourceRegistry()
-    reg.register(createMockSource('meta1'), { priority: 'METADATA' })
-    reg.register(createMockSource('full1'), { priority: 'FULL' })
-    reg.register(createMockSource('meta2'), { priority: 'METADATA' })
-    reg.register(createMockSource('full2'), { priority: 'FULL' })
+    reg.register(createMockSource('meta1'), { kind: 'metadata' })
+    reg.register(createMockSource('full1'), { kind: 'content' })
+    reg.register(createMockSource('meta2'), { kind: 'metadata' })
+    reg.register(createMockSource('full2'), { kind: 'content' })
 
-    const ordered = reg.listByPriority()
+    const ordered = reg.listByKind()
     const ids = ordered.map(s => s.id)
-    // All FULL sources before all METADATA
     const firstMetaIdx = ids.indexOf('meta1')
     const lastFullIdx = Math.max(ids.indexOf('full1'), ids.indexOf('full2'))
     expect(lastFullIdx).toBeLessThan(firstMetaIdx)
   })
 
-  it('preserves registration order within same priority', () => {
+  it('preserves registration order within same kind', () => {
     const reg = new MangaSourceRegistry()
-    reg.register(createMockSource('full_a'), { priority: 'FULL' })
-    reg.register(createMockSource('full_b'), { priority: 'FULL' })
-    reg.register(createMockSource('full_c'), { priority: 'FULL' })
+    reg.register(createMockSource('full_a'), { kind: 'content' })
+    reg.register(createMockSource('full_b'), { kind: 'content' })
+    reg.register(createMockSource('full_c'), { kind: 'content' })
 
-    const ordered = reg.listByPriority()
+    const ordered = reg.listByKind()
     expect(ordered.map(s => s.id)).toEqual(['full_a', 'full_b', 'full_c'])
   })
 
-  it('defaults to FULL when priority not specified', () => {
+  it('defaults to content when kind is not specified', () => {
     const reg = new MangaSourceRegistry()
-    reg.register(createMockSource('meta'), { priority: 'METADATA' })
-    reg.register(createMockSource('default'))  // no priority option
+    reg.register(createMockSource('meta'), { kind: 'metadata' })
+    reg.register(createMockSource('default'))
 
-    const ordered = reg.listByPriority()
-    expect(ordered[0]!.id).toBe('default') // FULL before METADATA
+    const ordered = reg.listByKind()
+    expect(ordered[0]!.id).toBe('default')
   })
 })
 
-// ─── priorityOf() ─────────────────────────────────────────────────────────
-
-describe('MangaSourceRegistry.priorityOf()', () => {
-  it('returns the priority band', () => {
+describe('MangaSourceRegistry.kindOf()', () => {
+  it('returns the Source kind', () => {
     const reg = new MangaSourceRegistry()
-    reg.register(createMockSource('full'), { priority: 'FULL' })
-    reg.register(createMockSource('meta'), { priority: 'METADATA' })
-    expect(reg.priorityOf('full')).toBe('FULL')
-    expect(reg.priorityOf('meta')).toBe('METADATA')
-    expect(reg.priorityOf('nonexistent')).toBeUndefined()
+    reg.register(createMockSource('full'), { kind: 'content' })
+    reg.register(createMockSource('meta'), { kind: 'metadata' })
+    expect(reg.kindOf('full')).toBe('content')
+    expect(reg.kindOf('meta')).toBe('metadata')
+    expect(reg.kindOf('nonexistent')).toBeUndefined()
   })
 })
-
-// ─── createDefaultRegistry() ──────────────────────────────────────────────
 
 describe('createDefaultRegistry()', () => {
   it('registers all built-in sources', () => {
     const builtins: BuiltinSources = {
       factories: [
-        { id: 'test1', priority: 'FULL' as SourcePriority, create: () => createMockSource('test1') },
-        { id: 'test2', priority: 'METADATA' as SourcePriority, create: () => createMockSource('test2') },
-      ],
+        { id: 'test1', kind: 'content', defaultLanguages: ['en'], create: () => createMockSource('test1') },
+        { id: 'test2', kind: 'metadata', defaultLanguages: ['en'], create: () => createMockSource('test2') }
+      ]
     }
     const reg = createDefaultRegistry(builtins)
     expect(reg.size).toBe(2)
@@ -172,18 +146,19 @@ describe('createDefaultRegistry()', () => {
   it('skips broken factories without failing the whole registry', () => {
     const builtins: BuiltinSources = {
       factories: [
-        { id: 'good', priority: 'FULL' as SourcePriority, create: () => createMockSource('good') },
+        { id: 'good', kind: 'content', defaultLanguages: ['en'], create: () => createMockSource('good') },
         {
           id: 'bad',
-          priority: 'FULL' as SourcePriority,
+          kind: 'content',
+          defaultLanguages: ['en'],
           create: () => {
             throw new Error('factory failed')
-          },
-        },
-      ],
+          }
+        }
+      ]
     }
     const reg = createDefaultRegistry(builtins)
-    expect(reg.size).toBe(1) // only 'good' registered
+    expect(reg.size).toBe(1)
     expect(reg.has('good')).toBe(true)
     expect(reg.has('bad')).toBe(false)
   })

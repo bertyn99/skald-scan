@@ -1,5 +1,17 @@
-import { normalizeMatchKey } from '@skald-scan/shared'
-import type { SourceManga, SourceSearchResult } from '@skald-scan/sources'
+import type { SourceManga, SourceSearchResult } from './types'
+
+/**
+ * Entity-resolution scoring for product Fallback.
+ *
+ * Distinct from {@link SourceOrchestrator}: the orchestrator is first-hit
+ * (try FULL sources in priority order until one returns usable chapters).
+ * This module scores remote search hits against a catalog Manga so Fallback
+ * can High auto-link or Mid-queue for admin review.
+ *
+ * `foldMatchKey` matches `@skald-scan/shared` `normalizeMatchKey` so catalog
+ * `canonical_match_key` rows and Fallback identity use the same fold. Sources
+ * stays standalone (no runtime dep on shared); drift is locked by test.
+ */
 
 export type FallbackTier = 'high' | 'mid' | 'low'
 export type DescriptionSource = 'search' | 'detail' | 'missing'
@@ -52,6 +64,23 @@ const STOPWORDS = new Set([
   'it', 'he', 'she', 'they', 'his', 'her', 'their'
 ])
 
+/**
+ * Fold a title into the same key stored on `manga.canonical_match_key`.
+ * Must stay identical to `@skald-scan/shared` `normalizeMatchKey`.
+ */
+export function foldMatchKey(title: string | null | undefined): string | null {
+  if (!title) return null
+
+  const normalized = title
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[\s\p{P}\p{S}]/gu, '')
+    .replace(/(vol|volume|edition|official|unofficial)\d*/gi, '')
+    .trim()
+
+  return normalized.length > 0 ? normalized : null
+}
+
 function tokenize(text: string): Set<string> {
   const normalized = text
     .normalize('NFKC')
@@ -80,10 +109,10 @@ function bigrams(value: string): Set<string> {
   return set
 }
 
-/** Dice coefficient on character bigrams of normalized match keys. */
+/** Dice coefficient on character bigrams of folded match keys. */
 export function foldedStringSim(a: string, b: string): number {
-  const foldedA = normalizeMatchKey(a) ?? ''
-  const foldedB = normalizeMatchKey(b) ?? ''
+  const foldedA = foldMatchKey(a) ?? ''
+  const foldedB = foldMatchKey(b) ?? ''
   if (!foldedA || !foldedB) return 0
   if (foldedA === foldedB) return 1
   if (foldedA.length < 2 || foldedB.length < 2) {
@@ -189,7 +218,7 @@ export function buildLocalInventory(data: {
 
   const matchKeys = new Set<string>()
   for (const title of titles) {
-    const key = normalizeMatchKey(title)
+    const key = foldMatchKey(title)
     if (key) matchKeys.add(key)
   }
 
@@ -232,7 +261,7 @@ export function scoreFallbackCandidate(
 
   let exactKeyMatch = false
   for (const remoteTitle of remoteTitles) {
-    const key = normalizeMatchKey(remoteTitle)
+    const key = foldMatchKey(remoteTitle)
     if (key && local.matchKeys.has(key)) {
       exactKeyMatch = true
       break

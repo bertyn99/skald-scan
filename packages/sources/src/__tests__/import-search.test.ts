@@ -5,7 +5,9 @@ import {
   propagateMetadata,
   scoreTitleRelevance,
   type EnrichedSearchResult
-} from '../utils/enrich-search-results'
+} from '../import-search'
+
+const IDENTITY_TRUSTED = new Set(['anilist', 'mangadex'])
 
 function entry(overrides: Partial<EnrichedSearchResult> & Pick<EnrichedSearchResult, 'sourceId' | 'id' | 'title'>): EnrichedSearchResult {
   return {
@@ -90,7 +92,7 @@ describe('groupSearchResults', () => {
     expect(groups).toHaveLength(2)
   })
 
-  it('propagates start year from trusted sources to author-only entries', () => {
+  it('propagates start year from identity-trusted Sources to author-only entries', () => {
     const propagated = propagateMetadata([
       entry({
         sourceId: 'anilist',
@@ -108,7 +110,7 @@ describe('groupSearchResults', () => {
         startYear: null,
         metadataMatchKey: null
       })
-    ])
+    ], IDENTITY_TRUSTED)
 
     expect(propagated[1]!.startYear).toBe(2020)
     expect(propagated[1]!.metadataMatchKey).toBe('hongjacga|2020')

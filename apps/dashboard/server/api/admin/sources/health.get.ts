@@ -1,8 +1,8 @@
 import { SyncStatus } from '@skald-scan/shared'
-import { BUILTIN_SOURCES, createDefaultRegistry } from '@skald-scan/sources'
 import { defineEventHandler } from 'h3'
 
 import { listHealthSourceRows } from '../../../queries/sources'
+import { getSources } from '../../../utils/sources'
 import { useDrizzle, requireAdminRole } from '../../../utils/storage'
 
 export default defineEventHandler(async (event) => {
@@ -13,7 +13,7 @@ export default defineEventHandler(async (event) => {
   const SOURCES_HEALTH_LIMIT = 5_000
   const rows = await listHealthSourceRows(db, SOURCES_HEALTH_LIMIT)
 
-  const registry = createDefaultRegistry(BUILTIN_SOURCES)
+  const directory = getSources().directory
 
   const bySource = new Map<string, {
     totalManga: number
@@ -56,11 +56,11 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  const health = BUILTIN_SOURCES.factories.map((factory) => {
-    const agg = bySource.get(factory.id)
+  const health = directory.map((entry) => {
+    const agg = bySource.get(entry.id)
     return {
-      sourceId: factory.id,
-      sourceName: registry.get(factory.id)?.name ?? factory.id,
+      sourceId: entry.id,
+      sourceName: entry.name,
       totalManga: agg?.totalManga ?? 0,
       primaryCount: agg?.primaryCount ?? 0,
       autoSyncCount: agg?.autoSyncCount ?? 0,

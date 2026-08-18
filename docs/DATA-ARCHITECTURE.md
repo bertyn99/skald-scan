@@ -880,7 +880,6 @@ Admin import UI (`ImportCoverImage.vue`) calls `externalCoverProxyUrl()` — nev
 | **`progress_percent`** | Column exists but PUT handler does not update it. |
 | **Metadata refresh bound** | `last_metadata_refresh_at` on `manga_sources` is populated but `handleSyncChapters` does not yet implement the ≤1/day metadata refresh path described in shared AGENTS.md. |
 | **Test fixtures** | Some tests still mock `MANGADEX_SYNC_QUEUE` instead of `SYNC_QUEUE`. |
-| **Dual MangaDex clients** | `packages/shared` and `packages/sources` each ship a MangaDex client — types can drift. |
 | **`manga_translations` rowid** | Must never add `WITHOUT ROWID` — would break FTS triggers. |
 | **DLQ operations** | DLQ provisioned but terminal failures are `ack()`'d after max retries — messages likely never reach DLQ. Recovery via `processed_jobs` + manual re-enqueue. See [QUEUE-DEEP-DIVE.md](./QUEUE-DEEP-DIVE.md). |
 | **Merge support** | `merged_into_id` column exists; merge workflow may be incomplete in API/UI. |

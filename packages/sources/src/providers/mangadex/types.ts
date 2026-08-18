@@ -1,7 +1,5 @@
-// MangaDex REST API types.
-//
-// Vendored from @skald-scan/shared/src/mangadex/types.ts so this package stays
-// standalone. Keep in sync if upstream shapes change.
+// MangaDex REST API types. Canonical copy — dashboard admin search and the
+// MangaDex adapter both import these from `@skald-scan/sources`.
 
 export type MangaDexResult = 'ok' | 'error'
 

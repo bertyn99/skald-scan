@@ -37,7 +37,7 @@ Deploy secrets for dashboard: `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `READER_U
 ```
 apps/dashboard     Admin ops app. Nuxt 4 + Better Auth + Drizzle. Owns all API routes.
 apps/reader        End-user reader. Nuxt 4. Proxies /api/proxy/* → dashboard /api/*.
-packages/shared    @skald-scan/shared: Drizzle schema, enums, MangaDex client, types.
+packages/shared    @skald-scan/shared: Drizzle schema, enums, types.
 packages/sources   @skald-scan/sources: 13 manga providers + orchestrator. Standalone.
 infra/             Alchemy v2 resource units + typed `Infra` handle.
 alchemy.run.ts     `Infra.make`. Dashboard `yield* Infra`; reader `yield* Dashboard`.

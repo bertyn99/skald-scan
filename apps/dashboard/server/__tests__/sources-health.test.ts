@@ -49,19 +49,6 @@ vi.mock('@skald-scan/shared', async (importOriginal) => {
   }
 })
 
-vi.mock('@skald-scan/sources', () => ({
-  BUILTIN_SOURCES: {
-    factories: [
-      { id: 'comick' },
-      { id: 'mangahere' },
-      { id: 'mangareader' }
-    ]
-  },
-  createDefaultRegistry: vi.fn(() => ({
-    get: (sourceId: string) => ({ name: sourceId })
-  }))
-}))
-
 describe('GET /api/admin/sources/health', () => {
   beforeEach(() => {
     vi.clearAllMocks()

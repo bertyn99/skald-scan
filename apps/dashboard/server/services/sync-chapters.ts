@@ -1,5 +1,4 @@
 import {
-  defaultLanguagesForSource,
   chapters,
   mangaSources,
   normalizeChapterTitle,
@@ -9,7 +8,7 @@ import {
 } from '@skald-scan/shared'
 import { and, eq, inArray } from 'drizzle-orm'
 
-import { getSource } from '../utils/sources'
+import { getSources } from '../utils/sources'
 import { logger } from '../utils/logger'
 import { dispatchSyncQueueMessage, type SyncQueueRuntimeEnv } from '../utils/sync-queue'
 import { QueueRetryAfterError } from '../utils/queue-errors'
@@ -49,8 +48,6 @@ export async function handleSyncChapters(
   try {
     await assertSourceRequestAllowed(message.sourceId, rateLimitStore)
 
-    const source = getSource(message.sourceId)
-
     const sourceRow = await db.select({
       languages: mangaSources.languages,
       lastMetadataRefreshAt: mangaSources.lastMetadataRefreshAt
@@ -66,15 +63,15 @@ export async function handleSyncChapters(
     // (EN-only scrapers must not inherit DEFAULT_LANGUAGES [en,fr,es,pt]).
     const configuredLanguages = sourceRow?.languages
       ? parseLanguageList(safeJsonParse(sourceRow.languages))
-      : defaultLanguagesForSource(message.sourceId)
+      : [...(getSources().describe(message.sourceId).defaultLanguages)]
 
-    const { data: allChapters, total } = await source.getMangaChapters(
-      message.sourceMangaId,
-      {
-        language: configuredLanguages,
-        includeUnavailable: true
-      }
-    )
+    const { data: allChapters, total } = await getSources().listing({
+      sourceId: message.sourceId,
+      listingId: message.sourceMangaId
+    }).chapters({
+      language: configuredLanguages,
+      includeUnavailable: true
+    })
 
     // Load chapters for this source (idempotency) and for the whole manga
     // (cross-source dedupe by chapterNumber + language).

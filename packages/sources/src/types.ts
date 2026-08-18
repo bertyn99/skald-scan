@@ -7,12 +7,22 @@
 
 import type { MangaStatus } from './constants'
 
+export type SourceErrorCode =
+  | 'NOT_FOUND'
+  | 'UPSTREAM_ERROR'
+  | 'RATE_LIMITED'
+  | 'PARSE_ERROR'
+  | 'NOT_CONTENT'
+  | 'UNKNOWN_SOURCE'
+  | 'TIMEOUT'
+  | 'INVALID_QUERY'
+
 // Typed error thrown by source adapters. The `code` lets services route
 // failures (e.g. NOT_FOUND → 404 to the client) without inspecting messages.
 export class SourceError extends Error {
   constructor(
     message: string,
-    readonly code: 'NOT_FOUND' | 'UPSTREAM_ERROR' | 'RATE_LIMITED' | 'PARSE_ERROR',
+    readonly code: SourceErrorCode,
     override readonly cause?: unknown,
   ) {
     super(message)

@@ -4,22 +4,28 @@ Multi-source manga provider library with automatic fallback, circuit breaker, an
 
 ## What this is
 
-A standalone workspace package providing a unified `MangaSource` interface across 13 manga providers. When one source fails (DMCA, timeout, rate limit, Cloudflare block), the `SourceOrchestrator` automatically falls back to the next source with a circuit breaker that skips dead providers.
+A standalone workspace package. Dashboard uses `createSources()` (`search`, `listing`, `pages`, `fallback`, `directory`). HTTP Origins implement `MangaSource` internally; JapScan is a Content Source even when Cloudflare blocks pages. AniList is the only Metadata Source.
 
-Originally based on [consumet.ts](https://github.com/jasanpreetn9/consumet.ts) patterns (clean-room, zero code copied). Now hardened with production resilience features.
+Originally based on [consumet.ts](https://github.com/jasanpreetn9/consumet.ts) patterns (clean-room, zero code copied).
 
 ## Package structure
 
 ```
 packages/sources/
 ├── src/
-│   ├── index.ts           Barrel exports: all types + 13 providers + registry + orchestrator
+│   ├── sources.ts         createSources(): product Interface (search/listing/pages/fallback)
+│   ├── index.ts           Barrel exports: createSources + types + Origins (internal)
 │   ├── types.ts           SourceError + entity types (SourceManga, SourceChapter, etc.)
-│   ├── interface.ts       MangaSource contract (4 methods)
+│   ├── interface.ts       MangaSource Origin contract (4 methods)
 │   ├── constants.ts       MangaStatus enum (ongoing, completed, hiatus, cancelled)
-│   ├── registry.ts        MangaSourceRegistry with priority bands (FULL vs METADATA)
-│   ├── orchestrator.ts    SourceOrchestrator with multi-source fallback + CircuitBreaker
-│   ├── builtins.ts        BUILTIN_SOURCES: all 13 providers registered with priorities
+│   ├── registry.ts        MangaSourceRegistry with kind: content | metadata
+│   ├── orchestrator.ts    Internal first-hit (not on the product Interface)
+│   ├── match-score.ts     Product Fallback identity scoring (High/Mid/Low)
+│   ├── fallback-discovery.ts Fallback search → enrich → score → High/Mid/near-miss
+│   ├── builtins.ts        BUILTIN_SOURCES: 12 content + AniList metadata
+│   ├── import-search.ts   Import grouping + Enrichment
+│   ├── identity.ts        Title/author keys (lock-step with @skald-scan/shared)
+│   ├── asset-headers.ts   Referer/UA for cover and page fetches
 │   ├── http.ts            HttpClient(ofetch) with retry, RateLimiter, UA rotation, browser headers
 │   ├── html.ts            Query class: cheerio-like wrapper over node-html-parser
 │   └── providers/
@@ -35,7 +41,7 @@ packages/sources/
 │       ├── comix/         Comix (Next.js RSC parsing)
 │       ├── olympusxyz/    OlympusXYZ (Nuxt 3 SSR + __NUXT_DATA__ parsing)
 │       ├── flamecomics/   FlameComics (Next.js SSG + JSON API)
-│       └── japscan/       JapScan (HTML scraping — CF-blocked, METADATA only)
+│       └── japscan/       JapScan (HTML scraping — Content Source, CF often blocks pages)
 ├── package.json
 ├── tsconfig.json
 └── vitest.config.ts
@@ -44,34 +50,19 @@ packages/sources/
 ## Quick start
 
 ```typescript
-import {
-  createDefaultRegistry,
-  BUILTIN_SOURCES,
-  SourceOrchestrator,
-} from '@skald-scan/sources'
+import { createSources } from '@skald-scan/sources'
 
-// Create registry with all 13 built-in sources
-const registry = createDefaultRegistry(BUILTIN_SOURCES)
-const orch = new SourceOrchestrator(registry)
+const sources = createSources()
 
-// Search across ALL sources (aggregate mode)
-const results = await orch.searchManga('Pandora Hearts', { limit: 5 }, { aggregate: true })
-for (const r of results) {
-  console.log(`[${r.sourceName}] ${r.data.length} results (${r.durationMs}ms)`)
+const { groups, batches } = await sources.search('Pandora Hearts', { limit: 5 })
+for (const group of groups) {
+  console.log(group.originalTitle, group.entries.map(e => e.sourceId))
 }
 
-// Get manga info from first source that has it
-const manga = await orch.getManga('Pandora Hearts')
-console.log(manga?.data.title, manga?.sourceName)
-
-// Get chapters with fallback — prefers sources with available (non-DMCA) chapters
-const chapters = await orch.getMangaChapters('Pandora Hearts', {
-  language: ['fr', 'en', 'es'],
-  includeUnavailable: true,
-})
-
-// Download pages from a specific source
-const pages = await orch.getChapterPages('mangadex', '', chapterId)
+const listing = sources.listing({ sourceId: 'flamecomics', listingId: 'some-id' })
+const manga = await listing.manga()
+const chapters = await listing.chapters({ language: ['en'] })
+const pages = await sources.pages('flamecomics', chapters.data[0]!.id)
 ```
 
 ## Provider status (tested June 2026)
@@ -89,8 +80,8 @@ const pages = await orch.getChapterPages('mangadex', '', chapterId)
 | **Comix** | FULL | ❌ 404 | ❌ | ❌ | ❌ | API migrated to Next.js RSC. Needs rewrite. |
 | **OlympusXYZ** | FULL | ✅ | ✅ | ✅ | ❌ | Nuxt 3 SSR. `__NUXT_DATA__` deep-walk parser. |
 | **FlameComics** | FULL | ✅ | ✅ | ✅ | ✅ | Next.js SSG. JSON API at `/api/series`. Decoy image filtering. |
-| **AniList** | METADATA | ✅ | ✅ | N/A | N/A | GraphQL metadata-only (no chapters/pages by design). |
-| **JapScan** | METADATA | ✅ | ❌ | ❌ | ❌ | CF-blocked on content pages. Only searchManga works. |
+| **AniList** | metadata | ✅ | ✅ | N/A | N/A | GraphQL metadata-only (no chapters/pages by design). Never stored as a Source listing. |
+| **JapScan** | content | ✅ | ❌ | ❌ | ❌ | CF-blocked on content pages. Still a Content Source. |
 
 ## Architecture
 
@@ -118,6 +109,8 @@ Sources are registered with a priority band:
 The registry's `listByPriority()` returns FULL sources first, so the orchestrator tries providers that can actually serve content before metadata-only fallbacks.
 
 ### Orchestrator fallback + circuit breaker
+
+First-hit lookup — not catalog identity matching. Product Fallback uses `discoverFallbackCandidates()` (search → enrich → `scoreFallbackCandidate` → High / Mid / near-miss). The Job handler only loads Catalog rows and persists links.
 
 When `getMangaChapters('Pandora Hearts')` is called:
 
@@ -212,7 +205,7 @@ Zero `node:` imports. Zero `require()` calls. Verified with `npx tsc --noEmit`.
 ## Testing
 
 ```bash
-# Unit tests (mocked HTTP, 227 tests)
+# Unit tests (mocked HTTP, 259 tests)
 pnpm --filter @skald-scan/sources test
 
 # Watch mode
@@ -222,7 +215,7 @@ pnpm --filter @skald-scan/sources test:watch
 pnpm --filter @skald-scan/sources typecheck
 ```
 
-Tests mock HTTP via custom `fetch` injection. Providers are tested with fixture HTML/JSON. The orchestrator test verifies fallback logic with fake sources that throw on cue.
+Tests mock HTTP via custom `fetch` injection. Providers are tested with fixture HTML/JSON. The orchestrator test verifies first-hit fallback with fake sources that throw on cue. Fallback discovery tests fake `searchManga` / `getManga`.
 
 ## Adding a new provider
 

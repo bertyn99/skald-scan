@@ -1,3 +1,4 @@
+import { CircuitBreaker } from './circuit-breaker'
 import type { MangaSource } from './interface'
 import type { MangaSourceRegistry } from './registry'
 import type { SourceSearchOptions, SourceSearchResult, SourceManga, SourceChapterOptions, SourceChapter, SourceChapterPage } from './types'
@@ -27,45 +28,13 @@ function shouldRecordFailure(err: unknown): boolean {
 }
 
 /**
- * Circuit breaker that tracks consecutive failures per source.
- * After `threshold` consecutive failures, the source is blocked for `cooldownMs`.
- * A single success resets the failure counter.
- */
-class CircuitBreaker {
-  private failures = new Map<string, { count: number; blockedUntil: number }>()
-
-  constructor(
-    private readonly threshold: number = 3,
-    private readonly cooldownMs: number = 60_000
-  ) {}
-
-  isTripped(sourceId: string): boolean {
-    const entry = this.failures.get(sourceId)
-    if (!entry) return false
-    if (Date.now() >= entry.blockedUntil) {
-      this.failures.delete(sourceId)
-      return false
-    }
-    return entry.count >= this.threshold
-  }
-
-  recordFailure(sourceId: string): void {
-    const entry = this.failures.get(sourceId) ?? { count: 0, blockedUntil: 0 }
-    entry.count += 1
-    if (entry.count >= this.threshold) {
-      entry.blockedUntil = Date.now() + this.cooldownMs
-    }
-    this.failures.set(sourceId, entry)
-  }
-
-  recordSuccess(sourceId: string): void {
-    this.failures.delete(sourceId)
-  }
-}
-
-/**
- * Orchestrates multi-source manga lookups with automatic fallback.
- * When one source fails (404, DMCA, timeout), tries the next source.
+ * Orchestrates multi-source manga lookups with **first-hit** fallback.
+ * When one source fails (404, DMCA, timeout), tries the next FULL source
+ * in priority order until one returns usable chapters/pages.
+ *
+ * This is not catalog identity matching. Product Fallback (discover extra
+ * Sources for an existing Manga) uses `match-score.ts`: search hits are
+ * scored against local titles, then High auto-link / Mid admin review.
  *
  * Uses a built-in circuit breaker to skip dead providers after consecutive
  * failures, preventing wasted time on unreachable sources.

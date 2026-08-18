@@ -10,7 +10,7 @@ skald-scan/
 │   ├── dashboard/          Admin operations app (port 3000). Owns all API routes, auth, queue handlers.
 │   └── reader/             End-user reader (port 3001). Stateless BFF proxy to dashboard.
 ├── packages/
-│   ├── shared/             @skald-scan/shared: Drizzle schema, enums, MangaDex client, types.
+│   ├── shared/             @skald-scan/shared: Drizzle schema, enums, types.
 │   ├── sources/            @skald-scan/sources: 13-provider manga source library with orchestrator.
 │   └── tmp/                Gitignored reference clones (consumet.ts). Not tracked, not imported.
 ├── docs/                   This file.
@@ -78,7 +78,7 @@ Use `getPrimarySourceRow(db, mangaId)` for source selection — picks lowest `sy
 POST /api/sources/import
   → prepareMangaImport()        insert stub manga + manga_sources immediately
   → queue("import-manga")
-    → handleImportManga()       enrich metadata via getSource(), update manga + translations
+    → handleImportManga()       enrich metadata via getSources().listing().manga(), update manga + translations
     → queue("sync-chapters")
       → handleSyncChapters()    diff remote chapters, insert new ones
       → queue("download-pages") per new chapter
@@ -118,9 +118,9 @@ Every worker checks `processedJobs` table for idempotency via `claimQueueJob` / 
 **Dev inline processing**: `server/utils/sync-queue.ts` dispatches to the queue and also processes inline in dev so local dev works without a queue consumer.
 
 **Source access**:
-- Routine sync: `getSource(sourceId)` from `server/utils/sources.ts`
-- Fallback discovery: `getSourceOrchestrator()` with circuit breaker
-- Admin MangaDex search: shared `MangaDexClient` directly (not the sources copy)
+- Routine sync / Import / download: `getSources()` from `server/utils/sources.ts` (singleton `createSources()`)
+- Fallback discovery: `getSources().fallback()`
+- Admin MangaDex search: `getSources().search(q, { sourceIds: ['mangadex'] })`
 
 **Admin Jobs UI** (`/admin/jobs`): queue summary cards + client-filtered recent jobs table (type icon + tooltip, details modal). Filters do not refetch the whole page.
 
@@ -216,7 +216,7 @@ Two-tier offline system:
 
 ### `@skald-scan/shared` (`packages/shared`)
 
-Source-of-truth for the database schema, domain types, enums, and the MangaDex API client (used for admin search).
+Source-of-truth for the database schema, domain types, and enums. Catalog identity folding lives here (`normalizeMatchKey`); MangaDex HTTP lives in `@skald-scan/sources`.
 
 **Consumed as** `workspace:*` with `main`/`exports` pointing directly at `src/` (no build step for local dev).
 
@@ -248,27 +248,24 @@ Split into 4 modules in `src/schema/`:
 | `Language` | `En`, `Ja`, `Ko`, `Zh`, `Fr`, `Es`, `EsLa`, `Pt`, `PtBr` |
 | `SourceId` / `FULL_SOURCE_IDS` | Provider IDs matching `@skald-scan/sources` |
 
-#### MangaDex client (`src/mangadex/client.ts`)
-
-`MangaDexClient` class with rate-limit-aware retry, injectable fetch/sleep/random for testing. Used by dashboard `GET /api/mangadex/search`.
-
-**Note**: `packages/sources` has its own copy of the MangaDex client (standalone, no shared dependency, with valibot validation and timeout support).
-
 ---
 
 ### `@skald-scan/sources` (`packages/sources`)
 
-Standalone multi-source manga provider library. 13 providers, circuit breaker, fallback orchestrator. Fully independent — does NOT depend on `@skald-scan/shared` at runtime.
+Standalone multi-source manga provider library. 13 Origins behind `createSources()` (`search` / `listing` / `pages` / `fallback` / `directory`). Fully independent — does NOT depend on `@skald-scan/shared` at runtime.
 
-| Priority | Providers |
+MangaDex HTTP (`MangaDexClient`) stays inside the package. Dashboard talks to `createSources()`, not the client.
+
+| Kind | Providers |
 |----------|-----------|
-| **FULL** (11) | mangadex, comick, mangahere, mangapill, mangareader, asurascans, weebcentral, mangakakalot, comix, olympusxyz, flamecomics |
-| **METADATA** (2) | anilist, japscan |
+| **content** (12) | mangadex, comick, mangahere, mangapill, mangareader, asurascans, weebcentral, mangakakalot, comix, olympusxyz, flamecomics, japscan |
+| **metadata** (1) | anilist |
 
 **Dashboard wiring** (`server/utils/sources.ts`):
-- `getSourceRegistry()` — singleton registry
-- `getSource(sourceId)` — direct access for routine sync/import/download
-- `getSourceOrchestrator()` — fallback discovery only
+- `getSources()` — isolate singleton around `createSources()`
+- `listing().manga()` / `listing().chapters()` / `pages()` — Sync / Import / download
+- `search()` — Import grouping + Enrichment; `fallback()` — High auto-link / Mid admin review
+- `describe()` / `directory` / `isContentSource()` — health and Content-only gates
 
 See [`packages/sources/README.md`](../packages/sources/README.md) for full provider documentation.
 
@@ -376,9 +373,9 @@ CI (`.github/workflows/ci.yml`) runs `lint`, `typecheck`, and `test`. Node 22, p
 
 | Package | Tests | Approach |
 |---------|-------|----------|
-| dashboard | 14 files in `server/__tests__/` | Handler-level, fake events via `fixtures.ts`, no Nuxt boot |
-| shared | 4 files in `src/__tests__/` | Schema, MangaDex client, match-key, timestamps |
-| sources | 20 files in `src/__tests__/` | Per-provider mocks + orchestrator/registry; opt-in e2e |
+| dashboard | 43 files in `server/__tests__/` | Handler-level, fake events via `fixtures.ts`, no Nuxt boot |
+| shared | 6 files in `src/__tests__/` | Schema, match-key, timestamps, popularity |
+| sources | 24 files in `src/__tests__/` | Per-provider mocks + orchestrator/registry/Fallback discovery; opt-in e2e |
 | reader | 1 smoke file | Proxy path normalization + header forwarding |
 
 - `h3` and `drizzle-orm/d1` are frequently `vi.mock`ed in dashboard tests.

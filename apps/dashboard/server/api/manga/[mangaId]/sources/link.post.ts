@@ -1,10 +1,9 @@
-import { FULL_SOURCE_IDS } from '@skald-scan/shared'
 import { createError, defineEventHandler } from 'h3'
 
 import { findLiveMangaId } from '../../../../queries/manga'
 
 import { linkMangaSource } from '../../../../services/link-manga-source'
-import { getSource } from '../../../../utils/sources'
+import { isContentSource } from '../../../../utils/sources'
 import {
   readEventBody,
   readEventParam,
@@ -32,14 +31,12 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'sourceMangaId is required' })
   }
 
-  if (!FULL_SOURCE_IDS.has(sourceId)) {
+  if (!isContentSource(sourceId)) {
     throw createError({
       statusCode: 400,
       statusMessage: `Source "${sourceId}" does not support chapter sync`
     })
   }
-
-  getSource(sourceId)
 
   const db = useDrizzle(event)
 

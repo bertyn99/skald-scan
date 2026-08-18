@@ -11,7 +11,7 @@ A single catalog title we host — one identity in our catalog of works, regardl
 _Avoid_: series, title, entry, work (except casual UI copy)
 
 **Franchise**:
-A named narrative umbrella that groups multiple distinct Manga (main title, sequels, spin-offs) — e.g. the Naruto franchise contains Naruto, Boruto (sequel), and Naruto Gaiden (spin-off). A Manga belongs to at most one Franchise. Not yet modeled in the schema; must not be confused with Source linkage or Merge. Intended to be guest-visible on the reader (e.g. “More in this Franchise”), similar to author recommendations.
+A named narrative umbrella that groups multiple distinct Manga (main title, sequels, spin-offs) — e.g. the Naruto franchise contains Naruto, Boruto (sequel), and Naruto Gaiden (spin-off). A Manga belongs to at most one Franchise. Not yet modeled in the schema; must not be confused with Source linkage or Merge. When stored, membership updates from linked Content Sources that expose the sequel — not from a kept Metadata Source listing. Intended to be guest-visible on the reader (e.g. “More in this Franchise”), similar to author recommendations.
 _Avoid_: series (overloaded: ingest code often means “same Manga across Sources”), saga, universe
 
 **Manga relation**:
@@ -19,8 +19,24 @@ A typed link between two Manga (sequel, prequel, spin-off, side story, same fran
 _Avoid_: relationship (MangaDex API jargon for any link including author/cover), related titles (too vague)
 
 **Source**:
-A remote origin we can obtain Manga metadata and chapters from (API, scraping, or other). One Manga may have many linked Sources.
-_Avoid_: provider, scraper, site, CDN
+A remote origin we can obtain Manga metadata and chapters from (API, scraping, or other). One Manga may have many linked Content Sources. In `@skald-scan/sources`, each origin is a `MangaSource` implementation (MangaDex, ComicK, …). The MangaDex HTTP client is *inside* that Source — it is not itself a Source, and it is not an adapter.
+_Avoid_: provider, scraper, site, CDN, adapter
+
+**Source listing**:
+A title as one Source knows it, identified by that Source's own id. A Content Source listing becomes Catalog identity only when Import or Fallback links it. A Metadata Source listing is never linked onto a Manga.
+_Avoid_: source manga, remote manga, provider result, series (on a Source)
+
+**Metadata Source**:
+A Source that supplies listings and details only, by nature — never chapters or pages (e.g. AniList). Not an Import origin, not a scan Fallback candidate, and never a stored Source listing on a Manga. When it has a listing, that listing may group and Enrich; when it does not, Import still proceeds from Content Sources.
+_Avoid_: FULL / METADATA (registry band names), treating a blocked Content Source as this, treating this as the only identity-trusted Source, requiring an AniList hit to Import
+
+**Content Source**:
+A Source whose origin can supply chapters and pages (and listings). The kind you Import from, the only kind scan Fallback links, and the only kind First-hit walks. A blocked or half-implemented integration does not make it a Metadata Source.
+_Avoid_: FULL, provider, scraper
+
+**Identity-trusted Source**:
+A Source we trust to group Import listings of the same work and to Enrich identity fields. A role, not a kind: every Metadata Source, plus some Content Sources (MangaDex).
+_Avoid_: Metadata Source (the kind that never has pages), trusted metadata (code name)
 
 **Catalog**:
 Everything we host that guests may browse and read under visibility rules (published, not merged-away, content rating, etc.).
@@ -63,8 +79,8 @@ _Avoid_: operator, maintainer (except ops chat)
 ### Ingestion
 
 **Import**:
-First-time creation of a Manga (and its primary Source link) from a remote Source.
-_Avoid_: add, fetch, scrape (as the operation name)
+First-time creation of a Manga (and its primary Source link) from a Content Source listing. One Admin search: Content Sources are what you pick; identity-trusted Sources group hits of the same work when any return. A single Content Source hit is enough (e.g. FlameComics only — no AniList, no MangaDex).
+_Avoid_: add, fetch, scrape (as the operation name), Importing from a Metadata Source listing alone, requiring an identity-trusted hit to Import
 
 **Sync**:
 End-to-end refresh of an already-linked Source: reconcile Chapter slots from remote, then download Pages until those Chapters are Available (or the work fails / is cancelled). One Sync is usually a Sync Job followed by zero or more Page download Jobs (and sometimes ZIP extract).
@@ -79,8 +95,16 @@ Admin settings that govern Sync for a Manga / Source link (languages, cadence, a
 _Avoid_: sync settings (vague), mangaDexSync (legacy implementation name)
 
 **Fallback**:
-Discovering and linking additional Sources for an existing Manga (auto-link or admin review).
-_Avoid_: search (alone), resolve (alone), match
+Discovering and linking additional Content Sources for an existing Manga by matching Source listings (auto-link or admin review). Recovers a DMCA'd or empty linked listing: link another Content Source, then Sync. Metadata Sources are not candidates.
+_Avoid_: search (alone), resolve (alone), match, first-hit (that is the content walk), Enrichment (identity fill)
+
+**First-hit**:
+Trying Content Sources in priority order until one returns usable chapters or pages. Does not create links or decide Catalog identity. Does not recover an empty linked listing by walking unlinked Sources — that is Fallback then Sync.
+_Avoid_: fallback (that is Fallback), failover, retry (too generic)
+
+**Enrichment**:
+At Import, filling identity fields on a Manga from identity-trusted Sources in the search group when the chosen Content Source listing lacks them for that locale. The group may be MangaDex only, or empty — then fields stay as that Content Source listing has them. Copy, do not link. Later Franchise or identity updates come from linked Content Sources when they expose that info.
+_Avoid_: Fallback, Import, overwrite, merge (that is Merge), keeping an AniList id on the Manga
 
 **Merge**:
 Collapsing a duplicate Manga row into another Manga (`mergedIntoId`). Different from Franchise (sequels and spin-offs stay separate Manga).

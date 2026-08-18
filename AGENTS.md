@@ -11,7 +11,7 @@ pnpm + Turborepo monorepo for a self-hosted manga reader. Two Nuxt 4 apps deploy
 ```
 apps/dashboard     Admin ops app (port 3000). Nuxt 4 + Better Auth + Drizzle. Owns all API routes.
 apps/reader        End-user reader (port 3001). Client auth via Bearer; proxies `/api/proxy/*` → dashboard `/api/*`.
-packages/shared    @skald-scan/shared: Drizzle schema, enums, MangaDex client, types. Source-of-truth for the DB.
+packages/shared    @skald-scan/shared: Drizzle schema, enums, types. Source-of-truth for the DB.
 packages/sources   @skald-scan/sources: Multi-source manga provider library (13 providers + fallback orchestrator). Standalone.
 packages/tmp       Gitignored reference clones (consumet.ts). Not tracked, not imported by app code.
 infra/             Alchemy v2 resource units + typed `Infra` stack handle. Composition root is alchemy.run.ts.
@@ -19,7 +19,7 @@ stacks/            One-shot Alchemy stacks (GitHub CI credentials). Not part of 
 alchemy.run.ts     Infra Stack (`Infra.make`). Dashboard `yield* Infra` then `Resource.ref` for bindings; reader `yield* Dashboard` for the admin URL.
 ```
 
-Both shared packages are consumed as `workspace:*` and their `main`/`exports` point **directly at `src/`** (no build step for local dev). `packages/sources` is fully standalone — it does NOT depend on `packages/shared` (has its own copy of the MangaDex client).
+Both shared packages are consumed as `workspace:*` and their `main`/`exports` point **directly at `src/`** (no build step for local dev). `packages/sources` is fully standalone — it does NOT depend on `packages/shared` at runtime. MangaDex HTTP lives only in sources (`MangaDexClient` + adapter).
 
 ## Commands
 
@@ -145,7 +145,7 @@ Reader proxy: `/api/proxy/<path>` → `dashboardUrl/api/<path>` (proxy normalize
 ```
 POST /api/sources/import
   → queue(import-manga)
-    → handleImportManga()       fetch metadata via getSource(), insert manga + manga_sources + translations
+    → handleImportManga()       fetch listing via getSources().listing().manga(), insert manga + manga_sources + translations
     → queue(sync-chapters)
       → handleSyncChapters()    diff remote chapters; skip chapterNumber+lang already Available/Processing
       → queue(download-pages)   only for unfinished chapters from this source
@@ -160,7 +160,7 @@ POST /api/manga/:id/fallback
   → POST /api/manga/:id/sources/link  admin confirms Mid → insert manga_sources + sync-chapters
 
 POST /api/manga/:id/sync-range
-  → redownload chapter range from a linked FULL source
+  → redownload chapter range from a linked Content Source
   → if target chapter is Processing from another source: cancel stale/incomplete download jobs,
     replace provenance with the new source, then enqueue download-pages
 
@@ -169,11 +169,11 @@ Scheduled (every 30 min via Nitro scheduledTasks)
     finds up to 5 due manga_sources rows, enqueues sync-chapters
 ```
 
-Routine sync uses `getSource(sourceId)` from `@skald-scan/sources`. Fallback discovery uses `getSourceOrchestrator()`. Admin MangaDex search (`GET /api/mangadex/search`) uses the shared `MangaDexClient` directly.
+Routine sync uses `getSources()` (dashboard isolate singleton around `createSources()`). Call `listing().manga()` / `listing().chapters()` / `pages()`. Fallback is `getSources().fallback()`. Import search is `getSources().search()` (groups Content Source listings; identity-trusted hits enrich in-process). Admin MangaDex search (`GET /api/mangadex/search`) is `getSources().search(q, { sourceIds: ['mangadex'] })`. Worker handlers must call `getSources()` — do not `createSources()` in a route.
 
 **Chapter titles** are normalized via `normalizeChapterTitle()` (`Chapter N` / `Chapter N: subtitle`). Soft-delete clones with **Clean duplicates** (`POST .../prune-duplicate-chapters`).
 
-**Source languages**: `defaultLanguagesForSource()` — EN-only scrapers (FlameComics, MangaHere, …) do not inherit `[en,fr,es,pt]`.
+**Source languages**: `getSources().describe(sourceId).defaultLanguages` — EN-only scrapers (FlameComics, MangaHere, …) do not inherit `[en,fr,es,pt]`. AniList is the only Metadata Source (`kind: 'metadata'`). JapScan is a Content Source even when Cloudflare blocks pages.
 
 **Local FTS repair** (keeps data): stop `pnpm dev`, then `pnpm db:repair:fts`.
 
@@ -183,7 +183,7 @@ Reader has no DB/auth of its own. `apps/reader/server/api/proxy/[...].ts` forwar
 
 ## Testing
 
-- vitest per-package. Dashboard: `server/__tests__/**/*.test.ts` (14 files). Shared: `src/__tests__/**/*.test.ts` (4 files). Sources: `src/__tests__/**/*.test.ts` (20 files). Reader has only a smoke `setup.test.ts`.
+- vitest per-package. Dashboard: `server/__tests__/**/*.test.ts` (43 files). Shared: `src/__tests__/**/*.test.ts` (6 files). Sources: `src/__tests__/**/*.test.ts` (24 files). Reader has only a smoke `setup.test.ts`.
 - Dashboard tests do **not** boot Nuxt — they import handler functions directly and construct fake `event` objects with `context.cloudflare.env`, `context.body`, `context.params`, `context.authSession`. Follow the `createEvent` pattern in `server/__tests__/fixtures.ts`.
 - `h3` and `drizzle-orm/d1` are frequently `vi.mock`ed at the top of test files. Reader's vitest sets `globals: true`; dashboard and shared do not — import `describe/it/expect` from `vitest` explicitly.
 
@@ -203,7 +203,6 @@ Reader has no DB/auth of its own. `apps/reader/server/api/proxy/[...].ts` forwar
 - `apps/reader/.nuxtrc` pins `@nuxt/test-utils` setup — leave it unless you know why.
 - Crypto: handlers use global `crypto.randomUUID()` (available in Workers + Node 22). Don't import `node:crypto`.
 - Deploy scripts take `--stage ${STAGE:-prod}`. CI: `main` → `prod`, PRs into `main` → `preview`. Do not omit `--stage` (v2 default is `dev_$USER`). Local profile: `ALCHEMY_PROFILE`. CI credentials: `pnpm deploy:github` once.
-- Two independent `MangaDexClient` copies exist: shared (admin search) and sources (sync pipeline). They can drift — types in sources are vendored with a sync reminder.
 
 ## Documentation
 

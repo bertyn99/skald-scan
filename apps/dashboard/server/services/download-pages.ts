@@ -5,7 +5,7 @@ import { fetchSourcePageImage } from '../utils/cover'
 import { type D1Binding, useDrizzle } from '../utils/drizzle'
 import { formatJobError } from '../utils/format-job-error'
 import { QueueRetryAfterError } from '../utils/queue-errors'
-import { getSource } from '../utils/sources'
+import { getSources } from '../utils/sources'
 import {
   assertSourceRequestAllowed,
   createSourceRateLimitStore,
@@ -131,8 +131,7 @@ export async function handleDownloadPages(
       .set({ status: ChapterStatus.Processing })
       .where(eq(chapters.id, message.chapterId))
 
-    const source = getSource(message.sourceId)
-    const pagesData = await source.getChapterPages(message.sourceChapterId)
+    const pagesData = await getSources().pages(message.sourceId, message.sourceChapterId)
 
     const pageValues: Array<{
       id: string

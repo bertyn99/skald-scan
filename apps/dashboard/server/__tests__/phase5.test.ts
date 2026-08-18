@@ -15,8 +15,6 @@ import {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-// ─── Mock getSource → mock provider with getMangaChapters ───
-
 const mockSourceChapters = [
   { id: 'src-ch-1', title: 'Chapter 1', chapterNumber: 1, language: 'en', pagesCount: 10, isUnavailable: false, scanlatorId: null, volume: null, externalUrl: null },
   { id: 'src-ch-2', title: 'Chapter 2', chapterNumber: 2, language: 'en', pagesCount: 15, isUnavailable: false, scanlatorId: null, volume: null, externalUrl: null },
@@ -28,26 +26,14 @@ const mockGetMangaChapters = vi.fn(async (_mangaId: string) => ({
   total: mockSourceChapters.length
 }))
 
-const mockSource = {
-  id: 'mangadex',
-  name: 'MangaDex',
-  getMangaChapters: mockGetMangaChapters
-}
-
-vi.mock('@skald-scan/sources', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@skald-scan/sources')>()
-  return {
-    ...actual,
-    BUILTIN_SOURCES: [],
-    createDefaultRegistry: vi.fn(() => ({
-      require: vi.fn((sourceId: string) => {
-        if (sourceId === 'mangadex') return mockSource
-        if (sourceId === 'comick') return { ...mockSource, id: 'comick', name: 'ComicK' }
-        throw new Error(`Source "${sourceId}" not registered`)
-      })
-    }))
-  }
-})
+vi.mock('../utils/sources', () => ({
+  isContentSource: (sourceId: string) => sourceId !== 'anilist',
+  getSources: () => ({
+    listing: ({ listingId }: { listingId: string }) => ({
+      chapters: async () => mockGetMangaChapters(listingId)
+    })
+  })
+}))
 
 // ─── POST /api/manga/:mangaId/chapters/:chapterId/redownload ───
 

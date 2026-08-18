@@ -1,42 +1,33 @@
-import {
-  BUILTIN_SOURCES,
-  createDefaultRegistry,
-  SourceOrchestrator,
-  type MangaSource,
-  type MangaSourceRegistry
-} from '@skald-scan/sources'
+import { createSources, SourceError, type SourceDescriptor, type Sources } from '@skald-scan/sources'
 
-// Singleton registry — all 13 providers instantiated once per worker isolate.
-let _registry: MangaSourceRegistry | null = null
-let _orchestrator: SourceOrchestrator | null = null
+let _sources: Sources | null = null
 
 /**
- * Returns the singleton source registry.
- * Lazily instantiates all 13 built-in providers on first call.
+ * Isolate singleton for `@skald-scan/sources`.
+ * Worker handlers must use this — do not call createSources() in a route.
  */
-export function getSourceRegistry(): MangaSourceRegistry {
-  if (!_registry) {
-    _registry = createDefaultRegistry(BUILTIN_SOURCES)
+export function getSources(): Sources {
+  if (!_sources) {
+    _sources = createSources()
   }
-  return _registry
+  return _sources
 }
 
-/**
- * Get a specific source by ID. Throws if not registered.
- * Use this for direct source access (routine sync, page download).
- */
-export function getSource(sourceId: string): MangaSource {
-  return getSourceRegistry().require(sourceId)
+export function sourceDescriptor(sourceId: string): SourceDescriptor | null {
+  try {
+    return getSources().describe(sourceId)
+  } catch (err) {
+    if (err instanceof SourceError && err.code === 'UNKNOWN_SOURCE') {
+      return null
+    }
+    throw err
+  }
 }
 
-/**
- * Returns the singleton SourceOrchestrator.
- * Use this ONLY for fallback discovery (DMCA recovery, cross-source search).
- * Routine sync should use getSource() directly — we already know the sourceId.
- */
-export function getSourceOrchestrator(): SourceOrchestrator {
-  if (!_orchestrator) {
-    _orchestrator = new SourceOrchestrator(getSourceRegistry())
-  }
-  return _orchestrator
+export function isContentSource(sourceId: string): boolean {
+  return sourceDescriptor(sourceId)?.kind === 'content'
+}
+
+export function requireRegisteredSource(sourceId: string): void {
+  getSources().describe(sourceId)
 }

@@ -19,16 +19,19 @@ type WorkersCacheStorage = {
 
 type EdgeCache = NonNullable<WorkersCacheStorage['default']>
 
+function workerCaches(): WorkersCacheStorage | undefined {
+  return (globalThis as typeof globalThis & { caches?: WorkersCacheStorage }).caches
+}
+
 export function isMediaEdgeCacheAvailable(): boolean {
-  const workerCaches = caches as unknown as WorkersCacheStorage
-  return typeof caches !== 'undefined' && typeof workerCaches.default?.match === 'function'
+  return typeof workerCaches()?.default?.match === 'function'
 }
 
 const getDefaultCache = (): EdgeCache | null => {
   if (!isMediaEdgeCacheAvailable()) {
     return null
   }
-  return (caches as unknown as WorkersCacheStorage).default ?? null
+  return workerCaches()?.default ?? null
 }
 
 /**
