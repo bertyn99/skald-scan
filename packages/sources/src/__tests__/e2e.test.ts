@@ -12,13 +12,10 @@
 // with `.skipIf` if the provider is known to be unreliable.
 
 import { describe, it, expect } from 'vitest'
-import {
-  createDefaultRegistry,
-  BUILTIN_SOURCES,
-  SourceOrchestrator,
-  type AggregatedResult,
-  type SourceSearchResult,
-} from '../index'
+import { BUILTIN_SOURCES } from '../builtins'
+import { SourceOrchestrator, type AggregatedResult } from '../orchestrator'
+import { createDefaultRegistry } from '../registry'
+import type { SourceSearchResult } from '../types'
 
 const RUN_E2E = process.env.RUN_E2E === 'true' || process.env.RUN_E2E === '1'
 

@@ -3,10 +3,7 @@ import {
   mangaSources,
   mangaTranslations
 } from '@skald-scan/shared'
-import {
-  buildLocalInventory,
-  type FallbackCandidatePayload
-} from '@skald-scan/sources'
+import type { FallbackCandidatePayload } from '@skald-scan/sources'
 import { eq } from 'drizzle-orm'
 
 import { getSources } from '../utils/sources'
@@ -77,15 +74,6 @@ export async function handleResolveFallback(
       }
     }
 
-    const local = buildLocalInventory({
-      title: mangaRow.title,
-      description: mangaRow.description,
-      canonicalOriginalTitle: mangaRow.canonicalOriginalTitle,
-      translationTitles: translationRows,
-      translationDescriptions: translationRows.map(row => row.description),
-      sourceTitles
-    })
-
     const discovered = await getSources().fallback({
       titles: [
         mangaRow.title,
@@ -142,7 +130,7 @@ export async function handleResolveFallback(
       mangaId: message.mangaId,
       autoLinked,
       candidates: discovered.mid,
-      libraryDescription: local.displayDescription
+      libraryDescription: discovered.libraryDescription
     })
   } catch (error) {
     await failQueueJob(env.DB, message.jobId, error)

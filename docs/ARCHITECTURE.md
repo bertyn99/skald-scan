@@ -246,7 +246,7 @@ Split into 4 modules in `src/schema/`:
 | `UserRole` | `Admin`, `Reader` |
 | `ChapterStatus` | `Available`, `Unavailable`, `Processing` |
 | `Language` | `En`, `Ja`, `Ko`, `Zh`, `Fr`, `Es`, `EsLa`, `Pt`, `PtBr` |
-| `SourceId` / `FULL_SOURCE_IDS` | Provider IDs matching `@skald-scan/sources` |
+| `SourceId` | Provider IDs matching `@skald-scan/sources` (`describe()` for kind + default languages) |
 
 ---
 

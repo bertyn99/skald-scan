@@ -459,7 +459,7 @@ normalizeMatchKey(original_title)    → match_key / canonical_match_key
    - **Low** — drop (logged for tuning)
 5. Soft scores never auto-link. UI polls `GET /api/manga/:id/fallback-candidates?jobId=` and confirms via `POST /api/manga/:id/sources/link`.
 
-`defaultLanguagesForSource(sourceId)` sets mirror languages when linking (EN-only for FlameComics / MangaHere / etc.).
+`getSources().describe(sourceId).defaultLanguages` sets mirror languages when linking (EN-only for FlameComics / MangaHere / etc.).
 
 **Partial unique index** `manga_match_key_uniq` prevents duplicate manga with the same non-null `canonical_match_key`.
 
@@ -652,14 +652,13 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     participant W as handleResolveFallback
-    participant ORC as SourceOrchestrator
+    participant S as createSources
     participant D1 as D1
     participant Q as SYNC_QUEUE
 
     W->>D1: load titles + descriptions
-    W->>ORC: searchManga (FULL sources)
-    W->>W: title soft-score + getManga enrich top N
-    alt exact match-key (High)
+    W->>S: fallback(titles, descriptions, alreadyLinked)
+    alt High Content Source listings
         W->>D1: insert manga_sources
         W->>Q: send sync-chapters
     else Mid soft score

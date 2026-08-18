@@ -97,7 +97,8 @@ describe('handleResolveFallback', () => {
         tier: 'mid',
         reason: 'title similarity'
       }],
-      nearMisses: []
+      nearMisses: [],
+      libraryDescription: mangaRow.description
     })
 
     await handleResolveFallback({
@@ -122,6 +123,7 @@ describe('handleResolveFallback', () => {
       'job-1',
       expect.objectContaining({
         mangaId: 'manga-1',
+        libraryDescription: mangaRow.description,
         candidates: expect.arrayContaining([
           expect.objectContaining({
             sourceMangaId: 'near-match',
@@ -136,7 +138,8 @@ describe('handleResolveFallback', () => {
     mockFallback.mockResolvedValue({
       high: [],
       mid: [],
-      nearMisses: []
+      nearMisses: [],
+      libraryDescription: mangaRow.description
     })
 
     await handleResolveFallback({

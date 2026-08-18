@@ -14,7 +14,7 @@ Originally based on [consumet.ts](https://github.com/jasanpreetn9/consumet.ts) p
 packages/sources/
 ├── src/
 │   ├── sources.ts         createSources(): product Interface (search/listing/pages/fallback)
-│   ├── index.ts           Barrel exports: createSources + types + Origins (internal)
+│   ├── index.ts           Public barrel: createSources() + types + assetHeaders
 │   ├── types.ts           SourceError + entity types (SourceManga, SourceChapter, etc.)
 │   ├── interface.ts       MangaSource Origin contract (4 methods)
 │   ├── constants.ts       MangaStatus enum (ongoing, completed, hiatus, cancelled)
@@ -100,71 +100,18 @@ interface MangaSource {
 }
 ```
 
-### Registry and priority bands
+### Source kinds
 
-Sources are registered with a priority band:
-- **`FULL`** — can search, fetch manga info, list chapters, AND download pages (11 providers)
-- **`METADATA`** — search + manga info only (2 providers: AniList, JapScan)
+Each origin is registered as:
 
-The registry's `listByPriority()` returns FULL sources first, so the orchestrator tries providers that can actually serve content before metadata-only fallbacks.
+- **`content`** — can supply listings, chapters, and pages (12 Origins, including JapScan)
+- **`metadata`** — listings and details only (AniList)
 
-### Orchestrator fallback + circuit breaker
+`createSources().directory` / `describe(id)` expose `kind` and `defaultLanguages`. Circuit breaking lives inside `createSources()` (search / listing / pages).
 
-First-hit lookup — not catalog identity matching. Product Fallback uses `discoverFallbackCandidates()` (search → enrich → `scoreFallbackCandidate` → High / Mid / near-miss). The Job handler only loads Catalog rows and persists links.
+### HttpClient and HTML (internal)
 
-When `getMangaChapters('Pandora Hearts')` is called:
-
-1. Search "Pandora Hearts" across all FULL sources
-2. For each source that has a match, call `getMangaChapters(mangaId)`
-3. If a source returns chapters with available (non-DMCA) content, return immediately
-4. If all sources return only DMCA'd chapters, return the one with the most metadata
-5. If a source throws (timeout, 403, etc.), log warning, record failure, skip to next source
-
-**Circuit breaker**: After 3 consecutive failures from a source (configurable), the orchestrator skips that source for 60 seconds (configurable). This prevents re-probing dead providers (MangaReader 522, MangaKakalot 403) on every call.
-
-```typescript
-new SourceOrchestrator(registry, {
-  circuitBreakerThreshold: 3,        // default: 3
-  circuitBreakerCooldownMs: 60_000,  // default: 60s
-})
-```
-
-### HttpClient
-
-All HTTP goes through `HttpClient` (wrapping `ofetch`). It provides:
-
-- **Retry with exponential backoff** — retries on 429 (respects `Retry-After` header), 500/502/503/504, and network errors. Formula: `baseDelay * 2^attempt + random(0, 250ms)`, capped at 30s. Default: 2 retries, 1000ms base delay.
-- **Per-domain rate limiting** — sliding-window `RateLimiter` class. Register via `client.setRateLimit('mangadex.org', new RateLimiter(5, 60_000))`.
-- **UA rotation pool** — 8 realistic browser User-Agent strings (Chrome, Firefox, Safari, Edge). Use `pickRandomUserAgent()` or let HttpClient rotate automatically.
-- **Browser-like headers** — `buildBrowserHeaders()` generates full Chrome request headers including `Sec-Fetch-*`, `sec-ch-ua`, `Accept-Encoding`, `Upgrade-Insecure-Requests`.
-
-```typescript
-import { HttpClient, RateLimiter, buildBrowserHeaders, pickRandomUserAgent } from '@skald-scan/sources'
-
-const client = new HttpClient({
-  timeoutMs: 15_000,
-  retry: 3,
-  retryDelayMs: 1_000,
-})
-
-// Register rate limits per domain
-client.setRateLimit('mangadex.org', new RateLimiter(5, 60_000, 1_000))
-client.setRateLimit('asurascans.com', new RateLimiter(3, 60_000))
-```
-
-### HTML parsing
-
-Providers that scrape HTML use the `Query` class — a cheerio-like wrapper over `node-html-parser`:
-
-```typescript
-import { load } from '@skald-scan/sources'
-
-const $ = load(htmlString)
-const title = $.find('h1.title').first().text()
-const links = $.find('a.chapter-link').map(el => el.attr('href')).toArray()
-```
-
-Why not cheerio? `node-html-parser` is ~3x faster, ships fewer deps, and works on Cloudflare Workers. The `Query` class bridges the API gap so provider code reads like cheerio.
+Origin adapters use `HttpClient` and `Query` (`load`) inside this package. They are not part of the public barrel — dashboard callers use `createSources().fetchAsset` / `assetHeaders` for images.
 
 ### Error handling
 
@@ -177,7 +124,7 @@ class SourceError extends Error {
 }
 ```
 
-Providers map HTTP errors to these codes (404 -> NOT_FOUND, 429 -> RATE_LIMITED, 500 -> UPSTREAM_ERROR). The orchestrator catches all errors and records them for the circuit breaker.
+Providers map HTTP errors to these codes (404 -> NOT_FOUND, 429 -> RATE_LIMITED, 500 -> UPSTREAM_ERROR). `createSources()` records failures for the circuit breaker.
 
 ## Technology stack
 

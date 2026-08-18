@@ -52,6 +52,7 @@ export interface DiscoverFallbackResult {
   high: FallbackHighCandidate[]
   mid: FallbackCandidatePayload[]
   nearMisses: FallbackNearMiss[]
+  libraryDescription: string | null
 }
 
 export interface DiscoverFallbackInput {
@@ -304,7 +305,12 @@ export async function discoverFallbackCandidates(
       reason: score.reason
     }))
 
-  return { high, mid, nearMisses }
+  return {
+    high,
+    mid,
+    nearMisses,
+    libraryDescription: input.local.displayDescription
+  }
 }
 
 /** Convenience: getManga from a MangaSource lookup. */
