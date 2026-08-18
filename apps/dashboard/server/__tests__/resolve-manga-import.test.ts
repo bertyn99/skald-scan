@@ -3,12 +3,14 @@ import { drizzle } from 'drizzle-orm/d1'
 
 import {
   ensureMangaReadyForImport,
-  findMangaIdByCanonicalMatchKey,
-  findMangaIdByMangaDexId,
-  findSourceRowByProviderId,
   mergeImportStubIntoOwner,
   resolveImportMangaId
 } from '../services/resolve-manga-import'
+import {
+  findMangaIdByCanonicalMatchKey,
+  findMangaIdByMangaDexId
+} from '../queries/manga'
+import { findSourceRowByProviderId } from '../queries/sources'
 
 const { mockGet, mockInsert, mockUpdate, mockDelete } = vi.hoisted(() => ({
   mockGet: vi.fn(),

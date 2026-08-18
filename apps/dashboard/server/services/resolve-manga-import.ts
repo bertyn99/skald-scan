@@ -1,6 +1,15 @@
 import { manga, mangaSources, SourceId } from '@skald-scan/shared'
-import { and, eq } from 'drizzle-orm'
+import { eq } from 'drizzle-orm'
 
+import {
+  findMangaIdByCanonicalMatchKey,
+  findMangaIdByMangaDexId,
+  getMangaRow
+} from '../queries/manga'
+import {
+  findSourceRowByProviderId,
+  findSourceRowOnManga
+} from '../queries/sources'
 import { migrateEngagementOnMerge } from './popularity/taxonomy-write'
 import type { useDrizzle } from '../utils/drizzle'
 
@@ -12,19 +21,6 @@ export type MangaImportStub = {
   status: string
   sourceId: string
   sourceMangaId: string
-}
-
-export async function getMangaRow(
-  db: DrizzleDb,
-  mangaId: string
-): Promise<{ id: string, deletedAt: Date | null } | undefined> {
-  return db.select({
-    id: manga.id,
-    deletedAt: manga.deletedAt
-  })
-    .from(manga)
-    .where(eq(manga.id, mangaId))
-    .get()
 }
 
 /**
@@ -65,62 +61,6 @@ export async function ensureMangaReadyForImport(
       updatedAt: new Date()
     })
     .where(eq(manga.id, mangaId))
-}
-
-export async function findSourceRowByProviderId(
-  db: DrizzleDb,
-  sourceId: string,
-  sourceMangaId: string
-): Promise<{ mangaId: string } | undefined> {
-  return db.select({ mangaId: mangaSources.mangaId })
-    .from(mangaSources)
-    .where(and(
-      eq(mangaSources.sourceId, sourceId),
-      eq(mangaSources.sourceMangaId, sourceMangaId)
-    ))
-    .get()
-}
-
-export async function findMangaIdByMangaDexId(
-  db: DrizzleDb,
-  sourceMangaId: string
-): Promise<string | null> {
-  const row = await db.select({ id: manga.id })
-    .from(manga)
-    .where(eq(manga.mangaDexId, sourceMangaId))
-    .get()
-
-  return row?.id ?? null
-}
-
-export async function findMangaIdByCanonicalMatchKey(
-  db: DrizzleDb,
-  matchKey: string | null
-): Promise<string | null> {
-  if (!matchKey) {
-    return null
-  }
-
-  const row = await db.select({ id: manga.id })
-    .from(manga)
-    .where(eq(manga.canonicalMatchKey, matchKey))
-    .get()
-
-  return row?.id ?? null
-}
-
-export async function findSourceRowOnManga(
-  db: DrizzleDb,
-  mangaId: string,
-  sourceId: string
-): Promise<{ id: string } | undefined> {
-  return db.select({ id: mangaSources.id })
-    .from(mangaSources)
-    .where(and(
-      eq(mangaSources.mangaId, mangaId),
-      eq(mangaSources.sourceId, sourceId)
-    ))
-    .get()
 }
 
 /**

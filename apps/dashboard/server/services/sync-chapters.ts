@@ -3,13 +3,13 @@ import {
   mangaSources,
   normalizeChapterTitle,
   parseLanguageList,
-  ChapterStatus,
-  SyncStatus
+  ChapterStatus
 } from '@skald-scan/shared'
 import { and, eq, inArray } from 'drizzle-orm'
 
 import { getSources } from '../utils/sources'
 import { logger } from '../utils/logger'
+import { markSourceError, markSourceIdle } from '../utils/source-sync-phase'
 import { dispatchSyncQueueMessage, type SyncQueueRuntimeEnv } from '../utils/sync-queue'
 import { QueueRetryAfterError } from '../utils/queue-errors'
 import {
@@ -29,7 +29,7 @@ import { chapterSlotKey, decideChapterSlot } from '../utils/chapter-slot'
 
 function occupantOf(row: {
   id: string
-  status: string
+  status: string | null
   sourceId: string | null
   pagesCount: number | null
 }) {
@@ -310,17 +310,13 @@ export async function handleSyncChapters(
 
     if (dispatchedFailures.length > 0) {
       const summary = `Failed to dispatch ${dispatchedFailures.length}/${toDownload.length} download jobs`
-      await db.update(mangaSources)
-        .set({
-          syncStatus: SyncStatus.Error,
-          lastError: summary,
-          remoteChapterCount: total,
-          lastSyncedAt: new Date()
-        })
-        .where(and(
-          eq(mangaSources.mangaId, message.mangaId),
-          eq(mangaSources.sourceId, message.sourceId)
-        ))
+      await markSourceError(db, {
+        mangaId: message.mangaId,
+        sourceId: message.sourceId
+      }, summary, {
+        lastSyncedAt: new Date(),
+        remoteChapterCount: total
+      })
 
       const failureError = new Error(summary)
       await failQueueJob(env.DB, message.jobId, failureError, {
@@ -332,16 +328,15 @@ export async function handleSyncChapters(
       throw failureError
     }
 
-    await db.update(mangaSources)
-      .set({
-        syncStatus: SyncStatus.Idle,
-        remoteChapterCount: total,
-        lastSyncedAt: new Date()
-      })
-      .where(and(
-        eq(mangaSources.mangaId, message.mangaId),
-        eq(mangaSources.sourceId, message.sourceId)
-      ))
+    await markSourceIdle(db, {
+      mangaId: message.mangaId,
+      sourceId: message.sourceId
+    }, {
+      completion: {
+        lastSyncedAt: new Date(),
+        remoteChapterCount: total
+      }
+    })
 
     await completeQueueJob(env.DB, message.jobId, {
       newChapters: chapterRecords.length,
@@ -364,12 +359,10 @@ export async function handleSyncChapters(
       throw error
     }
 
-    await db.update(mangaSources)
-      .set({ syncStatus: SyncStatus.Error, lastError: String(error) })
-      .where(and(
-        eq(mangaSources.mangaId, message.mangaId),
-        eq(mangaSources.sourceId, message.sourceId)
-      ))
+    await markSourceError(db, {
+      mangaId: message.mangaId,
+      sourceId: message.sourceId
+    }, String(error))
 
     await failQueueJob(env.DB, message.jobId, error)
     throw error

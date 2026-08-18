@@ -6,6 +6,7 @@ import {
   reclaimStuckSyncingSources
 } from './reclaim-stuck-chapters'
 import { logger } from '../utils/logger'
+import { markSourceIdle, markSourceSyncing } from '../utils/source-sync-phase'
 import {
   dispatchSyncQueueMessage,
   type SyncQueueRuntimeEnv
@@ -54,9 +55,7 @@ export async function handleScheduledSync(
   }
 
   for (const record of due) {
-    await db.update(mangaSources)
-      .set({ syncStatus: SyncStatus.Syncing })
-      .where(eq(mangaSources.id, record.id))
+    await markSourceSyncing(db, { sourceRowId: record.id })
 
     try {
       await dispatchSyncQueueMessage(env, {
@@ -72,9 +71,7 @@ export async function handleScheduledSync(
         sourceId: record.sourceId,
         error: error instanceof Error ? error.message : String(error)
       })
-      await db.update(mangaSources)
-        .set({ syncStatus: SyncStatus.Idle })
-        .where(eq(mangaSources.id, record.id))
+      await markSourceIdle(db, { sourceRowId: record.id })
       throw error
     }
   }

@@ -10,7 +10,10 @@ import {
 } from '@skald-scan/shared'
 import { and, count, eq, isNull, sql, type SQL } from 'drizzle-orm'
 
+import { resolvedCatalogTitle } from './catalog'
+import { catalogVisibilityFilters } from '../utils/catalog-visibility'
 import type { DrizzleD1Database } from '../utils/drizzle'
+import type { CatalogAudience } from '../utils/nitro-cache'
 
 export type TaxonomyImportRow = Pick<Manga,
   | 'originFormat'
@@ -35,10 +38,6 @@ export type DiscoverMangaRow = Pick<Manga,
 > & {
   title: string
   chapterCount: number
-}
-
-export function resolvedDiscoverTitle(_lang: string) {
-  return sql<string>`coalesce(${mangaTranslations.title}, ${manga.title})`.as('resolved_title')
 }
 
 export async function getTaxonomyImportRow(
@@ -139,12 +138,19 @@ export async function deleteCategoriesForManga(
 
 export async function listDiscoverManga(
   db: DrizzleD1Database,
-  lang: string,
-  filters: SQL | undefined,
-  orderBy: SQL[],
-  limit: number
+  query: {
+    lang: string
+    audience: CatalogAudience
+    extraFilters?: SQL[]
+    orderBy: SQL[]
+    limit: number
+  }
 ): Promise<DiscoverMangaRow[]> {
-  const title = resolvedDiscoverTitle(lang)
+  const title = resolvedCatalogTitle()
+  const filters = [
+    ...catalogVisibilityFilters(query.audience === 'admin'),
+    ...(query.extraFilters ?? [])
+  ]
   const rows = await db.select({
     id: manga.id,
     title,
@@ -159,13 +165,13 @@ export async function listDiscoverManga(
     .from(manga)
     .leftJoin(mangaTranslations, and(
       eq(mangaTranslations.mangaId, manga.id),
-      eq(mangaTranslations.language, lang)
+      eq(mangaTranslations.language, query.lang)
     ))
     .leftJoin(chapters, eq(chapters.mangaId, manga.id))
-    .where(filters)
+    .where(and(...filters))
     .groupBy(manga.id)
-    .orderBy(...orderBy)
-    .limit(limit)
+    .orderBy(...query.orderBy)
+    .limit(query.limit)
     .all()
 
   return rows.map(row => ({
@@ -184,7 +190,7 @@ export async function listDiscoverManga(
 export async function countGenreInventory(
   db: DrizzleD1Database,
   category: string,
-  filters: SQL | undefined
+  audience: CatalogAudience
 ): Promise<number> {
   const inventory = await db.select({ count: count() })
     .from(manga)
@@ -193,7 +199,7 @@ export async function countGenreInventory(
       eq(mangaCategories.facet, 'genre'),
       eq(mangaCategories.category, category)
     ))
-    .where(filters)
+    .where(and(...catalogVisibilityFilters(audience === 'admin')))
     .get()
   return Number(inventory?.count ?? 0)
 }

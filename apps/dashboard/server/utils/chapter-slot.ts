@@ -6,7 +6,7 @@ export type ChapterSlotIntent = 'fill' | 'cover' | 'replace'
 
 export type ChapterSlotOccupant = {
   id: string
-  status: string
+  status: string | null
   sourceId: string | null
   pagesCount: number | null
   pageRowCount?: number

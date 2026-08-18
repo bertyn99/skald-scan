@@ -2,12 +2,12 @@ import {
   manga,
   mangaSources,
   normalizeMatchKey,
-  pickOriginalTitle,
-  SyncStatus
+  pickOriginalTitle
 } from '@skald-scan/shared'
 import type { SourceManga } from '@skald-scan/sources'
 import { and, eq, isNull } from 'drizzle-orm'
 
+import { sourceSyncPhasePatch } from '../utils/source-sync-phase'
 import type { useDrizzle } from '../utils/drizzle'
 import { getSources, sourceDescriptor } from '../utils/sources'
 import { dispatchSyncQueueMessage, type SyncQueueRuntimeEnv } from '../utils/sync-queue'
@@ -59,7 +59,7 @@ export async function linkMangaSource(
     perLocaleTitles: JSON.stringify(sourceManga.translations.titles),
     languages: JSON.stringify(languages),
     syncPriority: null,
-    syncStatus: SyncStatus.Idle
+    ...sourceSyncPhasePatch({ phase: 'idle' })
   })
 
   // Backfill empty canonical synopsis / credits from the newly linked source.

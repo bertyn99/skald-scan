@@ -18,24 +18,6 @@ export type MangaCreditsPatch = Partial<Pick<InsertManga,
   'description' | 'author' | 'artist' | 'updatedAt'
 >>
 
-export type MangaDetailRow = Pick<Manga,
-  | 'id'
-  | 'title'
-  | 'description'
-  | 'coverUrl'
-  | 'status'
-  | 'mangaDexId'
-  | 'author'
-  | 'artist'
-  | 'tags'
-  | 'likeCount'
-  | 'originFormat'
-  | 'isWebtoon'
-  | 'canonicalOriginalLang'
-  | 'createdAt'
-  | 'updatedAt'
->
-
 export type MangaEditRow = Pick<Manga,
   | 'id'
   | 'title'
@@ -96,32 +78,44 @@ export async function listLiveMangaIdsIn(
   return rows.map(row => row.id)
 }
 
-export async function getMangaDetailRow(
+export async function getMangaRow(
   db: DrizzleD1Database,
-  mangaId: string,
-  visibilityFilters: SQL[]
-): Promise<MangaDetailRow | null> {
+  mangaId: string
+): Promise<{ id: string, deletedAt: Date | null } | null> {
   const row = await db.select({
     id: manga.id,
-    title: manga.title,
-    description: manga.description,
-    coverUrl: manga.coverUrl,
-    status: manga.status,
-    mangaDexId: manga.mangaDexId,
-    author: manga.author,
-    artist: manga.artist,
-    tags: manga.tags,
-    likeCount: manga.likeCount,
-    originFormat: manga.originFormat,
-    isWebtoon: manga.isWebtoon,
-    canonicalOriginalLang: manga.canonicalOriginalLang,
-    createdAt: manga.createdAt,
-    updatedAt: manga.updatedAt
+    deletedAt: manga.deletedAt
   })
     .from(manga)
-    .where(and(eq(manga.id, mangaId), ...visibilityFilters))
+    .where(eq(manga.id, mangaId))
     .get()
   return row ?? null
+}
+
+export async function findMangaIdByMangaDexId(
+  db: DrizzleD1Database,
+  sourceMangaId: string
+): Promise<string | null> {
+  const row = await db.select({ id: manga.id })
+    .from(manga)
+    .where(eq(manga.mangaDexId, sourceMangaId))
+    .get()
+  return row?.id ?? null
+}
+
+export async function findMangaIdByCanonicalMatchKey(
+  db: DrizzleD1Database,
+  matchKey: string | null
+): Promise<string | null> {
+  if (!matchKey) {
+    return null
+  }
+
+  const row = await db.select({ id: manga.id })
+    .from(manga)
+    .where(eq(manga.canonicalMatchKey, matchKey))
+    .get()
+  return row?.id ?? null
 }
 
 export async function getMangaEditRow(

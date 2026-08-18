@@ -167,6 +167,16 @@ POST /api/manga/:id/sync-range
 Chapter-slot rules (`decideChapterSlot` in `server/utils/chapter-slot.ts`): fill / cover / replace
 → proceed | skipConcurrent | supersedeSibling | defer. download-pages, extract-zip, sync-chapters,
 and sync-range call this — do not copy sibling-Available or takeover checks.
+Available-sibling SQL is `findAvailableSibling` in `server/queries/chapters.ts`.
+
+Catalog queries (`server/queries/catalog.ts`): list/search/detail take audience + status/genre/search.
+Handlers must not assemble `catalogVisibilityFilters` / genre SQL. Discover applies audience inside
+`listDiscoverManga`. Import-resolution lookups live in `queries/sources` and `queries/manga`.
+
+Source sync status (`sourceSyncPhasePatch` / `markSourceSyncing` / `markSourceIdle` / `markSourceError`
+in `server/utils/source-sync-phase.ts`): Idle = no Sync Job in flight; Syncing = Sync Job in flight
+(Page downloads may continue after Idle); Error = last Sync Job failed. Do not set
+`mangaSources.syncStatus` in handlers.
 
 Scheduled (every 30 min via Nitro scheduledTasks)
   → server/tasks/sync-chapters.ts → handleScheduledSync()

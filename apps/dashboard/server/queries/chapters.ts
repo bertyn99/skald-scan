@@ -4,7 +4,7 @@ import {
   type Chapter,
   type InsertChapter
 } from '@skald-scan/shared'
-import { and, asc, between, count, eq, inArray, lt } from 'drizzle-orm'
+import { and, asc, between, count, eq, inArray, lt, ne } from 'drizzle-orm'
 
 import type { DrizzleD1Database } from '../utils/drizzle'
 
@@ -96,6 +96,28 @@ export async function findChapterIdInManga(
   const row = await db.select({ id: chapters.id })
     .from(chapters)
     .where(and(eq(chapters.id, chapterId), eq(chapters.mangaId, mangaId)))
+    .get()
+  return row ?? null
+}
+
+export async function findAvailableSibling(
+  db: DrizzleD1Database,
+  input: {
+    mangaId: string
+    chapterNumber: number
+    language: string | null | undefined
+    excludeChapterId: string
+  }
+): Promise<{ id: string } | null> {
+  const row = await db.select({ id: chapters.id })
+    .from(chapters)
+    .where(and(
+      eq(chapters.mangaId, input.mangaId),
+      eq(chapters.chapterNumber, input.chapterNumber),
+      eq(chapters.language, input.language ?? 'en'),
+      eq(chapters.status, ChapterStatus.Available),
+      ne(chapters.id, input.excludeChapterId)
+    ))
     .get()
   return row ?? null
 }

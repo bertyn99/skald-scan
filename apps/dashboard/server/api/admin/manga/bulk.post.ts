@@ -1,8 +1,10 @@
-import { SyncStatus } from '@skald-scan/shared'
 import { createError, defineEventHandler } from 'h3'
 
 import { softDeleteMangaIds } from '../../../queries/manga'
-import { updateSourceRowById } from '../../../queries/sources'
+import {
+  markSourceSyncing,
+  restoreSourceSyncPhase
+} from '../../../utils/source-sync-phase'
 import {
   getDatabaseFromEvent,
   getPrimarySourceRow,
@@ -55,7 +57,7 @@ export default defineEventHandler(async (event) => {
 
       const jobId = crypto.randomUUID()
       const oldSyncStatus = sourceRow.syncStatus
-      await updateSourceRowById(db, sourceRow.id, { syncStatus: SyncStatus.Syncing })
+      await markSourceSyncing(db, { sourceRowId: sourceRow.id })
       try {
         await dispatchSyncQueueMessage(
           getSyncQueueRuntimeEnvFromEvent(event),
@@ -72,7 +74,7 @@ export default defineEventHandler(async (event) => {
           mangaId,
           error: error instanceof Error ? error.message : String(error)
         })
-        await updateSourceRowById(db, sourceRow.id, { syncStatus: oldSyncStatus })
+        await restoreSourceSyncPhase(db, { sourceRowId: sourceRow.id }, oldSyncStatus)
         throw createError({ statusCode: 500, statusMessage: `Failed to queue sync for ${mangaId}` })
       }
       queued++

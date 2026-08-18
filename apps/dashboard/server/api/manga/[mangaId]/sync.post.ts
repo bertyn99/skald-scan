@@ -1,8 +1,11 @@
-import { SyncStatus } from '@skald-scan/shared'
 import { createError, defineEventHandler } from 'h3'
 
 import { findLiveMangaId } from '../../../queries/manga'
-import { updateSourceRowById } from '../../../queries/sources'
+import {
+  isSourceSyncing,
+  markSourceSyncing,
+  restoreSourceSyncPhase
+} from '../../../utils/source-sync-phase'
 import {
   getPrimarySourceRow,
   useDrizzle,
@@ -33,14 +36,14 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'No source linked to this manga' })
   }
 
-  if (sourceRow.syncStatus === SyncStatus.Syncing) {
+  if (isSourceSyncing(sourceRow.syncStatus)) {
     throw createError({ statusCode: 409, statusMessage: 'Sync already in progress' })
   }
 
   const jobId = crypto.randomUUID()
 
   const oldSyncStatus = sourceRow.syncStatus
-  await updateSourceRowById(db, sourceRow.id, { syncStatus: SyncStatus.Syncing, lastError: null })
+  await markSourceSyncing(db, { sourceRowId: sourceRow.id })
   try {
     await dispatchSyncQueueMessage(
       getSyncQueueRuntimeEnvFromEvent(event),
@@ -57,7 +60,7 @@ export default defineEventHandler(async (event) => {
       mangaId,
       error: error instanceof Error ? error.message : String(error)
     })
-    await updateSourceRowById(db, sourceRow.id, { syncStatus: oldSyncStatus })
+    await restoreSourceSyncPhase(db, { sourceRowId: sourceRow.id }, oldSyncStatus)
     throw createError({ statusCode: 500, statusMessage: 'Failed to queue sync job' })
   }
 

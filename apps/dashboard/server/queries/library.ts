@@ -12,6 +12,7 @@ import {
 } from '@skald-scan/shared'
 import { and, asc, count, desc, eq, isNull, or, sql, type SQL } from 'drizzle-orm'
 
+import { resolvedCatalogTitle, type CatalogListRow } from './catalog'
 import type { CatalogListSort } from '../utils/catalog-list'
 import type { DrizzleD1Database } from '../utils/drizzle'
 
@@ -19,23 +20,11 @@ export type UserCollectionRow = Pick<Collection, 'id' | 'name' | 'description' |
 
 export type CollectionMangaRow = Pick<Manga, 'id' | 'title' | 'coverUrl' | 'status'>
 
-export type LibraryListRow = {
-  id: string
-  title: string
-  coverUrl: string | null
-  status: string
-  updatedAt: Date | number | null
-  chapterCount: number
-  total: number | null
-}
-
-function resolvedTitle() {
-  return sql<string>`coalesce(${mangaTranslations.title}, ${manga.title})`.as('resolved_title')
-}
+export type LibraryListRow = CatalogListRow
 
 function myLibraryOrderBy(
   sort: CatalogListSort,
-  title: ReturnType<typeof resolvedTitle>
+  title: ReturnType<typeof resolvedCatalogTitle>
 ): SQL[] {
   switch (sort) {
     case 'title_asc':
@@ -130,7 +119,7 @@ export async function listUserLibraryManga(
   lang: string,
   sort: CatalogListSort
 ): Promise<LibraryListRow[]> {
-  const title = resolvedTitle()
+  const title = resolvedCatalogTitle()
   const rows = await db.select({
     id: manga.id,
     title,

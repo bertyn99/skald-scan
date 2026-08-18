@@ -10,6 +10,7 @@ import {
   STUCK_JOB_CUTOFF_MS
 } from '../utils/queue-jobs'
 import { purgeChapterStorage } from '../utils/chapter-operations'
+import { markSourceIdle } from '../utils/source-sync-phase'
 import type { StorageBucketBinding } from '../utils/storage'
 
 const RECLAIM_BATCH_LIMIT = 50
@@ -189,12 +190,9 @@ export async function reclaimStuckSyncingSources(
   const ids = candidates.map(row => row.id)
   for (let i = 0; i < ids.length; i += 50) {
     const chunk = ids.slice(i, i + 50)
-    await db.update(mangaSources)
-      .set({
-        syncStatus: SyncStatus.Idle,
-        lastError: 'Reset stuck Syncing status'
-      })
-      .where(inArray(mangaSources.id, chunk))
+    await markSourceIdle(db, { sourceRowIds: chunk }, {
+      lastError: 'Reset stuck Syncing status'
+    })
   }
 
   logger.info('Reclaimed stuck Syncing manga_sources', {

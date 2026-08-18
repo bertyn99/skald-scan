@@ -1,6 +1,7 @@
 import { chapters, ChapterStatus, pages } from '@skald-scan/shared'
-import { and, eq, ne } from 'drizzle-orm'
+import { eq } from 'drizzle-orm'
 
+import { findAvailableSibling } from '../queries/chapters'
 import { fetchSourcePageImage } from '../utils/cover'
 import { type D1Binding, useDrizzle } from '../utils/drizzle'
 import { formatJobError } from '../utils/format-job-error'
@@ -78,16 +79,12 @@ export async function handleDownloadPages(
     // Bail out of cloned secondary-source downloads when another source already
     // has this chapter Available (e.g. leftover jobs from pre-dedupe syncs).
     const concurrentJobs = await findProcessingJobsForChapter(env.DB, message.chapterId)
-    const sibling = await db.select({ id: chapters.id })
-      .from(chapters)
-      .where(and(
-        eq(chapters.mangaId, message.mangaId),
-        eq(chapters.chapterNumber, chapterRow.chapterNumber),
-        eq(chapters.language, chapterRow.language ?? 'en'),
-        eq(chapters.status, ChapterStatus.Available),
-        ne(chapters.id, message.chapterId)
-      ))
-      .get()
+    const sibling = await findAvailableSibling(db, {
+      mangaId: message.mangaId,
+      chapterNumber: chapterRow.chapterNumber,
+      language: chapterRow.language,
+      excludeChapterId: message.chapterId
+    })
 
     const decision = decideChapterSlot({
       intent: 'fill',
