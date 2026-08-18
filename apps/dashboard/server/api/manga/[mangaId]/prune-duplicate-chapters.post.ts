@@ -13,10 +13,7 @@ import {
   useDrizzle
 } from '../../../utils/storage'
 import { getSyncQueueRuntimeEnvFromEvent } from '../../../utils/sync-queue'
-
-function chapterLangKey(chapterNumber: number, language: string | null | undefined): string {
-  return `${chapterNumber}:${(language ?? 'en').toLowerCase()}`
-}
+import { chapterSlotKey } from '../../../utils/chapter-slot'
 
 export default defineEventHandler(async (event) => {
   requireAdminRole(event)
@@ -33,12 +30,12 @@ export default defineEventHandler(async (event) => {
   const availableKeys = new Set(
     rows
       .filter(r => r.status === ChapterStatus.Available && (r.pagesCount ?? 0) > 0)
-      .map(r => chapterLangKey(r.chapterNumber, r.language))
+      .map(r => chapterSlotKey(r.chapterNumber, r.language))
   )
 
   const pruneIds = rows
     .filter(r =>
-      availableKeys.has(chapterLangKey(r.chapterNumber, r.language))
+      availableKeys.has(chapterSlotKey(r.chapterNumber, r.language))
       && (
         r.status === ChapterStatus.Processing
         || (r.status === ChapterStatus.Available && (r.pagesCount ?? 0) === 0)

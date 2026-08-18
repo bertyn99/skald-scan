@@ -21,7 +21,6 @@ import {
   cancelQueueJob,
   findProcessingJobsForChapter,
   getDatabaseFromEvent,
-  isJobClaimStale,
   purgeChapterStorage,
   readEventBody,
   readEventParam,
@@ -30,47 +29,18 @@ import {
 } from '../../../utils/storage'
 import { dispatchSyncQueueMessage, getSyncQueueRuntimeEnvFromEvent } from '../../../utils/sync-queue'
 import { logger } from '../../../utils/logger'
+import { chapterSlotKey, decideChapterSlot } from '../../../utils/chapter-slot'
 
 type ExistingChapter = ExistingChapterRow
 
-function chapterLangKey(chapterNumber: number, language: string | null | undefined): string {
-  return `${chapterNumber}:${(language ?? 'en').toLowerCase()}`
-}
-
-/**
- * When sync-range targets a different source than a Processing chapter,
- * take over if pages are incomplete and/or the linked download job is stale.
- */
-async function shouldTakeOverProcessingChapter(
-  db: ReturnType<typeof useDrizzle>,
-  database: ReturnType<typeof getDatabaseFromEvent>,
-  existing: ExistingChapter,
-  targetSourceId: string
-): Promise<{ takeOver: boolean, cancelJobIds: string[] }> {
-  if (existing.status !== ChapterStatus.Processing) {
-    return { takeOver: true, cancelJobIds: [] }
+function occupantOf(existing: ExistingChapter, pageRowCount?: number) {
+  return {
+    id: existing.id,
+    status: existing.status,
+    sourceId: existing.sourceId,
+    pagesCount: existing.pagesCount,
+    pageRowCount
   }
-
-  if (existing.sourceId === targetSourceId) {
-    const jobs = await findProcessingJobsForChapter(database, existing.id)
-    return {
-      takeOver: true,
-      cancelJobIds: jobs.map(j => j.jobId)
-    }
-  }
-
-  const pageRows = await countChapterPages(db, existing.id)
-  const pagesIncomplete = pageRows === 0 || (existing.pagesCount ?? 0) === 0
-
-  const jobs = await findProcessingJobsForChapter(database, existing.id)
-  const cancelJobIds = jobs.map(j => j.jobId)
-  const hasActiveFreshJob = jobs.some(j => !isJobClaimStale(j.claimedAt))
-  const jobMissingOrStale = jobs.length === 0 || !hasActiveFreshJob
-
-  // Other-source Processing: replace when pages aren't done, or the download job is gone/stale.
-  const takeOver = pagesIncomplete || jobMissingOrStale
-
-  return { takeOver, cancelJobIds: takeOver ? cancelJobIds : [] }
 }
 
 export default defineEventHandler(async (event) => {
@@ -224,7 +194,7 @@ export default defineEventHandler(async (event) => {
     // Prefer Available rows for a number+lang; otherwise the first Processing/etc.
     const existingByKey = new Map<string, ExistingChapter>()
     for (const row of existingChapters) {
-      const key = chapterLangKey(row.chapterNumber, row.language)
+      const key = chapterSlotKey(row.chapterNumber, row.language)
       const current = existingByKey.get(key)
       if (!current) {
         existingByKey.set(key, row)
@@ -236,7 +206,7 @@ export default defineEventHandler(async (event) => {
     }
 
     for (const sourceChapter of rangeChapters) {
-      const key = chapterLangKey(sourceChapter.chapterNumber, sourceChapter.language)
+      const key = chapterSlotKey(sourceChapter.chapterNumber, sourceChapter.language)
       workItems.push({
         existing: existingByKey.get(key) ?? null,
         sourceChapter
@@ -260,18 +230,22 @@ export default defineEventHandler(async (event) => {
 
     try {
       if (existing) {
-        const decision = await shouldTakeOverProcessingChapter(
-          db,
-          database,
-          existing,
-          sourceId
-        )
+        const pageRowCount
+          = existing.status === ChapterStatus.Processing && existing.sourceId !== sourceId
+            ? await countChapterPages(db, existing.id)
+            : 0
+        const jobs = existing.status === ChapterStatus.Processing
+          ? await findProcessingJobsForChapter(database, existing.id)
+          : []
+        const decision = decideChapterSlot({
+          intent: 'replace',
+          actingChapterId: existing.id,
+          targetSourceId: sourceId,
+          occupants: [occupantOf(existing, pageRowCount)],
+          jobs
+        })
 
-        if (
-          existing.status === ChapterStatus.Processing
-          && existing.sourceId !== sourceId
-          && !decision.takeOver
-        ) {
+        if (decision.action === 'defer') {
           skipped.push({
             chapterNumber: sourceChapter.chapterNumber,
             sourceChapterId: sourceChapter.id,
@@ -280,14 +254,14 @@ export default defineEventHandler(async (event) => {
           continue
         }
 
-        for (const jobId of decision.cancelJobIds) {
+        for (const job of jobs) {
           const cancelResult = await cancelQueueJob(
             database,
-            jobId,
+            job.jobId,
             `Superseded by sync-range from source ${sourceId}`
           )
           if (cancelResult.ok) {
-            cancelledJobs.push(jobId)
+            cancelledJobs.push(job.jobId)
           }
         }
 

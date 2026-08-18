@@ -164,6 +164,10 @@ POST /api/manga/:id/sync-range
   → if target chapter is Processing from another source: cancel stale/incomplete download jobs,
     replace provenance with the new source, then enqueue download-pages
 
+Chapter-slot rules (`decideChapterSlot` in `server/utils/chapter-slot.ts`): fill / cover / replace
+→ proceed | skipConcurrent | supersedeSibling | defer. download-pages, extract-zip, sync-chapters,
+and sync-range call this — do not copy sibling-Available or takeover checks.
+
 Scheduled (every 30 min via Nitro scheduledTasks)
   → server/tasks/sync-chapters.ts → handleScheduledSync()
     finds up to 5 due manga_sources rows, enqueues sync-chapters

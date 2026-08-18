@@ -21,14 +21,24 @@ import {
   completeQueueJob,
   failQueueJob,
   findProcessingJobsForChapter,
-  isJobClaimStale,
   purgeChapterStorage,
   type SyncChaptersQueueMessage
 } from '../utils/storage'
 import { useDrizzle } from '../utils/drizzle'
+import { chapterSlotKey, decideChapterSlot } from '../utils/chapter-slot'
 
-function chapterLangKey(chapterNumber: number, language: string | null | undefined): string {
-  return `${chapterNumber}:${(language ?? 'en').toLowerCase()}`
+function occupantOf(row: {
+  id: string
+  status: string
+  sourceId: string | null
+  pagesCount: number | null
+}) {
+  return {
+    id: row.id,
+    status: row.status,
+    sourceId: row.sourceId,
+    pagesCount: row.pagesCount
+  }
 }
 
 export async function handleSyncChapters(
@@ -107,20 +117,13 @@ export async function handleSyncChapters(
 
     // Covered = already have a usable row for this number+lang from any source.
     // Secondary source syncs must not clone Available/Processing chapters.
-    const coveredKeys = new Set(
-      existingForManga
-        .filter(c =>
-          c.status === ChapterStatus.Available
-          || c.status === ChapterStatus.Processing
-        )
-        .map(c => chapterLangKey(c.chapterNumber, c.language))
-    )
-
     const newSourceChapters = allChapters.filter((ch) => {
       if (existingIds.has(ch.id)) return false
-      const key = chapterLangKey(ch.chapterNumber, ch.language)
-      if (coveredKeys.has(key)) return false
-      return true
+      const key = chapterSlotKey(ch.chapterNumber, ch.language)
+      const occupants = existingForManga
+        .filter(c => chapterSlotKey(c.chapterNumber, c.language) === key)
+        .map(occupantOf)
+      return decideChapterSlot({ intent: 'cover', occupants, jobs: [] }).action === 'proceed'
     })
 
     const skippedDuplicates = allChapters.length - existingIds.size - newSourceChapters.length
@@ -161,21 +164,26 @@ export async function handleSyncChapters(
 
     // Prune already-cloned Processing rows from this source when another source
     // already has the same chapter Available (cleans up pre-fix duplicates).
-    const availableKeys = new Set(
-      existingForManga
-        .filter(c =>
-          c.status === ChapterStatus.Available
-          && c.sourceId !== message.sourceId
-        )
-        .map(c => chapterLangKey(c.chapterNumber, c.language))
-    )
-
     const duplicateProcessingIds = existingForManga
-      .filter(c =>
-        c.sourceId === message.sourceId
-        && c.status === ChapterStatus.Processing
-        && availableKeys.has(chapterLangKey(c.chapterNumber, c.language))
-      )
+      .filter((c) => {
+        if (c.sourceId !== message.sourceId || c.status !== ChapterStatus.Processing) {
+          return false
+        }
+        const key = chapterSlotKey(c.chapterNumber, c.language)
+        const occupants = existingForManga
+          .filter(other =>
+            other.id !== c.id
+            && other.sourceId !== message.sourceId
+            && chapterSlotKey(other.chapterNumber, other.language) === key
+          )
+          .map(occupantOf)
+        return decideChapterSlot({
+          intent: 'fill',
+          actingChapterId: c.id,
+          occupants,
+          jobs: []
+        }).action === 'supersedeSibling'
+      })
       .map(c => c.id)
 
     if (duplicateProcessingIds.length > 0) {
@@ -212,36 +220,54 @@ export async function handleSyncChapters(
       .all()
 
     // Re-check coverage after prune: never download a clone of an Available chapter.
-    const stillAvailableKeys = new Set(
-      (await db.select({
-        chapterNumber: chapters.chapterNumber,
-        language: chapters.language
-      })
-        .from(chapters)
-        .where(and(
-          eq(chapters.mangaId, message.mangaId),
-          eq(chapters.status, ChapterStatus.Available)
-        ))
-        .all())
-        .map(c => chapterLangKey(c.chapterNumber, c.language))
-    )
-
-    const toDownload = pendingDownloads.filter((ch) => {
-      if (!ch.sourceChapterId) return false
-      return !stillAvailableKeys.has(chapterLangKey(ch.chapterNumber, ch.language))
+    const stillAvailable = await db.select({
+      id: chapters.id,
+      chapterNumber: chapters.chapterNumber,
+      language: chapters.language
     })
+      .from(chapters)
+      .where(and(
+        eq(chapters.mangaId, message.mangaId),
+        eq(chapters.status, ChapterStatus.Available)
+      ))
+      .all()
 
-    // Coalesce: skip chapters that already have a fresh download-pages job.
     const dispatchedFailures: Array<{ chapterId: string, error: string }> = []
+    const toDownload = pendingDownloads.filter(ch => Boolean(ch.sourceChapterId))
     await Promise.all(toDownload
       .map(async (ch) => {
         const existingJobs = await findProcessingJobsForChapter(env.DB, ch.id)
-        if (existingJobs.some(job => !isJobClaimStale(job.claimedAt))) {
-          logger.info('Skipping download dispatch; chapter already has active job', {
-            chapterId: ch.id,
-            mangaId: message.mangaId
-          })
-          return
+        const key = chapterSlotKey(ch.chapterNumber, ch.language)
+        const decision = decideChapterSlot({
+          intent: 'fill',
+          actingChapterId: ch.id,
+          occupants: stillAvailable
+            .filter(row => chapterSlotKey(row.chapterNumber, row.language) === key)
+            .map(row => ({
+              id: row.id,
+              status: ChapterStatus.Available,
+              sourceId: null,
+              pagesCount: null
+            })),
+          jobs: existingJobs
+        })
+
+        switch (decision.action) {
+          case 'skipConcurrent':
+            logger.info('Skipping download dispatch; chapter already has active job', {
+              chapterId: ch.id,
+              mangaId: message.mangaId
+            })
+            return
+          case 'supersedeSibling':
+          case 'defer':
+            return
+          case 'proceed':
+            break
+          default: {
+            const _exhaustive: never = decision
+            throw new Error(`Unhandled chapter-slot decision: ${String(_exhaustive)}`)
+          }
         }
 
         try {

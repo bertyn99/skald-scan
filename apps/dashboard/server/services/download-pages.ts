@@ -17,6 +17,7 @@ import {
   purgeChapterPageMediaEdgeCache
 } from '../utils/media-cdn-edge-cache'
 import { logger } from '../utils/logger'
+import { decideChapterSlot } from '../utils/chapter-slot'
 import {
   buildPageR2Key,
   cancelQueueJob,
@@ -74,21 +75,9 @@ export async function handleDownloadPages(
     }
 
     // Another worker already owns a fresh download for this chapter — skip.
-    const concurrentJobs = await findProcessingJobsForChapter(env.DB, message.chapterId)
-    const hasConcurrent = concurrentJobs.some(
-      job => job.jobId !== message.jobId && !isJobClaimStale(job.claimedAt)
-    )
-    if (hasConcurrent) {
-      await completeQueueJob(env.DB, message.jobId, { skippedConcurrent: true })
-      logger.info('Skipped download; concurrent job already processing chapter', {
-        chapterId: message.chapterId,
-        mangaId: message.mangaId
-      })
-      return
-    }
-
     // Bail out of cloned secondary-source downloads when another source already
     // has this chapter Available (e.g. leftover jobs from pre-dedupe syncs).
+    const concurrentJobs = await findProcessingJobsForChapter(env.DB, message.chapterId)
     const sibling = await db.select({ id: chapters.id })
       .from(chapters)
       .where(and(
@@ -100,31 +89,61 @@ export async function handleDownloadPages(
       ))
       .get()
 
-    if (sibling) {
-      await db.update(chapters)
-        .set({ status: ChapterStatus.Unavailable })
-        .where(eq(chapters.id, message.chapterId))
+    const decision = decideChapterSlot({
+      intent: 'fill',
+      actingChapterId: message.chapterId,
+      actingJobId: message.jobId,
+      occupants: sibling
+        ? [{
+            id: sibling.id,
+            status: ChapterStatus.Available,
+            sourceId: null,
+            pagesCount: null
+          }]
+        : [],
+      jobs: concurrentJobs
+    })
 
-      // Cancel other in-flight download jobs for this duplicate chapter.
-      const jobs = await findProcessingJobsForChapter(env.DB, message.chapterId)
-      for (const job of jobs) {
-        if (job.jobId === message.jobId) continue
-        if (!isJobClaimStale(job.claimedAt)) {
-          await cancelQueueJob(env.DB, job.jobId, 'Duplicate chapter superseded by available sibling')
-        }
+    switch (decision.action) {
+      case 'skipConcurrent': {
+        await completeQueueJob(env.DB, message.jobId, { skippedConcurrent: true })
+        logger.info('Skipped download; concurrent job already processing chapter', {
+          chapterId: message.chapterId,
+          mangaId: message.mangaId
+        })
+        return
       }
+      case 'supersedeSibling': {
+        await db.update(chapters)
+          .set({ status: ChapterStatus.Unavailable })
+          .where(eq(chapters.id, message.chapterId))
 
-      await purgeChapterPartialPages(env, [message.chapterId])
-      await completeQueueJob(env.DB, message.jobId, {
-        skippedDuplicate: true,
-        availableChapterId: sibling.id
-      })
-      logger.info('Skipped download for duplicate chapter', {
-        chapterId: message.chapterId,
-        availableChapterId: sibling.id,
-        chapterNumber: chapterRow.chapterNumber
-      })
-      return
+        for (const job of concurrentJobs) {
+          if (job.jobId === message.jobId) continue
+          if (!isJobClaimStale(job.claimedAt)) {
+            await cancelQueueJob(env.DB, job.jobId, 'Duplicate chapter superseded by available sibling')
+          }
+        }
+
+        await purgeChapterPartialPages(env, [message.chapterId])
+        await completeQueueJob(env.DB, message.jobId, {
+          skippedDuplicate: true,
+          availableChapterId: decision.availableChapterId
+        })
+        logger.info('Skipped download for duplicate chapter', {
+          chapterId: message.chapterId,
+          availableChapterId: decision.availableChapterId,
+          chapterNumber: chapterRow.chapterNumber
+        })
+        return
+      }
+      case 'proceed':
+      case 'defer':
+        break
+      default: {
+        const _exhaustive: never = decision
+        throw new Error(`Unhandled chapter-slot decision: ${String(_exhaustive)}`)
+      }
     }
 
     await db.update(chapters)

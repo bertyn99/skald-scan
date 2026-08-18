@@ -4,6 +4,7 @@ import { and, eq, ne } from 'drizzle-orm'
 
 import { type D1Binding, useDrizzle } from '../utils/drizzle'
 import { logger } from '../utils/logger'
+import { decideChapterSlot } from '../utils/chapter-slot'
 import { storePageVariants } from '../utils/image-transform'
 import {
   getMediaCdnPublicOrigin,
@@ -144,32 +145,57 @@ export async function handleExtractZip(
       ))
       .get()
 
-    if (sibling) {
-      await db.update(chapters)
-        .set({ status: ChapterStatus.Unavailable })
-        .where(eq(chapters.id, message.chapterId))
+    const decision = decideChapterSlot({
+      intent: 'fill',
+      actingChapterId: message.chapterId,
+      actingJobId: message.jobId,
+      occupants: sibling
+        ? [{
+            id: sibling.id,
+            status: ChapterStatus.Available,
+            sourceId: null,
+            pagesCount: null
+          }]
+        : [],
+      jobs: []
+    })
 
-      const jobs = await findProcessingJobsForChapter(env.DB, message.chapterId)
-      for (const job of jobs) {
-        if (job.jobId === message.jobId) continue
-        if (!isJobClaimStale(job.claimedAt)) {
-          await cancelQueueJob(env.DB, job.jobId, 'Duplicate chapter superseded by available sibling')
+    switch (decision.action) {
+      case 'supersedeSibling': {
+        await db.update(chapters)
+          .set({ status: ChapterStatus.Unavailable })
+          .where(eq(chapters.id, message.chapterId))
+
+        const jobs = await findProcessingJobsForChapter(env.DB, message.chapterId)
+        for (const job of jobs) {
+          if (job.jobId === message.jobId) continue
+          if (!isJobClaimStale(job.claimedAt)) {
+            await cancelQueueJob(env.DB, job.jobId, 'Duplicate chapter superseded by available sibling')
+          }
         }
-      }
 
-      await purgeChapterPartialPages(env, [message.chapterId])
-      if (env.STORAGE.delete) {
-        await env.STORAGE.delete(message.tempR2Key).catch(() => undefined)
+        await purgeChapterPartialPages(env, [message.chapterId])
+        if (env.STORAGE.delete) {
+          await env.STORAGE.delete(message.tempR2Key).catch(() => undefined)
+        }
+        await completeQueueJob(env.DB, message.jobId, {
+          skippedDuplicate: true,
+          availableChapterId: decision.availableChapterId
+        })
+        logger.info('Skipped ZIP extract for duplicate chapter', {
+          chapterId: message.chapterId,
+          availableChapterId: decision.availableChapterId
+        })
+        return
       }
-      await completeQueueJob(env.DB, message.jobId, {
-        skippedDuplicate: true,
-        availableChapterId: sibling.id
-      })
-      logger.info('Skipped ZIP extract for duplicate chapter', {
-        chapterId: message.chapterId,
-        availableChapterId: sibling.id
-      })
-      return
+      case 'skipConcurrent':
+      case 'proceed':
+      case 'defer':
+        break
+      default: {
+        const _exhaustive: never = decision
+        throw new Error(`Unhandled chapter-slot decision: ${String(_exhaustive)}`)
+      }
     }
 
     await db.update(chapters)
