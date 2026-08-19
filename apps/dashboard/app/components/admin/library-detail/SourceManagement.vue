@@ -18,6 +18,8 @@ export interface SourceRow {
 </script>
 
 <script setup lang="ts">
+import type { FallbackCandidate } from '~/utils/manga-ops'
+
 const props = defineProps<{
   mangaId: string
   sources: SourceRow[]
@@ -29,95 +31,24 @@ const emit = defineEmits<{
 }>()
 
 const toast = useToast()
+const mangaOps = useMangaOps()
 const discovering = ref(false)
 const pruning = ref(false)
 const syncingSourceId = ref<string | null>(null)
-const fallbackJobId = ref<string | null>(null)
-const fallbackStatus = ref<'idle' | 'queued' | 'processing' | 'completed' | 'failed'>('idle')
-const fallbackCandidates = ref<import('./FallbackCandidateReview.vue').FallbackCandidate[]>([])
-const fallbackAutoLinked = ref<import('./FallbackCandidateReview.vue').FallbackCandidate[]>([])
+const fallbackCandidates = ref<FallbackCandidate[]>([])
 const libraryDescription = ref<string | null>(null)
 const linkingKey = ref<string | null>(null)
 
-let pollTimer: ReturnType<typeof setTimeout> | null = null
-
-function stopPolling() {
-  if (pollTimer) {
-    clearTimeout(pollTimer)
-    pollTimer = null
-  }
-}
-
-async function pollFallbackJob(jobId: string) {
-  try {
-    const result = await $fetch<{
-      status: 'queued' | 'processing' | 'completed' | 'failed'
-      autoLinked: import('./FallbackCandidateReview.vue').FallbackCandidate[]
-      candidates: import('./FallbackCandidateReview.vue').FallbackCandidate[]
-      libraryDescription: string | null
-      error?: string
-    }>(`/api/manga/${props.mangaId}/fallback-candidates`, {
-      query: { jobId }
-    })
-
-    fallbackStatus.value = result.status
-    fallbackAutoLinked.value = result.autoLinked ?? []
-    fallbackCandidates.value = result.candidates ?? []
-    libraryDescription.value = result.libraryDescription
-
-    if (result.status === 'queued' || result.status === 'processing') {
-      pollTimer = setTimeout(() => pollFallbackJob(jobId), 2000)
-      return
-    }
-
-    discovering.value = false
-    stopPolling()
-
-    if (result.status === 'failed') {
-      toast.add({
-        title: 'Fallback discovery failed',
-        description: result.error ?? 'Job failed',
-        color: 'error'
-      })
-      return
-    }
-
-    if (result.autoLinked.length > 0) {
-      toast.add({
-        title: `Linked ${result.autoLinked.length} source${result.autoLinked.length === 1 ? '' : 's'} automatically`,
-        color: 'success'
-      })
-      emit('changed')
-    } else if (result.candidates.length > 0) {
-      toast.add({
-        title: `${result.candidates.length} suggestion${result.candidates.length === 1 ? '' : 's'} to review`,
-        color: 'success'
-      })
-    } else {
-      toast.add({
-        title: 'No alternative sources found',
-        color: 'neutral'
-      })
-    }
-  } catch (err) {
-    discovering.value = false
-    stopPolling()
-    toast.add({
-      title: 'Failed to load fallback results',
-      description: (err as Error).message,
-      color: 'error'
-    })
-  }
-}
+let pollActive = true
 
 onBeforeUnmount(() => {
-  stopPolling()
+  pollActive = false
 })
 
 async function syncSource(sourceRowId: string) {
   syncingSourceId.value = sourceRowId
   try {
-    await $fetch(`/api/manga/${props.mangaId}/sources/${sourceRowId}/sync`, { method: 'POST' })
+    await mangaOps.syncSource(props.mangaId, sourceRowId)
     toast.add({ title: 'Source sync queued', color: 'success' })
     emit('changed')
   } catch (err) {
@@ -134,9 +65,8 @@ async function moveSourceUp(sourceRowId: string) {
   const current = sources[idx]!
   if (current.syncPriority === null || current.syncPriority === 0) return
   try {
-    await $fetch(`/api/manga/${props.mangaId}/sources/${sourceRowId}`, {
-      method: 'PUT',
-      body: { syncPriority: current.syncPriority - 1 }
+    await mangaOps.patchSource(props.mangaId, sourceRowId, {
+      syncPriority: current.syncPriority - 1
     })
     emit('changed')
   } catch (err) {
@@ -151,9 +81,8 @@ async function moveSourceDown(sourceRowId: string) {
   const current = sources[idx]!
   if (current.syncPriority === null) return
   try {
-    await $fetch(`/api/manga/${props.mangaId}/sources/${sourceRowId}`, {
-      method: 'PUT',
-      body: { syncPriority: current.syncPriority + 1 }
+    await mangaOps.patchSource(props.mangaId, sourceRowId, {
+      syncPriority: current.syncPriority + 1
     })
     emit('changed')
   } catch (err) {
@@ -166,10 +95,7 @@ async function enableSourceSync(sourceRowId: string) {
     return s.syncPriority !== null && s.syncPriority > max ? s.syncPriority : max
   }, 0)
   try {
-    await $fetch(`/api/manga/${props.mangaId}/sources/${sourceRowId}`, {
-      method: 'PUT',
-      body: { syncPriority: maxPriority + 1 }
-    })
+    await mangaOps.patchSource(props.mangaId, sourceRowId, { syncPriority: maxPriority + 1 })
     toast.add({ title: 'Sync enabled', color: 'success' })
     emit('changed')
   } catch (err) {
@@ -179,10 +105,7 @@ async function enableSourceSync(sourceRowId: string) {
 
 async function toggleAutoSync(sourceRowId: string, enabled: boolean) {
   try {
-    await $fetch(`/api/manga/${props.mangaId}/sources/${sourceRowId}`, {
-      method: 'PUT',
-      body: { autoSyncEnabled: enabled }
-    })
+    await mangaOps.patchSource(props.mangaId, sourceRowId, { autoSyncEnabled: enabled })
     toast.add({ title: enabled ? 'Auto-sync enabled' : 'Auto-sync disabled', color: 'success' })
     emit('changed')
   } catch (err) {
@@ -192,33 +115,71 @@ async function toggleAutoSync(sourceRowId: string, enabled: boolean) {
 
 async function findAlternatives() {
   discovering.value = true
-  fallbackStatus.value = 'processing'
   fallbackCandidates.value = []
-  fallbackAutoLinked.value = []
   libraryDescription.value = null
-  stopPolling()
 
   try {
-    const result = await $fetch<{ jobId: string }>(`/api/manga/${props.mangaId}/fallback`, { method: 'POST' })
-    fallbackJobId.value = result.jobId
-    await pollFallbackJob(result.jobId)
+    const snapshot = await mangaOps.runFallback(props.mangaId, {
+      shouldContinue: () => pollActive,
+      onSnapshot: (result) => {
+        fallbackCandidates.value = result.candidates ?? []
+        libraryDescription.value = result.libraryDescription
+      }
+    })
+
+    if (!pollActive) {
+      discovering.value = false
+      return
+    }
+
+    discovering.value = false
+
+    switch (snapshot.status) {
+      case 'failed':
+        toast.add({
+          title: 'Fallback discovery failed',
+          description: snapshot.error ?? 'Job failed',
+          color: 'error'
+        })
+        return
+      case 'queued':
+      case 'processing':
+        return
+      case 'completed':
+        if (snapshot.autoLinked.length > 0) {
+          toast.add({
+            title: `Linked ${snapshot.autoLinked.length} source${snapshot.autoLinked.length === 1 ? '' : 's'} automatically`,
+            color: 'success'
+          })
+          emit('changed')
+        } else if (snapshot.candidates.length > 0) {
+          toast.add({
+            title: `${snapshot.candidates.length} suggestion${snapshot.candidates.length === 1 ? '' : 's'} to review`,
+            color: 'success'
+          })
+        } else {
+          toast.add({
+            title: 'No alternative sources found',
+            color: 'neutral'
+          })
+        }
+        return
+      default: {
+        const _exhaustive: never = snapshot.status
+        throw new Error(`Unhandled fallback status: ${String(_exhaustive)}`)
+      }
+    }
   } catch (err) {
     discovering.value = false
     toast.add({ title: 'Fallback discovery failed', description: (err as Error).message, color: 'error' })
   }
 }
 
-async function linkCandidate(candidate: import('./FallbackCandidateReview.vue').FallbackCandidate) {
+async function linkCandidate(candidate: FallbackCandidate) {
   const key = `${candidate.sourceId}:${candidate.sourceMangaId}`
   linkingKey.value = key
   try {
-    await $fetch(`/api/manga/${props.mangaId}/sources/link`, {
-      method: 'POST',
-      body: {
-        sourceId: candidate.sourceId,
-        sourceMangaId: candidate.sourceMangaId
-      }
-    })
+    await mangaOps.linkSource(props.mangaId, candidate.sourceId, candidate.sourceMangaId)
     fallbackCandidates.value = fallbackCandidates.value.filter(
       item => `${item.sourceId}:${item.sourceMangaId}` !== key
     )
@@ -234,10 +195,7 @@ async function linkCandidate(candidate: import('./FallbackCandidateReview.vue').
 async function pruneDuplicates() {
   pruning.value = true
   try {
-    const result = await $fetch<{ pruned: number, titlesNormalized?: number }>(
-      `/api/manga/${props.mangaId}/prune-duplicate-chapters`,
-      { method: 'POST' }
-    )
+    const result = await mangaOps.pruneDuplicates(props.mangaId)
     toast.add({
       title: result.pruned > 0
         ? `Removed ${result.pruned} duplicate chapter${result.pruned === 1 ? '' : 's'}`

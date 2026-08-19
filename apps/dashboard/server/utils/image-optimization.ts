@@ -1,20 +1,31 @@
-import { buildVariantR2Key as sharedBuildVariantR2Key } from '@skald-scan/shared'
+import {
+  buildVariantR2Key as sharedBuildVariantR2Key,
+  DEFAULT_QUALITY,
+  MEDIA_ALLOWED_FITS,
+  MEDIA_ALLOWED_FORMATS,
+  MEDIA_ALLOWED_QUALITIES,
+  MEDIA_ALLOWED_WIDTHS,
+  type MediaAllowedFit,
+  type MediaAllowedFormat,
+  type MediaAllowedQuality,
+  type MediaAllowedWidth
+} from '@skald-scan/shared'
 
-/** Allowlisted widths for the media CDN (IPX-style `w`). */
-export const MEDIA_ALLOWED_WIDTHS = [400, 800, 1200] as const
-export type MediaAllowedWidth = (typeof MEDIA_ALLOWED_WIDTHS)[number]
+import { mediaCachePolicy } from './media-cache-policy'
 
-/** Allowlisted qualities (IPX-style `q`). Arbitrary values are rejected. */
-export const MEDIA_ALLOWED_QUALITIES = [60, 70, 80, 90, 100] as const
-export type MediaAllowedQuality = (typeof MEDIA_ALLOWED_QUALITIES)[number]
-
-export const MEDIA_ALLOWED_FORMATS = ['webp'] as const
-export type MediaAllowedFormat = (typeof MEDIA_ALLOWED_FORMATS)[number]
-
-export const MEDIA_ALLOWED_FITS = ['scale-down'] as const
-export type MediaAllowedFit = (typeof MEDIA_ALLOWED_FITS)[number]
-
-export const DEFAULT_QUALITY: MediaAllowedQuality = 80
+export {
+  DEFAULT_QUALITY,
+  MEDIA_ALLOWED_FITS,
+  MEDIA_ALLOWED_FORMATS,
+  MEDIA_ALLOWED_QUALITIES,
+  MEDIA_ALLOWED_WIDTHS
+}
+export type {
+  MediaAllowedFit,
+  MediaAllowedFormat,
+  MediaAllowedQuality,
+  MediaAllowedWidth
+}
 
 export type ImageFormat = MediaAllowedFormat
 export type ResizeFit = MediaAllowedFit | 'contain' | 'cover' | 'crop'
@@ -162,9 +173,9 @@ export const buildMediaVariantR2Key = (
   return `${widthKey.slice(0, dotIndex)}_q${quality}${widthKey.slice(dotIndex)}`
 }
 
-export const imageResponseHeaders = (maxAge = 31536000): Record<string, string> => ({
+export const imageResponseHeaders = (): Record<string, string> => ({
   'Content-Type': 'image/webp',
-  'Cache-Control': `public, max-age=${maxAge}, immutable`,
+  'Cache-Control': mediaCachePolicy('immutable-variant').cacheControl,
   'X-Content-Type-Options': 'nosniff',
   'Content-Disposition': 'inline'
 })

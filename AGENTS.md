@@ -120,15 +120,17 @@ Guests (no account) can browse, search, read, and download freely. Only **server
 
 | Reader feature | Guest | Authenticated |
 |---|---|---|
-| Browse `/library`, `/browse`, `/manga/:id` | ✅ Public | ✅ Public |
+| Browse `/browse`, `/manga/:id` | ✅ Public | ✅ Public |
+| Library `/library`, Shelf `/shelf`, `/downloads`, `/profile` | Sign-in CTA | ✅ Member data |
 | Read `/read/:mangaId/:chapterId` | ✅ Starts page 1 | ✅ Resumes saved position |
 | Download/offline (`useOfflineCache`) | Sign-in CTA | ✅ Device-local cache + `/downloads` |
 | Progress sync (`useProgressSync`) | ❌ Skips (no token) | ✅ Debounced PUT |
-| Bookshelf (`/shelf`) | Sign-in CTA | ✅ Progress list |
 
-`useProgressSync` and the shelf page both check `useState('auth-token')` and skip API calls when no token exists. No 401s for guests.
+`useProgressSync` and Member pages (`/library`, `/shelf`, `/downloads`, `/profile`) go through `useMemberAccess()` (`requireMember | guestOk`). Middleware hydrates policy only — no redirect-away. Guests see a sign-in CTA.
 
-Reader proxy: `/api/proxy/<path>` → `dashboardUrl/api/<path>` (proxy normalizes missing `/api` prefix, forwards HTTP status codes).
+Reader proxy: `/api/proxy/<path>` → `dashboardUrl/api/<path>`. Catch-all is allowlisted to Catalog/Member/Auth (`apps/reader/server/utils/bff-allowlist.ts`); unknown paths 404. Pages stay on `/api/pages`. Proxy normalizes missing `/api` prefix and forwards HTTP status codes.
+
+Admin UI Catalog mutations (Sync, Fallback, range, languages, Import) go through `useMangaOps()` — see `apps/dashboard/AGENTS.md`.
 
 ## Drizzle / migrations
 
@@ -178,6 +180,12 @@ in `server/utils/source-sync-phase.ts`): Idle = no Sync Job in flight; Syncing =
 (Page downloads may continue after Idle); Error = last Sync Job failed. Do not set
 `mangaSources.syncStatus` in handlers.
 
+Media CDN (`pageUrl` / `coverUrl` / `externalPreviewUrl` in `@skald-scan/shared`; SSRF in
+`server/utils/media-ssrf.ts`; ingest+serve in `media-image.ts`; public GETs via `serveMediaOrThrow`;
+cache headers via `mediaCachePolicy(kind)`). Do not 302 page GETs to upstream `imageUrl`.
+Do not assemble `?w=` query strings in Vue. Covers must call `serveMediaOrThrow` (mirror/proxy
+fallback stays in the cover route after a 404).
+
 Scheduled (every 30 min via Nitro scheduledTasks)
   → server/tasks/sync-chapters.ts → handleScheduledSync()
     finds up to 5 due manga_sources rows, enqueues sync-chapters
@@ -193,7 +201,7 @@ Routine sync uses `getSources()` (dashboard isolate singleton around `createSour
 
 ## Reader → Dashboard proxy
 
-Reader has no DB/auth of its own. `apps/reader/server/api/proxy/[...].ts` forwards `/api/proxy/*` to `runtimeConfig.public.dashboardUrl` (default `http://localhost:3000`). CORS is applied **per-request** in the proxy (reflects allowed origins — not global `*`). Auth is handled by the proxied dashboard endpoints, not the reader.
+Reader has no DB/auth of its own. `apps/reader/server/api/proxy/[...].ts` forwards `/api/proxy/*` to `runtimeConfig.public.dashboardUrl` (default `http://localhost:3000`) **only for allowlisted Catalog, Member, and Auth paths** (`isAllowedBffRequest` in `server/utils/bff-allowlist.ts`). Unknown paths 404 — do not proxy `/api/admin`, `/api/sources`, `/api/storage`. Pages stay on `/api/pages` (separate allowlisted media route). CORS is applied **per-request** in the proxy (reflects allowed origins — not global `*`). Auth is handled by the proxied dashboard endpoints, not the reader. Client URLs go through `dashboardApi()`; do not hardcode `/api/proxy/...`.
 
 ## Testing
 

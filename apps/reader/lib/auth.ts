@@ -1,5 +1,7 @@
 import { createAuthClient } from 'better-auth/client'
 
+import { MEMBER_TOKEN_STORAGE_KEY } from '../app/utils/member-access'
+
 export function createReaderAuthClient(dashboardUrl: string) {
   return createAuthClient({
     baseURL: dashboardUrl,
@@ -7,7 +9,7 @@ export function createReaderAuthClient(dashboardUrl: string) {
     fetchOptions: {
       auth: {
         type: 'Bearer',
-        token: () => localStorage.getItem('skald-auth-token') ?? ''
+        token: () => localStorage.getItem(MEMBER_TOKEN_STORAGE_KEY) ?? ''
       }
     }
   })

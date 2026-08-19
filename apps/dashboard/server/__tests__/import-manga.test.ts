@@ -58,8 +58,11 @@ vi.mock('../utils/translations', () => ({
 
 vi.mock('../utils/cover', () => ({
   canonicalCoverApiPath: vi.fn((id: string) => `/api/manga/${id}/cover`),
-  isExternalCoverUrl: vi.fn(() => false),
   mirrorCoverToR2: mockMirrorCoverToR2
+}))
+
+vi.mock('../utils/media-ssrf', () => ({
+  isExternalCoverUrl: vi.fn(() => false)
 }))
 
 vi.mock('../utils/nitro-cache', () => ({

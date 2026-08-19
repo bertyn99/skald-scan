@@ -274,7 +274,7 @@
 
 <script setup lang="ts">
 import type { ChapterSummary } from '@skald-scan/shared'
-import { ChapterStatus } from '@skald-scan/shared'
+import { ChapterStatus, pageUrl } from '@skald-scan/shared'
 import { defaultWindow, useEventListener } from '@vueuse/core'
 
 const open = defineModel<boolean>('open', { required: true })
@@ -462,11 +462,31 @@ function fitPageInView() {
 }
 
 function thumbnailUrl(pageNumber: number): string {
-  return `/api/manga/${props.mangaId}/chapters/${selectedChapterId.value}/pages/${pageNumber}?w=400`
+  const chapterId = selectedChapterId.value
+  if (!chapterId) {
+    return ''
+  }
+  return pageUrl({
+    mangaId: props.mangaId,
+    chapterId,
+    page: pageNumber,
+    via: 'dashboard',
+    w: 400
+  })
 }
 
 function fullSizeUrl(pageNumber: number): string {
-  return `/api/manga/${props.mangaId}/chapters/${selectedChapterId.value}/pages/${pageNumber}?w=800`
+  const chapterId = selectedChapterId.value
+  if (!chapterId) {
+    return ''
+  }
+  return pageUrl({
+    mangaId: props.mangaId,
+    chapterId,
+    page: pageNumber,
+    via: 'dashboard',
+    w: 800
+  })
 }
 
 function onImgError(_e: Event, pageNumber: number) {

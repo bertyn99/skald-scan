@@ -1,19 +1,8 @@
 <script setup lang="ts">
 import { externalCoverProxyUrl } from '~/utils/mangaCover'
+import type { FallbackCandidate } from '~/utils/manga-ops'
 
-export interface FallbackCandidate {
-  sourceId: string
-  sourceMangaId: string
-  title: string
-  description: string | null
-  descriptionSource: 'search' | 'detail' | 'missing'
-  coverUrl: string | null
-  score: number
-  titleScore: number
-  descriptionScore: number
-  tier: 'high' | 'mid' | 'low'
-  reason: string
-}
+export type { FallbackCandidate }
 
 const props = defineProps<{
   mangaId: string

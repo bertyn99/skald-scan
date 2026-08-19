@@ -134,6 +134,8 @@ import type { CachedMangaGroup } from '~/utils/offline-cache-db'
 import { formatCacheSize } from '~/utils/offline-cache-db'
 import { mangaCoverUrl } from '~/utils/mangaCover'
 
+definePageMeta({ memberAccess: 'requireMember' })
+
 useSeoMeta({
   title: 'Downloads',
   description: 'Offline chapters saved on this device.',

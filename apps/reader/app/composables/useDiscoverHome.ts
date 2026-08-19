@@ -1,5 +1,7 @@
 import type { DiscoverResponse, MangaFull } from '@skald-scan/shared'
 
+import { dashboardApi } from '~/utils/dashboardApi'
+
 export type ContinueProgressItem = {
   mangaId: string
   title: string
@@ -15,10 +17,10 @@ export type ContinueProgressItem = {
 export function useDiscoverHome() {
   const { fetchEngagement } = useEngagement()
   const { loggedIn } = useAuthSession()
-  const { authedFetch } = useAuthedFetch()
+  const catalog = useMemberCatalog()
 
   const { data: discover, pending: discoverPending } = useFetch<DiscoverResponse>(
-    '/api/proxy/discover',
+    dashboardApi('/discover'),
     { key: 'discover-home' }
   )
 
@@ -34,7 +36,7 @@ export function useDiscoverHome() {
     async () => {
       if (!featuredId.value) return null
       const response = await $fetch<{ manga: MangaFull }>(
-        `/api/proxy/manga/${featuredId.value}`
+        dashboardApi(`/manga/${featuredId.value}`)
       )
       return response.manga
     },
@@ -71,9 +73,7 @@ export function useDiscoverHome() {
     }
     continuePending.value = true
     try {
-      const data = await authedFetch<{ items: ContinueProgressItem[] }>(
-        dashboardApi('/reading-progress')
-      )
+      const data = await catalog.listProgress<{ items: ContinueProgressItem[] }>()
       continueItems.value = data.items ?? []
     } catch {
       continueItems.value = []

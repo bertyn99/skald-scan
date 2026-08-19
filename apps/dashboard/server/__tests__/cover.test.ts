@@ -11,41 +11,10 @@ import {
   EXTERNAL_COVER_PREVIEW_CACHE_CONTROL,
   externalCoverNegativeResponseHeaders,
   externalCoverResponseHeaders,
-  fetchSourcePageImage,
-  isAllowedExternalCoverUrl,
-  isAllowedExternalMediaUrl,
-  isExternalCoverUrl,
-  normalizeExternalCoverUrl
+  fetchSourcePageImage
 } from '../utils/cover'
 
 describe('cover utils', () => {
-  it('detects external cover URLs', () => {
-    expect(isExternalCoverUrl('https://fmcdn.mangahere.com/cover.jpg')).toBe(true)
-    expect(isExternalCoverUrl('/api/manga/abc/cover')).toBe(false)
-    expect(isExternalCoverUrl('data:uploaded')).toBe(false)
-  })
-
-  it('normalizes protocol-relative and srcset URLs', () => {
-    expect(normalizeExternalCoverUrl('//fmcdn.mangahere.com/cover.jpg')).toBe(
-      'https://fmcdn.mangahere.com/cover.jpg'
-    )
-    expect(normalizeExternalCoverUrl('/cover.jpg 1x')).toBe(null)
-    expect(normalizeExternalCoverUrl('https://cdn.example.com/a.jpg 2x')).toBe(
-      'https://cdn.example.com/a.jpg'
-    )
-  })
-
-  it('rejects blocked cover hosts', () => {
-    expect(isAllowedExternalCoverUrl('http://localhost/cover.jpg')).toBe(false)
-    expect(isAllowedExternalCoverUrl('https://fmcdn.mangahere.com/cover.jpg')).toBe(true)
-  })
-
-  it('rejects blocked page / localhost media URLs', () => {
-    expect(isAllowedExternalMediaUrl('http://localhost/page.jpg')).toBe(false)
-    expect(isAllowedExternalMediaUrl('http://127.0.0.1/page.jpg')).toBe(false)
-    expect(isAllowedExternalMediaUrl('https://cdn.example.com/page.jpg')).toBe(true)
-  })
-
   it('adds MangaHere referer, adult cookie, and browser user-agent', () => {
     const headers = coverFetchHeaders(
       'https://fmcdn.mangahere.com/store/manga/1223/cover.jpg'

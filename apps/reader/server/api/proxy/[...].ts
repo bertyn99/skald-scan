@@ -1,4 +1,6 @@
-import { defineEventHandler, getMethod, getHeader, getHeaders, readRawBody, setResponseHeaders, setResponseHeader, appendResponseHeader } from 'h3'
+import { createError, defineEventHandler, getMethod, getHeader, getHeaders, readRawBody, setResponseHeaders, setResponseHeader, appendResponseHeader } from 'h3'
+
+import { isAllowedBffRequest } from '../../utils/bff-allowlist'
 
 // Headers we forward from the reader BFF to the dashboard. Anything else is
 // dropped to reduce header-injection surface. Critically includes
@@ -64,9 +66,13 @@ export default defineEventHandler(async (event) => {
   const apiPath = strippedPath.startsWith('/api')
     ? strippedPath
     : `/api${strippedPath.startsWith('/') ? strippedPath : `/${strippedPath}`}`
-  const target = new URL(apiPath, dashboardUrl).toString()
 
   const method = getMethod(event)
+  if (!isAllowedBffRequest(method, apiPath)) {
+    throw createError({ statusCode: 404, statusMessage: 'Not found' })
+  }
+
+  const target = new URL(apiPath, dashboardUrl).toString()
   const body = method !== 'GET' && method !== 'HEAD' ? await readRawBody(event) : undefined
 
   // Allowlist forward headers; drop everything else (cookie, cf-*, host, etc.).

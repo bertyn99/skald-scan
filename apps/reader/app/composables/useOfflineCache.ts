@@ -6,7 +6,9 @@
  *  - IndexedDB (`skald-scan-offline`): chapter metadata for LRU + downloads UI.
  */
 
+import { pageUrl } from '@skald-scan/shared'
 import { useOnline } from '@vueuse/core'
+import { dashboardApi } from '~/utils/dashboardApi'
 import {
   CACHE_NAME,
   dbClear,
@@ -124,7 +126,7 @@ export function useOfflineCache() {
         .map(k => cache.delete(k))
     )
 
-    const mangaRes = await fetch(`/api/proxy/manga/${mangaId}`)
+    const mangaRes = await fetch(dashboardApi(`/manga/${mangaId}`))
     if (!mangaRes.ok) {
       throw new Error('Could not load chapter metadata')
     }
@@ -145,7 +147,13 @@ export function useOfflineCache() {
     let cachedPages = 0
 
     for (let page = 1; page <= totalPages; page++) {
-      const url = `/api/pages/${mangaId}/${chapterId}/${page}?w=800`
+      const url = pageUrl({
+        mangaId,
+        chapterId,
+        page,
+        via: 'reader',
+        w: 800
+      })
       pageUrls.push(url)
 
       const existing = await cache.match(url)

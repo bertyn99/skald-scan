@@ -132,6 +132,7 @@
 
 <script setup lang="ts">
 import type { MangaListItem } from '@skald-scan/shared'
+import { dashboardApi } from '~/utils/dashboardApi'
 
 useSeoMeta({
   title: 'Catalog',
@@ -195,7 +196,7 @@ const listQuery = computed(() => ({
 const { data: response, pending, error, refresh } = await useFetch<{
   manga: MangaListItem[]
   total: number
-}>('/api/proxy/manga', {
+}> (dashboardApi('/manga'), {
   query: listQuery,
   watch: [listQuery]
 })

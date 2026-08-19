@@ -4,25 +4,20 @@ import type { MyLibraryMangaStatusResponse } from '@skald-scan/shared'
  * Personal Library (starred Manga list for the signed-in Member).
  */
 export function useMyLibrary() {
-  const { loggedIn } = useAuthSession()
-  const { authedFetch, authHeaders } = useAuthedFetch()
+  const { isMember, authHeaders } = useMemberAccess()
+  const catalog = useMemberCatalog()
 
   async function fetchSavedStatus(mangaId: string): Promise<boolean> {
-    if (!loggedIn.value) {
-      return false
-    }
-    const data = await authedFetch<MyLibraryMangaStatusResponse>(
-      dashboardApi(`/my-library/${mangaId}`)
-    )
+    const data = await catalog.libraryStatus(mangaId) as MyLibraryMangaStatusResponse
     return data.saved
   }
 
   async function addToLibrary(mangaId: string): Promise<void> {
-    await authedFetch(dashboardApi(`/my-library/${mangaId}`), { method: 'POST' })
+    await catalog.addToLibrary(mangaId)
   }
 
   async function removeFromLibrary(mangaId: string): Promise<void> {
-    await authedFetch(dashboardApi(`/my-library/${mangaId}`), { method: 'DELETE' })
+    await catalog.removeFromLibrary(mangaId)
   }
 
   async function setSaved(mangaId: string, saved: boolean): Promise<void> {
@@ -34,7 +29,7 @@ export function useMyLibrary() {
   }
 
   return {
-    loggedIn,
+    loggedIn: isMember,
     authHeaders,
     fetchSavedStatus,
     addToLibrary,

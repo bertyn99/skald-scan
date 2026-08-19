@@ -78,7 +78,7 @@ Two routes serve covers; do not conflate them.
 
 Library proxy fallback uses shorter TTLs (1h edge / 1h browser + SWR). Durable storage remains R2 via `mirrorCoverToR2` on import — do **not** store preview URLs in KV or R2.
 
-**Validation** — `normalizeExternalCoverUrl`, `isAllowedExternalCoverUrl` block localhost/private hosts before any fetch.
+**Validation** — `normalizeExternalMediaUrl` / `isAllowedExternalMediaUrl` in `server/utils/media-ssrf.ts` block localhost/private hosts before any fetch.
 
 ## Testing pattern (do not boot Nuxt)
 
@@ -94,8 +94,10 @@ const event = createAdminEvent({
 
 - Mock at top of file: `vi.mock('h3', ...)` to stub `readBody`, `vi.mock('drizzle-orm/d1', ...)` to stub the query builder.
 - Import `describe/it/expect/beforeEach` from `vitest` explicitly — `globals: true` is NOT set here (unlike reader).
-- 43 test files in `server/__tests__/`. `nitro-test-utils` is installed but not wired yet.
+- Server tests: `server/__tests__/**/*.test.ts`. Client MangaOps: `app/__tests__/manga-ops.test.ts`. `nitro-test-utils` is installed but not wired yet.
 
 ## App-side
 
 `app/pages/` (library, import, sources, jobs, settings, users) and `app/components/admin/` are the admin UI. Browser auth goes through `lib/auth.ts` (`authClient`) which hits `/api/auth/*`. Tailwind v4 + Nuxt UI v4, entry `~/assets/css/main.css`. Custom domain: `admin.skaldscan.com` (no `/admin` UI path prefix).
+
+**MangaOps** (`app/utils/manga-ops.ts` + `useMangaOps()`): Admin Catalog mutations for a Manga — sync, Fallback (start + poll), link Source, prune duplicates, range sync, languages, metadata, delete, Import search/import + Job poll, Job cancel. Library detail / import / sources / jobs cancel call this module, not raw `$fetch` paths. Tests: `app/__tests__/manga-ops.test.ts`.

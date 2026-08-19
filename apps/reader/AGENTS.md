@@ -21,9 +21,9 @@ Guests can read everything freely online. Auth-gated features are **offline down
 
 ## Architecture
 
-- `server/api/proxy/[...].ts` — strips `/api/proxy`, normalizes to dashboard `/api/*`, forwards safelisted headers (including `Authorization`), sets per-origin CORS. Forwards HTTP status codes via `new Response(body, { status })`.
+- `server/api/proxy/[...].ts` — strips `/api/proxy`, allowlists Catalog/Member/Auth paths (`bff-allowlist.ts`), forwards safelisted headers (including `Authorization`), sets per-origin CORS. Unknown paths 404. Forwards HTTP status codes via `new Response(body, { status })`.
 - `server/api/pages/[mangaId]/[chapterId]/[pageNum].get.ts` — **always** proxies to dashboard `GET /api/manga/.../pages/:n` with allowlisted transform query params only. No image transforms on the reader Worker. See repo `docs/IMAGE-CDN.md`.
-- `lib/auth.ts` + `useAuthSession` — Better Auth client against dashboard `/api/auth` with Bearer token in `localStorage('skald-auth-token')`. Hydrates `user` via `GET /api/proxy/users/me` after sign-in.
+- `lib/auth.ts` + `useMemberAccess` / `useAuthSession` — Better Auth client against dashboard `/api/auth` with Bearer token behind MemberAccess (`localStorage('skald-auth-token')`). Hydrates `user` via `GET /users/me` after sign-in.
 - Catalog/pages are public via proxy; progress/bookshelf/downloads routes require sign-in + Bearer for server APIs. Offline cache is device-local (Cache API + IndexedDB).
 - PWA via `@vite-pwa/nuxt` (`injectManifest`, custom `app/sw.ts`). Service worker precaches the app shell and serves cached `/api/pages/...` images offline.
 
@@ -42,10 +42,12 @@ Guests can read everything freely online. Auth-gated features are **offline down
 
 ## Composables
 
-- `useAuthSession` — token in `useState('auth-token')` + `localStorage`; sign-in/up/out via dashboard auth. Hydrates `user` ref after sign-in via `GET /api/proxy/users/me`.
-- `useAuthedFetch` — reactive `authHeaders` computed + `authedFetch()` wrapper that auto-attach Bearer token. Use `{ headers: authHeaders }` with `useFetch`, or `authedFetch()` for imperative `$fetch`.
+- `useMemberAccess` — Guest vs Member policy (`requireMember | guestOk`); Bearer/localStorage stay behind this interface. `definePageMeta({ memberAccess: 'requireMember' })` on Library/Shelf/downloads/profile.
+- `useMemberCatalog` — Library, Like, and progress/Shelf client with Guest adapters (no network when Guest).
+- `useAuthSession` — sign-in/up/out via dashboard auth; session token stored through MemberAccess. Hydrates `user` via `GET /users/me`.
+- `useAuthedFetch` — reactive `authHeaders` computed + `authedFetch()` wrapper from MemberAccess. Use `{ headers: authHeaders }` with `useFetch`, or `authedFetch()` for imperative `$fetch`.
 - `useReaderLanguage` — 5-level language resolution; persists to cookie + `PUT /api/users/me/preferences` (authenticated users only).
-- `useProgressSync` — debounced progress PUT (500ms); marks read at 90%. **Skips entirely for guests** — checks `token.value` before any API call.
+- `useProgressSync` — debounced progress PUT (500ms); marks read at 90%. **Guests skip server calls** via `requireMember()`.
 - `useOfflineCache` — offline chapter cache (Cache API + IndexedDB, 500 MB LRU). **Auth-gated writes**; guests cannot save chapters. Uses VueUse `useOnline()` for connectivity.
 - `canReadChapter` — P3 credit hook stub (always allows today)
 - `useReader` — simple page state helpers; not used by main read page (dead code)

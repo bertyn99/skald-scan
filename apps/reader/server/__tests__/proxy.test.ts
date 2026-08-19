@@ -13,7 +13,10 @@ vi.mock('h3', () => {
     readRawBody: vi.fn(),
     setResponseHeaders: vi.fn(),
     setResponseHeader: vi.fn(),
-    appendResponseHeader: vi.fn()
+    appendResponseHeader: vi.fn(),
+    createError: vi.fn((input: { statusCode: number, statusMessage: string }) =>
+      Object.assign(new Error(input.statusMessage), input)
+    )
   }
 })
 
@@ -94,7 +97,7 @@ describe('Reader Proxy — Method Passthrough', () => {
     vi.mocked(h3.getMethod).mockReturnValueOnce('POST').mockReturnValueOnce('POST')
     vi.mocked(h3.readRawBody).mockResolvedValueOnce('{"name":"test"}')
 
-    await proxyHandler(makeEvent() as H3Event)
+    await proxyHandler(makeEvent({ path: '/api/proxy/manga/m1/like' }) as H3Event)
 
     expect(globalThis.fetch).toHaveBeenCalledWith(
       expect.any(String),
@@ -109,7 +112,7 @@ describe('Reader Proxy — Method Passthrough', () => {
     vi.mocked(h3.getMethod).mockReturnValueOnce('PUT').mockReturnValueOnce('PUT')
     vi.mocked(h3.readRawBody).mockResolvedValueOnce('{"lang":"fr"}')
 
-    await proxyHandler(makeEvent() as H3Event)
+    await proxyHandler(makeEvent({ path: '/api/proxy/reading-progress' }) as H3Event)
 
     expect(globalThis.fetch).toHaveBeenCalledWith(
       expect.any(String),
@@ -123,7 +126,7 @@ describe('Reader Proxy — Method Passthrough', () => {
   it('forwards DELETE method', async () => {
     vi.mocked(h3.getMethod).mockReturnValueOnce('DELETE').mockReturnValueOnce('DELETE')
 
-    await proxyHandler(makeEvent() as H3Event)
+    await proxyHandler(makeEvent({ path: '/api/proxy/my-library/m1' }) as H3Event)
 
     expect(globalThis.fetch).toHaveBeenCalledWith(
       expect.any(String),
@@ -312,6 +315,7 @@ describe('Reader Proxy — Path Normalization', () => {
     vi.mocked(h3.getMethod).mockReset().mockReturnValue('GET')
     vi.mocked(h3.getHeader).mockReset().mockReturnValue(null)
     vi.mocked(h3.getHeaders).mockReset().mockReturnValue({ 'host': 'localhost', 'user-agent': 'test' })
+    vi.mocked(globalThis.fetch).mockClear()
   })
 
   it('strips /api/proxy prefix and prepends /api', async () => {
@@ -336,14 +340,32 @@ describe('Reader Proxy — Path Normalization', () => {
     )
   })
 
+  it('rejects paths outside the Catalog/Member/Auth allowlist', async () => {
+    vi.mocked(h3.getMethod).mockReturnValue('POST')
+    const event = makeEvent({ path: '/api/proxy/manga' })
+
+    await expect(proxyHandler(event as H3Event)).rejects.toMatchObject({
+      statusCode: 404,
+      statusMessage: 'Not found'
+    })
+    expect(globalThis.fetch).not.toHaveBeenCalled()
+  })
+
+  it('rejects dashboard Admin surfaces', async () => {
+    const event = makeEvent({ path: '/api/proxy/admin/users' })
+
+    await expect(proxyHandler(event as H3Event)).rejects.toMatchObject({
+      statusCode: 404
+    })
+    expect(globalThis.fetch).not.toHaveBeenCalled()
+  })
+
   it('handles root path after prefix strip', async () => {
     const event = makeEvent({ path: '/api/proxy' })
 
-    await proxyHandler(event as H3Event)
-
-    expect(globalThis.fetch).toHaveBeenCalledWith(
-      'http://localhost:3000/api/',
-      expect.any(Object)
-    )
+    await expect(proxyHandler(event as H3Event)).rejects.toMatchObject({
+      statusCode: 404
+    })
+    expect(globalThis.fetch).not.toHaveBeenCalled()
   })
 })

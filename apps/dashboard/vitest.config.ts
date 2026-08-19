@@ -9,7 +9,7 @@ import { defineConfig } from 'vitest/config'
 export default defineConfig({
   assetsInclude: ['**/*.wasm'],
   test: {
-    include: ['server/__tests__/**/*.test.ts'],
+    include: ['server/__tests__/**/*.test.ts', 'app/__tests__/**/*.test.ts'],
     environment: 'node',
     setupFiles: ['server/__tests__/setup.ts'],
     coverage: {

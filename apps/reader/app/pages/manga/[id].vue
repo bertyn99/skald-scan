@@ -83,12 +83,13 @@ import type { MangaFull, ChapterSummary } from '@skald-scan/shared'
 import { Language, ChapterStatus } from '@skald-scan/shared'
 import type { ChapterCacheMeta } from '~/utils/offline-cache-db'
 import { mangaCoverUrl } from '~/utils/mangaCover'
+import { dashboardApi } from '~/utils/dashboardApi'
 
 const route = useRoute()
 const mangaId = route.params.id as string
 
 const { loggedIn } = useAuthSession()
-const { authedFetch } = useAuthedFetch()
+const catalog = useMemberCatalog()
 const { isOnline, listCachedChapters } = useOfflineCache()
 const { fetchSavedStatus, setSaved } = useMyLibrary()
 const savedInLibrary = ref(false)
@@ -120,10 +121,8 @@ async function loadProgress() {
     return
   }
   try {
-    const data = await authedFetch<{ progress: ProgressRow[] }>(
-      dashboardApi(`/reading-progress/${encodeURIComponent(mangaId)}`)
-    )
-    progressRows.value = data.progress ?? []
+    const data = await catalog.getProgress<{ progress: ProgressRow[] }>(mangaId)
+    progressRows.value = data?.progress ?? []
   } catch {
     progressRows.value = []
   }
@@ -166,7 +165,7 @@ const routeLang = computed(() => {
 const selectedLanguage = computed<string>(() => routeLang.value ?? readerLanguage.value ?? Language.En)
 
 const { data: response, pending, error, refresh } = await useFetch<{ manga: MangaFull, chapters: ChapterSummary[] }>(
-  () => `/api/proxy/manga/${mangaId}`,
+  () => dashboardApi(`/manga/${mangaId}`),
   { query: { lang: selectedLanguage }, server: false }
 )
 

@@ -1,3 +1,5 @@
+import { buildVariantR2Key } from '@skald-scan/shared'
+
 import {
   buildMediaVariantR2Key,
   DEFAULT_QUALITY,
@@ -6,12 +8,13 @@ import {
   type MediaCdnQuery,
   type ResizeOptions
 } from './image-optimization'
-import { sharp, ImageDecodeLimitError, type SharpResizeOptions } from './image-sharp'
-import type { CacheKvBinding, StorageBucketBinding } from './storage'
+import { sharp, ImageDecodeLimitError, transformImageWidth, type SharpResizeOptions } from './image-sharp'
+import { mediaCachePolicy } from './media-cache-policy'
 import {
   assertMediaTransformAllowed,
   createMediaTransformRateLimitStore
 } from './media-cdn-rate-limit'
+import type { CacheKvBinding, StorageBucketBinding } from './storage'
 
 type StoredObjectBody = ReadableStream<Uint8Array> | ArrayBuffer | ArrayBufferView
 
@@ -21,7 +24,9 @@ export type StoredImageObject = {
   httpMetadata?: { contentType?: string }
 }
 
-const IMMUTABLE_CACHE = 'public, max-age=31536000, immutable'
+const IMMUTABLE_CACHE = mediaCachePolicy('immutable-variant').cacheControl
+
+export const DEFAULT_PAGE_VARIANT_WIDTHS = [400, 800] as const
 
 const sharpResizeFromFit = (fit: ResizeOptions['fit']): SharpResizeOptions => {
   switch (fit) {
@@ -164,4 +169,40 @@ export async function serveMediaImageFromR2(
     status: 200,
     headers: imageResponseHeaders()
   })
+}
+
+export async function storePageVariants(
+  env: {
+    STORAGE: StorageBucketBinding
+  },
+  baseKey: string,
+  originalBytes: ArrayBuffer,
+  contentType: string,
+  widths: readonly number[] = DEFAULT_PAGE_VARIANT_WIDTHS
+): Promise<void> {
+  const cacheControl = IMMUTABLE_CACHE
+
+  await env.STORAGE.put(baseKey, originalBytes, {
+    httpMetadata: {
+      contentType,
+      cacheControl
+    }
+  })
+
+  for (const width of widths) {
+    try {
+      const variantBytes = await transformImageWidth(originalBytes, width, contentType)
+      await env.STORAGE.put(buildVariantR2Key(baseKey, width), variantBytes, {
+        httpMetadata: {
+          contentType: 'image/webp',
+          cacheControl
+        }
+      })
+    } catch (error) {
+      if (error instanceof ImageDecodeLimitError) {
+        continue
+      }
+      throw error
+    }
+  }
 }

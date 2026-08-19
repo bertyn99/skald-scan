@@ -85,6 +85,7 @@ const emit = defineEmits<{
 }>()
 
 const toast = useToast()
+const mangaOps = useMangaOps()
 
 const rangeSourceId = ref('')
 const rangeFromChapter = ref(1)
@@ -99,13 +100,10 @@ async function syncRange() {
   rangeSyncResult.value = null
   rangeSyncError.value = null
   try {
-    const result = await $fetch<{ queued: number }>(`/api/manga/${props.mangaId}/sync-range`, {
-      method: 'POST',
-      body: {
-        sourceId: rangeSourceId.value,
-        fromChapter: rangeFromChapter.value,
-        toChapter: rangeToChapter.value
-      }
+    const result = await mangaOps.syncRange(props.mangaId, {
+      sourceId: rangeSourceId.value,
+      fromChapter: rangeFromChapter.value,
+      toChapter: rangeToChapter.value
     })
     rangeSyncResult.value = result
     toast.add({

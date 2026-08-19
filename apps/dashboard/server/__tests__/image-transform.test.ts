@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { storePageVariants } from '../utils/image-transform'
+import { storePageVariants } from '../utils/media-image'
 
 import { createMockR2 } from './fixtures'
 

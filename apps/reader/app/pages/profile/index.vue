@@ -269,6 +269,8 @@ import {
 } from '~/utils/offline-cache-db'
 import { mangaCoverUrl } from '~/utils/mangaCover'
 
+definePageMeta({ memberAccess: 'requireMember' })
+
 useSeoMeta({
   title: 'Profile',
   description: 'Your Skald Scan profile, stats, and reading collections.',
@@ -287,7 +289,7 @@ type ProgressItem = {
 }
 
 const { loggedIn, user } = useAuthSession()
-const { authHeaders, authedFetch } = useAuthedFetch()
+const catalog = useMemberCatalog()
 const { language, init } = useReaderLanguage()
 const { listCachedMangaGroups, getCacheSize } = useOfflineCache()
 const siteSettingsOpen = useState('site-settings-open', () => false)
@@ -375,10 +377,7 @@ async function loadLibrary() {
   if (!loggedIn.value) return
   libraryPending.value = true
   try {
-    const data = await $fetch<MyLibraryResponse>(dashboardApi('/my-library'), {
-      query: { lang: language.value },
-      headers: authHeaders.value
-    })
+    const data = await catalog.listLibrary({ lang: language.value }) as MyLibraryResponse
     libraryList.value = data.manga
   } catch {
     libraryList.value = []
@@ -391,9 +390,7 @@ async function loadHistory() {
   if (!loggedIn.value) return
   historyPending.value = true
   try {
-    const data = await authedFetch<{ items: ProgressItem[] }>(
-      dashboardApi('/reading-progress')
-    )
+    const data = await catalog.listProgress<{ items: ProgressItem[] }>()
     historyList.value = data.items
   } catch {
     historyList.value = []

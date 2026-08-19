@@ -67,7 +67,7 @@
 
 <script setup lang="ts">
 import type { ChapterSummary } from '@skald-scan/shared'
-import { ChapterStatus } from '@skald-scan/shared'
+import { ChapterStatus, pageUrl } from '@skald-scan/shared'
 
 const open = defineModel<boolean>('open', { required: true })
 
@@ -108,7 +108,13 @@ const pageUrls = computed(() => {
   if (!selectedChapter.value) return []
   const ch = selectedChapter.value
   return Array.from({ length: ch.pagesCount }, (_, i) =>
-    `/api/manga/${props.mangaId}/chapters/${ch.id}/pages/${i + 1}?w=800`
+    pageUrl({
+      mangaId: props.mangaId,
+      chapterId: ch.id,
+      page: i + 1,
+      via: 'dashboard',
+      w: 800
+    })
   )
 })
 

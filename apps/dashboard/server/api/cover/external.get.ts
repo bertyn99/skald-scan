@@ -3,10 +3,12 @@ import { createError, defineEventHandler } from 'h3'
 import {
   externalCoverNegativeResponseHeaders,
   externalCoverResponseHeaders,
-  fetchExternalCover,
+  fetchExternalCover
+} from '../../utils/cover'
+import {
   isAllowedExternalCoverUrl,
   normalizeExternalCoverUrl
-} from '../../utils/cover'
+} from '../../utils/media-ssrf'
 import { readEventQuery } from '../../utils/storage'
 
 export default defineEventHandler(async (event) => {

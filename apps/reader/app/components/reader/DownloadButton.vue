@@ -36,6 +36,8 @@
 </template>
 
 <script setup lang="ts">
+import { dashboardApi } from '~/utils/dashboardApi'
+
 const props = withDefaults(defineProps<{
   mangaId: string
   chapterId: string
@@ -72,7 +74,7 @@ async function download() {
 
   downloading.value = true
   try {
-    const response = await fetch(`/api/proxy/manga/${props.mangaId}/chapters/${props.chapterId}/download`)
+    const response = await fetch(dashboardApi(`/manga/${props.mangaId}/chapters/${props.chapterId}/download`))
     if (!response.ok) throw new Error('Download failed')
 
     const blob = await response.blob()

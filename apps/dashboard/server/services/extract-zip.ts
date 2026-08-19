@@ -6,7 +6,7 @@ import { findAvailableSibling } from '../queries/chapters'
 import { type D1Binding, useDrizzle } from '../utils/drizzle'
 import { logger } from '../utils/logger'
 import { decideChapterSlot } from '../utils/chapter-slot'
-import { storePageVariants } from '../utils/image-transform'
+import { storePageVariants } from '../utils/media-image'
 import {
   getMediaCdnPublicOrigin,
   purgeChapterPageMediaEdgeCache

@@ -214,6 +214,7 @@ definePageMeta({ layout: 'admin', middleware: 'admin' })
 useHead({ title: 'Sources — Skald Scan Dashboard' })
 
 const toast = useToast()
+const mangaOps = useMangaOps()
 
 const discoveryMangaId = ref('')
 const discovering = ref(false)
@@ -225,7 +226,7 @@ async function runDiscovery() {
   discovering.value = true
   discoveryResult.value = null
   try {
-    const res = await $fetch<{ jobId: string }>(`/api/manga/${mangaId}/fallback`, { method: 'POST' })
+    const res = await mangaOps.startFallback(mangaId)
     discoveryResult.value = {
       title: 'Discovery started',
       message: `Job ${res.jobId} is searching for alternative sources. Check the manga detail page for results.`,

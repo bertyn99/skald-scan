@@ -378,6 +378,39 @@ describe('storage + manga APIs', () => {
     })
     expect(storage.get).not.toHaveBeenCalled()
   })
+
+  it('does not redirect to upstream imageUrl when the R2 object is missing', async () => {
+    const db = createDatabaseBinding([
+      { firstResult: { id: 'm1' } },
+      {
+        firstResult: {
+          r2Key: 'manga/m1/chapters/c1/pages/1.webp',
+          imageUrl: 'https://cdn.example.com/page.jpg'
+        }
+      }
+    ])
+
+    const storage = createStorageBinding({
+      get: vi.fn().mockResolvedValue(null)
+    })
+
+    const event = createEvent<Parameters<typeof pageGetHandler>[0]>({
+      env: {
+        DB: db,
+        STORAGE: storage
+      },
+      params: {
+        mangaId: 'm1',
+        chapterId: 'c1',
+        pageId: '1'
+      }
+    })
+
+    await expect(pageGetHandler(event)).rejects.toMatchObject({
+      statusCode: 404,
+      statusMessage: 'Page image not found'
+    })
+  })
 })
 
 type MockPrepared = {

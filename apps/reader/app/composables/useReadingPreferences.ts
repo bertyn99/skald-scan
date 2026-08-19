@@ -1,6 +1,8 @@
 import { ReadingMode, ImageQuality } from '@skald-scan/shared'
 import type { ReadingPreference } from '@skald-scan/shared'
 
+import { dashboardApi } from '~/utils/dashboardApi'
+
 interface EffectivePrefs {
   readingMode: ReadingMode
   quality: ImageQuality
@@ -26,7 +28,7 @@ const GUEST_KEY = 'skald-reading-prefs'
  */
 export function useReadingPreferences(mangaId?: () => string) {
   const { authedFetch } = useAuthedFetch()
-  const token = useState<string | null>('auth-token')
+  const { requireMember } = useMemberAccess()
 
   const globalPrefs = useState<ReadingPreference | null>('reading-prefs-global', () => null)
   const seriesOverrides = useState<Record<string, ReadingPreference>>('reading-prefs-series', () => ({}))
@@ -56,7 +58,7 @@ export function useReadingPreferences(mangaId?: () => string) {
     loading.value = true
 
     // Guest — restore from localStorage
-    if (!token.value) {
+    if (!requireMember()) {
       try {
         const stored = localStorage.getItem(GUEST_KEY)
         if (stored) {
@@ -122,7 +124,7 @@ export function useReadingPreferences(mangaId?: () => string) {
     }
 
     // Guest — localStorage (single object, no per-series)
-    if (!token.value) {
+    if (!requireMember()) {
       try {
         localStorage.setItem(GUEST_KEY, JSON.stringify(next))
         globalPrefs.value = {
@@ -178,7 +180,7 @@ export function useReadingPreferences(mangaId?: () => string) {
 
   async function deleteSeriesPrefs() {
     const id = mId.value
-    if (!id || !token.value) return
+    if (!id || !requireMember()) return
 
     try {
       await authedFetch(

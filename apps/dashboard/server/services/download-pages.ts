@@ -12,7 +12,7 @@ import {
   createSourceRateLimitStore,
   handleSourceRateLimitResponse
 } from '../utils/source-rate-limit'
-import { storePageVariants } from '../utils/image-transform'
+import { storePageVariants } from '../utils/media-image'
 import {
   getMediaCdnPublicOrigin,
   purgeChapterPageMediaEdgeCache

@@ -1,6 +1,8 @@
 import { Language, isLanguageCode, parseAcceptLanguage } from '@skald-scan/shared'
 import { readonly } from 'vue'
 
+import { dashboardApi } from '~/utils/dashboardApi'
+
 // Single source of truth for the reader's preferred manga language.
 //
 // Resolution priority on init():
@@ -31,16 +33,16 @@ export function useReaderLanguage() {
 
     // Nuxt composables must be called before the first await in this function.
     const cookie = useCookie<string | null>(COOKIE_NAME)
-    const token = useState<string | null>('auth-token')
+    const { requireMember, authHeaders } = useMemberAccess()
     const headers = useRequestHeaders(['accept-language'])
 
     // Authenticated users: always fetch the profile so a preference change
     // on another device wins over a stale local cookie.
-    if (token.value) {
+    if (requireMember()) {
       try {
         const me = await $fetch<{ preferredLanguage?: string | null }>(
-          '/api/proxy/users/me',
-          { headers: { Authorization: `Bearer ${token.value}` } }
+          dashboardApi('/users/me'),
+          { headers: authHeaders.value }
         ).catch(() => null)
         if (me?.preferredLanguage && isLanguageCode(me.preferredLanguage)) {
           language.value = me.preferredLanguage
@@ -81,11 +83,11 @@ export function useReaderLanguage() {
 
     // Best-effort persist to the user profile. Anonymous users keep the cookie
     // as the source of truth on next load. Network errors are swallowed.
-    const token = useState<string | null>('auth-token')
-    if (token.value) {
-      await $fetch('/api/proxy/users/me/preferences', {
+    const { requireMember, authHeaders } = useMemberAccess()
+    if (requireMember()) {
+      await $fetch(dashboardApi('/users/me/preferences'), {
         method: 'PUT',
-        headers: { Authorization: `Bearer ${token.value}` },
+        headers: authHeaders.value,
         body: { language: next }
       }).catch(() => {})
     }

@@ -73,6 +73,8 @@
 <script setup lang="ts">
 import type { MyLibraryResponse } from '@skald-scan/shared'
 
+definePageMeta({ memberAccess: 'requireMember' })
+
 useSeoMeta({
   title: 'Library',
   description: 'Your Library on Skald Scan.',
@@ -81,7 +83,7 @@ useSeoMeta({
 })
 
 const { loggedIn } = useAuthSession()
-const { authHeaders } = useAuthedFetch()
+const catalog = useMemberCatalog()
 const { language, init } = useReaderLanguage()
 await init()
 
@@ -108,10 +110,7 @@ async function loadLibrary() {
   pending.value = true
   error.value = false
   try {
-    const data = await $fetch<MyLibraryResponse>(dashboardApi('/my-library'), {
-      query: listQuery.value,
-      headers: authHeaders.value
-    })
+    const data = await catalog.listLibrary(listQuery.value) as MyLibraryResponse
     mangaList.value = data.manga
   } catch {
     error.value = true

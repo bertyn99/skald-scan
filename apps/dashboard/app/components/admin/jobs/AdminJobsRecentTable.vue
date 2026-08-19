@@ -30,6 +30,7 @@ const UIcon = resolveComponent('UIcon')
 const NuxtLink = resolveComponent('NuxtLink')
 
 const toast = useToast()
+const mangaOps = useMangaOps()
 
 const queueFilter = ref<JobQueueFilter>('all')
 const statusFilter = ref<JobStatusFilter>('all')
@@ -77,9 +78,7 @@ async function confirmCancelJob() {
   cancellingJobId.value = jobId
 
   try {
-    const result = await $fetch<{
-      chapterReleased: boolean
-    }>(`/api/admin/jobs/${jobId}/cancel`, { method: 'POST' })
+    const result = await mangaOps.cancelJob(jobId)
 
     toast.add({
       title: 'Job stopped',
