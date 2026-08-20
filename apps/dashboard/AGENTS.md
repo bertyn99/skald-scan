@@ -8,6 +8,8 @@ Admin + auth app. Owns every write path and the entire multi-source sync pipelin
 server/api/
   auth/[...].ts                 Better Auth catch-all handler. Bypassed by middleware.
   admin/                        requireAdminRole gated. stats/, users/, jobs/, sources/health.
+                                seed-admin.post.ts runs Nitro task `seed-admin` (unauthenticated in
+                                local dev; production allows bootstrap only while no enabled admin exists).
   manga/                        CRUD + chapters + pages + cover + sources + fallback. Writes gated.
   mangadex/                     search.get.ts (public MangaDex search only).
   sources/                      search.get.ts, import.post.ts (multi-source import).
@@ -25,7 +27,8 @@ server/queries/                 All Drizzle access. Handlers/services call these
   library.ts / progress.ts / preferences.ts
   popularity.ts / taxonomy.ts / engagement.ts
 server/services/                Queue worker implementations. Each checks processed_jobs for idempotency.
-server/tasks/                   Nitro tasks: sync-chapters (scheduled cron), seed-admin.
+server/tasks/                   Nitro tasks: sync-chapters (scheduled cron), seed-admin
+                                (invoked only by POST /api/admin/seed-admin — not scheduled).
 server/utils/storage.ts         Binding accessors + auth gates + readEventBody/Query/Param. USE THESE.
 server/utils/sources.ts         getSources() singleton (`createSources()`). sourceDescriptor / isContentSource / requireRegisteredSource.
                                 Worker routes must use these — never createSources() in a handler.
@@ -37,7 +40,7 @@ lib/auth.ts                     Browser Better Auth client (basePath: '/api/auth
 
 ## Contracts an agent dropped here must follow
 
-**Query layer**: Drizzle lives in `server/queries/`. Catalog/library stay SQL-builder (ADR 0002). Auth **reads** use v1 RQB: `db.query.users.findFirst({ where: { email } })` — not `where: eq(users.email, …)` on `db.query`. SQLite selects still terminate with `.get()` / `.all()`; inserts that need a row use `.returning()`.
+**Query layer**: Drizzle lives in `server/queries/`. Catalog/library stay SQL-builder (ADR 0002). Catalog visibility layers (`guestCatalog` / `memberEngage` / `admin`) live in `server/utils/catalog-visibility.ts` — Like/Library must not use a weaker gate than Guest Catalog. Auth **reads** use v1 RQB: `db.query.users.findFirst({ where: { email } })` — not `where: eq(users.email, …)` on `db.query`. SQLite selects still terminate with `.get()` / `.all()`; inserts that need a row use `.returning()`.
 
 **Never reach into `event.context.cloudflare.env.X` directly.** Go through `server/utils/storage.ts`:
 

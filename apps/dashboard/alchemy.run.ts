@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 
 import { INFRA_STACK, InfraId } from '../../infra/ids.ts'
 import { stackOptions } from '../../infra/options.ts'
+import { Queues } from '../../infra/Queues.ts'
 import { Infra } from '../../infra/Stack.ts'
 import { Dashboard } from './Stack.ts'
 
@@ -24,10 +25,23 @@ export default Dashboard.make(
     const db = yield* Cloudflare.D1.Database.ref(InfraId.db, { stack: INFRA_STACK })
     const storage = yield* Cloudflare.R2.Bucket.ref(InfraId.storage, { stack: INFRA_STACK })
     const cache = yield* Cloudflare.KV.Namespace.ref(InfraId.cache, { stack: INFRA_STACK })
-    const syncQueue = yield* Cloudflare.Queues.Queue.ref(InfraId.syncControlQueue, { stack: INFRA_STACK })
-    const syncDlq = yield* Cloudflare.Queues.Queue.ref(InfraId.syncControlDlq, { stack: INFRA_STACK })
-    const syncDownloadQueue = yield* Cloudflare.Queues.Queue.ref(InfraId.syncDownloadQueue, { stack: INFRA_STACK })
-    const syncDownloadDlq = yield* Cloudflare.Queues.Queue.ref(InfraId.syncDownloadDlq, { stack: INFRA_STACK })
+
+    // alchemy dev: Queue.ref() resolves live infra queue IDs, which Alchemy
+    // treats as Alchemy.remote(). Cloudflare preview sessions cannot produce
+    // to a live queue, so mint local simulators instead of binding the live ones.
+    const {
+      syncControlQueue: syncQueue,
+      syncControlDlq: syncDlq,
+      syncDownloadQueue,
+      syncDownloadDlq
+    } = isDev
+      ? yield* Queues
+      : {
+          syncControlQueue: yield* Cloudflare.Queues.Queue.ref(InfraId.syncControlQueue, { stack: INFRA_STACK }),
+          syncControlDlq: yield* Cloudflare.Queues.Queue.ref(InfraId.syncControlDlq, { stack: INFRA_STACK }),
+          syncDownloadQueue: yield* Cloudflare.Queues.Queue.ref(InfraId.syncDownloadQueue, { stack: INFRA_STACK }),
+          syncDownloadDlq: yield* Cloudflare.Queues.Queue.ref(InfraId.syncDownloadDlq, { stack: INFRA_STACK })
+        }
 
     const isProd = stage === 'prod'
 
@@ -60,16 +74,32 @@ export default Dashboard.make(
       name: `skald-scan-${stage}-dashboard`,
       rootDir,
       limits: { cpuMs: 300_000 },
-      ...(isProd
-        ? {
-            domain: 'admin.skaldscan.com',
-            nuxt: {
+      // `alchemy dev` has no `--port`. This is the public URL (proxy).
+      // https://alchemy.run/cloudflare/frontend/nuxt/#local-dev
+      dev: {
+        host: 'localhost',
+        port: 3000,
+        strictPort: true
+      },
+      nuxt: {
+        // https://nuxt.com/docs/4.x/api/nuxt-config#devserver
+        devServer: {
+          host: 'localhost',
+          port: 3000
+        },
+        ...(isProd
+          ? {
               runtimeConfig: {
                 public: {
                   dashboardUrl
                 }
               }
             }
+          : {})
+      },
+      ...(isProd
+        ? {
+            domain: 'admin.skaldscan.com'
           }
         : {}),
       env: {

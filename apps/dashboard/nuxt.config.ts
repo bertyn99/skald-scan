@@ -6,6 +6,12 @@ export default defineNuxtConfig({
     enabled: true
   },
 
+  // Public origin for `nuxt dev` / `dev:local`. Alchemy still proxies 3000.
+  devServer: {
+    host: 'localhost',
+    port: 3000
+  },
+
   css: ['~/assets/css/main.css'],
 
   colorMode: {
@@ -72,12 +78,6 @@ export default defineNuxtConfig({
         '@jsquash/resize',
         '@jsquash/webp'
       ]
-    }
-  },
-
-  typescript: {
-    tsConfig: {
-      include: ['server/types/wasm.d.ts']
     }
   },
 

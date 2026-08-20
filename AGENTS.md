@@ -84,6 +84,7 @@ pnpm deploy:github    # stacks/github.ts → CLOUDFLARE_API_TOKEN + CLOUDFLARE_A
 Deploy secrets for dashboard: `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `READER_URL`, `SEED_ADMIN_*` (see `.env.example`).
 
 **Queue binding**: production code uses `SYNC_QUEUE` via `getSyncQueueFromEvent` / `dispatchSyncQueueMessage`.
+`alchemy dev` must not `Queue.ref` live infra queues — Cloudflare preview sessions cannot produce to a live queue. Dashboard mints local simulators when `ALCHEMY_DEV` is set.
 
 **Queue handler**: `server/plugins/queue-handler.ts` handles `import-manga`, `sync-chapters`, `download-pages`, `extract-zip`, and `resolve-fallback`. Dev inline processing is in `server/utils/sync-queue.ts` via `dispatchSyncQueueMessage`.
 
@@ -172,8 +173,10 @@ and sync-range call this — do not copy sibling-Available or takeover checks.
 Available-sibling SQL is `findAvailableSibling` in `server/queries/chapters.ts`.
 
 Catalog queries (`server/queries/catalog.ts`): list/search/detail take audience + status/genre/search.
-Handlers must not assemble `catalogVisibilityFilters` / genre SQL. Discover applies audience inside
-`listDiscoverManga`. Import-resolution lookups live in `queries/sources` and `queries/manga`.
+Handlers must not assemble `catalogLayerFilters` / genre SQL. Layers: `guestCatalog` · `memberEngage` · `admin`
+(`catalog-visibility.ts`). Discover uses `catalogConfidenceFilter()` — do not inline `likeCount + libraryCount >= 3`.
+Like/Library writes use `assertEngageableManga` (memberEngage). `listDiscoverManga` applies Guest Catalog inside.
+Import-resolution lookups live in `queries/sources` and `queries/manga`.
 
 Source sync status (`sourceSyncPhasePatch` / `markSourceSyncing` / `markSourceIdle` / `markSourceError`
 in `server/utils/source-sync-phase.ts`): Idle = no Sync Job in flight; Syncing = Sync Job in flight

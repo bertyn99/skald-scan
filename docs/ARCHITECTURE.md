@@ -129,7 +129,7 @@ Every worker checks `processedJobs` table for idempotency via `claimQueueJob` / 
 1. **Middleware** (`server/middleware/auth.ts`) runs on every request except `/api/auth/**`. Creates Better Auth instance via `getAuthFromEvent`, resolves session from headers/cookies.
 2. **Better Auth** (`server/utils/auth.ts`) uses Drizzle adapter against shared `users/sessions/accounts/verifications` tables when `env.DB` is present; falls back to in-memory adapter for tests. Supports email/password + Bearer token plugin. Custom fields: `role` (admin/reader), `preferredLanguage`.
 3. **Client** (`lib/auth.ts`) builds Better Auth browser client with `basePath: '/api/auth'`.
-4. **Seed admin** (`server/seed/seed-admin.ts`): Nitro task `seed-admin` bootstraps admin from `SEED_ADMIN_*` env vars.
+4. **Seed admin** (`server/seed/seed-admin.ts`): `POST /api/admin/seed-admin` runs Nitro task `seed-admin` (`SEED_ADMIN_*` or JSON body). Unauthenticated bootstrap only while no enabled admin exists.
 
 #### UI structure
 

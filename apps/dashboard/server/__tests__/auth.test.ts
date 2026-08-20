@@ -41,6 +41,12 @@ describe('auth scaffold', () => {
 
     expect(httpAuth.options.advanced?.defaultCookieAttributes?.secure).toBe(false)
     expect(httpsAuth.options.advanced?.defaultCookieAttributes?.secure).toBe(true)
+    expect(httpAuth.options.trustedOrigins).toEqual(expect.arrayContaining([
+      'http://localhost:3000',
+      'http://127.0.0.1:3000',
+      'http://localhost:3001'
+    ]))
+    expect(httpsAuth.options.trustedOrigins).not.toContain('http://localhost:3000')
   })
 
   it('exports auth catch-all route handler as event handler function', () => {
