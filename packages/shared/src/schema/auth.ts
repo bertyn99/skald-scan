@@ -1,4 +1,4 @@
-import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
 
 import { UserRole } from '../constants'
 
@@ -29,6 +29,9 @@ export const accounts = sqliteTable('accounts', {
   userId: text('user_id')
     .notNull()
     .references(() => users.id, { onDelete: 'cascade' }),
+  // Better Auth 1.7 keys credential/OAuth rows on (issuer, accountId).
+  // Email/password uses the synthetic `local:credential` issuer.
+  issuer: text('issuer').notNull(),
   accessToken: text('access_token'),
   refreshToken: text('refresh_token'),
   idToken: text('id_token'),
@@ -38,7 +41,11 @@ export const accounts = sqliteTable('accounts', {
   password: text('password'),
   createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().$defaultFn(now),
   updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull().$defaultFn(now).$onUpdate(now)
-})
+},
+  (table) => [
+    uniqueIndex('accounts_issuer_account_id_uidx').on(table.issuer, table.accountId)
+  ]
+)
 
 export const verifications = sqliteTable('verifications', {
   id: text('id').primaryKey(),
