@@ -14,9 +14,9 @@ skald-scan/
 │   ├── sources/            @skald-scan/sources: 13-provider manga source library with orchestrator.
 │   └── tmp/                Gitignored reference clones (consumet.ts). Not tracked, not imported.
 ├── docs/                   This file.
-├── infra/                  Alchemy v2 resource units + typed `Infra` handle.
-├── alchemy.run.ts          `Infra.make` composition root.
-├── turbo.json              Task pipeline (build, lint, test, typecheck, deploy, destroy).
+├── infra/                  Alchemy units + one-shot `infra/stacks/github.ts` (CI credentials).
+├── alchemy.run.ts          Composition root for the single `skald-scan` stack.
+├── turbo.json              Task pipeline (build, lint, test, typecheck).
 └── package.json            pnpm workspaces + catalog versions.
 ```
 
@@ -235,7 +235,7 @@ Split into 4 modules in `src/schema/`:
 
 **FTS5**: `manga_fts` and `manga_translations_fts` are manual virtual tables with triggers. NOT managed by drizzle-kit.
 
-**Migrations**: `pnpm --filter @skald-scan/shared generate`. Output in `packages/shared/drizzle/`. Committed `0000`…`0008`. Alchemy applies on `deploy:infra`.
+**Migrations**: `pnpm --filter @skald-scan/shared generate`. Output in `packages/shared/drizzle/`. Alchemy applies `packages/shared/drizzle-d1/` on `pnpm deploy` / `pnpm dev`.
 
 #### Constants & enums
 
@@ -273,9 +273,9 @@ See [`packages/sources/README.md`](../packages/sources/README.md) for full provi
 
 ## Alchemy / Cloudflare infrastructure
 
-### `infra/` + `alchemy.run.ts` — resource provisioning
+### `infra/` + `alchemy.run.ts` — one stack
 
-Stack: `skald-scan-infra` (Alchemy v2 typed handle `Infra`). `alchemy.run.ts` is `Infra.make`; resources live in `infra/`. Dashboard `yield* Infra` then `Resource.ref`. Reader `yield* Dashboard` for the admin URL.
+Stack: `skald-scan`. `alchemy.run.ts` is the composition root; `infra/` holds D1, R2, KV, queues, the dashboard Worker (bindings + queue consumers), and the reader Worker (URL only). `alchemy dev` emulates D1/R2/KV/queues locally — do not `.ref()` live resources.
 
 | Binding | Resource | Name pattern | Used by |
 |---------|----------|--------------|---------|
@@ -304,26 +304,21 @@ D1 migrations applied automatically from `packages/shared/drizzle-d1` on deploy 
 | Task | dependsOn | Cached | Persistent | Outputs |
 |------|-----------|--------|------------|---------|
 | `build` | `^build` | yes | — | `.nuxt/**`, `.output/**`, `dist/**` |
-| `dev` | — | no | yes | — |
 | `lint` | `^build` | yes | — | — |
 | `test` | `^build` | yes | — | — |
 | `typecheck` | `^build` | yes | — | — |
-| `deploy` | `^deploy` | no | — | — |
-| `destroy` | `reader#destroy` → `dashboard#destroy` | no | — | — |
 
 ### Commands
 
 ```bash
 pnpm install          # also runs nuxt prepare in each app (postinstall)
-pnpm dev              # turbo dev → dashboard :3000, reader :3001
+pnpm dev              # alchemy dev → local D1/R2/KV/queues + dashboard :3000 + reader :3001
 pnpm build            # turbo build
 pnpm typecheck        # turbo typecheck — run before lint
 pnpm lint             # turbo lint (apps only; shared/sources have no lint script)
 pnpm test             # turbo test — vitest run, non-watch
-pnpm deploy:infra     # alchemy.run.ts → D1, R2, KV, Queues + migrations (--stage bertyn)
-pnpm deploy:apps      # turbo deploy → alchemy deploy alchemy.run.ts in each app
-pnpm deploy           # deploy:infra then deploy:apps
-pnpm destroy          # apps first (reader → dashboard), then infra
+pnpm deploy           # one stack (--stage prod by default)
+pnpm destroy          # deletes D1/R2/KV/queues and both Workers
 ```
 
 CI (`.github/workflows/ci.yml`) runs `lint`, `typecheck`, and `test`. Node 22, pnpm cached. Deploy is `.github/workflows/deploy.yml`: `main` → `--stage prod`, PRs into `main` → `--stage preview`.

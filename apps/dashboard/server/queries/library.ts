@@ -10,7 +10,7 @@ import {
   type InsertCollection,
   type Manga
 } from '@skald-scan/shared'
-import { and, asc, count, desc, eq, isNull, or, sql, type SQL } from 'drizzle-orm'
+import { and, asc, count, desc, eq, isNull, sql, type SQL } from 'drizzle-orm'
 
 import { resolvedCatalogTitle, type CatalogListRow } from './catalog'
 import type { CatalogListSort } from '../utils/catalog-list'
@@ -21,6 +21,10 @@ export type UserCollectionRow = Pick<Collection, 'id' | 'name' | 'description' |
 export type CollectionMangaRow = Pick<Manga, 'id' | 'title' | 'coverUrl' | 'status'>
 
 export type LibraryListRow = CatalogListRow
+
+export function libraryCollectionFilter(): SQL {
+  return sql`(${collections.kind} = ${CollectionKind.Library} OR lower(${collections.name}) = ${LIBRARY_COLLECTION_NAME.toLowerCase()})`
+}
 
 function myLibraryOrderBy(
   sort: CatalogListSort,
@@ -52,10 +56,7 @@ export async function ensureUserLibraryCollection(
     .from(collections)
     .where(and(
       eq(collections.userId, userId),
-      or(
-        eq(collections.kind, CollectionKind.Library),
-        eq(collections.name, LIBRARY_COLLECTION_NAME)
-      )
+      libraryCollectionFilter()
     ))
     .get()
 

@@ -11,7 +11,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
-DEFAULT_GLOB="$ROOT/.alchemy/miniflare/v3/d1/miniflare-D1DatabaseObject/*.sqlite"
+DEFAULT_GLOB="$ROOT/.alchemy/local/d1/cloudflare-runtime-D1DatabaseObject/*.sqlite"
+LEGACY_GLOB="$ROOT/.alchemy/miniflare/v3/d1/miniflare-D1DatabaseObject/*.sqlite"
 
 resolve_db() {
   if [[ "${1:-}" == "--" ]]; then
@@ -26,6 +27,12 @@ resolve_db() {
     [[ "$(basename "$file")" == "metadata.sqlite" ]] && continue
     candidates+=("$file")
   done < <(compgen -G "$DEFAULT_GLOB" || true)
+  if [[ ${#candidates[@]} -eq 0 ]]; then
+    while IFS= read -r file; do
+      [[ "$(basename "$file")" == "metadata.sqlite" ]] && continue
+      candidates+=("$file")
+    done < <(compgen -G "$LEGACY_GLOB" || true)
+  fi
   if [[ ${#candidates[@]} -eq 0 ]]; then
     echo "No local D1 database found under $DEFAULT_GLOB" >&2
     echo "Pass the path explicitly: pnpm db:repair:fts -- /path/to/db.sqlite" >&2

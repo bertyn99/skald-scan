@@ -5,7 +5,7 @@ import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
 import * as Redacted from 'effect/Redacted'
 
-import { GITHUB_OWNER, GITHUB_REPOSITORY } from '../infra/github-repo.ts'
+import { GITHUB_OWNER, GITHUB_REPOSITORY } from '../github-repo.ts'
 
 /**
  * One-shot CI credential stack (Alchemy Cloudflare tutorial part 5).

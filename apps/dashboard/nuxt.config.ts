@@ -43,8 +43,8 @@ export default defineNuxtConfig({
 
   compatibilityDate: '2026-04-24',
 
+  // Do not set nitro.preset — Cloudflare.Website.Nuxt owns cloudflare_module.
   nitro: {
-    preset: 'cloudflare_module',
     experimental: {
       tasks: true,
       wasm: true

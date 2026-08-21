@@ -1,6 +1,6 @@
 -- One-time repair: sync d1_migrations with an existing schema so Alchemy deploy can continue.
 -- Only run if schema is already at 0008 (sync_priority column on manga_sources).
--- Then: pnpm deploy:infra --profile bertyn
+-- Then: pnpm deploy --profile bertyn
 
 DELETE FROM d1_migrations;
 

@@ -8,6 +8,7 @@ import {
 import { asc, desc, sql, type SQL } from 'drizzle-orm'
 
 import { countGenreInventory, listDiscoverManga } from '../queries/taxonomy'
+import { catalogConfidenceFilter } from '../utils/catalog-visibility'
 import type { DrizzleD1Database } from '../utils/drizzle'
 
 const POPULAR_LIMIT = 12
@@ -73,7 +74,7 @@ export async function buildDiscoverFeed(
   const popularGated = (await listDiscoverManga(db, {
     lang,
     audience: DISCOVER_AUDIENCE,
-    extraFilters: [sql`(${manga.likeCount} + ${manga.libraryCount}) >= 3`],
+    extraFilters: [catalogConfidenceFilter()],
     orderBy: popularityOrder,
     limit: POPULAR_LIMIT
   })).map(mapDiscoverRow)

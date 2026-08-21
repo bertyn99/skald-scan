@@ -10,7 +10,7 @@ How skald-scan uses Cloudflare Queues for the manga sync pipeline. Complements [
 
 ### Provisioning (root IaC)
 
-`alchemy.run.ts` provisions four queues per stage (control + download, each with a DLQ):
+`infra/Queues.ts` provisions four queues per stage (control + download, each with a DLQ):
 
 | Logical ID | Cloudflare name | Role |
 |---|---|---|
@@ -30,7 +30,7 @@ const syncControlQueue = yield* Cloudflare.Queues.Queue("skald-sync-control-queu
 
 ### Dashboard consumer config
 
-`apps/dashboard/alchemy.run.ts` registers `Cloudflare.Queues.Consumer` resources on the Nuxt Worker (`deadLetterQueue` is the DLQ name):
+`infra/Dashboard.ts` registers `Cloudflare.Queues.Consumer` resources on the dashboard Nuxt Worker (`deadLetterQueue` is the DLQ name):
 
 ```ts
 yield* Cloudflare.Queues.Consumer("sync-control-consumer", {
@@ -348,7 +348,7 @@ Fallback sources (`sync_priority = null`) are **excluded** from cron.
 1. **Raise `maxConcurrency`** to 15–25 unless source 429s prove problematic
 2. **Throttle fan-out** — batched `send` instead of unbounded `Promise.all` in `sync-chapters`
 3. **Parallel page fetch** within `download-pages` (cap 3–5 per source)
-4. **Increase Worker `cpuMs`** to 300,000 for dashboard consumer (already set in `apps/dashboard/alchemy.run.ts`)
+4. **Increase Worker `cpuMs`** to 300,000 for dashboard consumer (already set in `infra/Dashboard.ts`)
 5. **Split `download-pages`** — per-page or 5-page batch messages for better retry granularity
 6. **Per-source rate limits** — KV or DO backoff per `sourceId`
 7. **Fix DLQ behavior** before raising retries — stop acking terminal failures
@@ -418,8 +418,8 @@ Control vs download is already provisioned (`sync-control-queue` + `sync-downloa
 
 | Concern | Path |
 |---|---|
-| Queue provisioning | `alchemy.run.ts` |
-| Consumer binding | `apps/dashboard/alchemy.run.ts` |
+| Queue provisioning | `infra/Queues.ts` |
+| Consumer binding | `infra/Dashboard.ts` |
 | Consumer hook | `server/plugins/queue-handler.ts` |
 | Message types + idempotency | `server/utils/storage.ts` |
 | Dev inline dispatch | `server/utils/sync-queue.ts` |

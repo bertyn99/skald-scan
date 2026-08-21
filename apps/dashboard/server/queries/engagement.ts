@@ -2,38 +2,17 @@ import type { BatchItem } from 'drizzle-orm/batch'
 import {
   collectionManga,
   collections,
-  CollectionKind,
   manga,
   mangaLikes,
   type CollectionManga,
   type InsertCollectionManga,
   type InsertMangaLike,
-  type Manga,
   type MangaLike
 } from '@skald-scan/shared'
-import { and, eq, gt, inArray, isNull, sql } from 'drizzle-orm'
+import { and, eq, gt, inArray, sql } from 'drizzle-orm'
 
+import { libraryCollectionFilter } from './library'
 import type { DrizzleD1Database } from '../utils/drizzle'
-
-const libraryFilter = sql`(${collections.kind} = ${CollectionKind.Library} OR lower(${collections.name}) = 'library')`
-
-export type EngageableMangaRow = Pick<Manga, 'id' | 'published' | 'mergedIntoId' | 'deletedAt'>
-
-export async function getEngageableMangaRow(
-  db: DrizzleD1Database,
-  mangaId: string
-): Promise<EngageableMangaRow | null> {
-  const row = await db.select({
-    id: manga.id,
-    published: manga.published,
-    mergedIntoId: manga.mergedIntoId,
-    deletedAt: manga.deletedAt
-  })
-    .from(manga)
-    .where(and(eq(manga.id, mangaId), isNull(manga.deletedAt)))
-    .get()
-  return row ?? null
-}
 
 export async function getUserLikeRow(
   db: DrizzleD1Database,
@@ -170,14 +149,14 @@ export async function countEngagementCounters(
     db.select({ count: sql<number>`count(*)` })
       .from(collectionManga)
       .innerJoin(collections, eq(collections.id, collectionManga.collectionId))
-      .where(and(eq(collectionManga.mangaId, mangaId), libraryFilter)),
+      .where(and(eq(collectionManga.mangaId, mangaId), libraryCollectionFilter())),
     db.select({ count: sql<number>`count(distinct ${mangaLikes.userId})` })
       .from(mangaLikes)
       .innerJoin(collectionManga, eq(collectionManga.mangaId, mangaLikes.mangaId))
       .innerJoin(collections, eq(collections.id, collectionManga.collectionId))
       .where(and(
         eq(mangaLikes.mangaId, mangaId),
-        libraryFilter,
+        libraryCollectionFilter(),
         eq(collections.userId, mangaLikes.userId)
       ))
   ] as unknown as [BatchItem<'sqlite'>, BatchItem<'sqlite'>, BatchItem<'sqlite'>])
@@ -207,7 +186,7 @@ export async function countTrending7dForManga(
       .where(and(
         eq(collectionManga.mangaId, mangaId),
         gt(collectionManga.addedAt, cutoff),
-        libraryFilter
+        libraryCollectionFilter()
       )),
     db.select({ count: sql<number>`count(distinct ${mangaLikes.userId})` })
       .from(mangaLikes)
@@ -216,7 +195,7 @@ export async function countTrending7dForManga(
       .where(and(
         eq(mangaLikes.mangaId, mangaId),
         gt(mangaLikes.createdAt, cutoff),
-        libraryFilter,
+        libraryCollectionFilter(),
         eq(collections.userId, mangaLikes.userId)
       ))
   ] as unknown as [BatchItem<'sqlite'>, BatchItem<'sqlite'>, BatchItem<'sqlite'>])
@@ -264,7 +243,7 @@ export async function listLibraryAdds7dByManga(
     .innerJoin(collections, eq(collections.id, collectionManga.collectionId))
     .where(and(
       gt(collectionManga.addedAt, new Date(cutoffMs)),
-      libraryFilter
+      libraryCollectionFilter()
     ))
     .groupBy(collectionManga.mangaId)
     .all()
@@ -291,7 +270,7 @@ export async function listOverlap7dByManga(
     ))
     .where(and(
       gt(mangaLikes.createdAt, new Date(cutoffMs)),
-      libraryFilter
+      libraryCollectionFilter()
     ))
     .groupBy(mangaLikes.mangaId)
     .all()

@@ -2,7 +2,7 @@ import { chapters, manga, mangaTranslations, type Manga } from '@skald-scan/shar
 import { and, asc, count, desc, eq, sql, type SQL } from 'drizzle-orm'
 
 import { catalogGenreFilter, type CatalogListSort } from '../utils/catalog-list'
-import { catalogVisibilityFilters } from '../utils/catalog-visibility'
+import { catalogLayerFilters } from '../utils/catalog-visibility'
 import type { DrizzleD1Database } from '../utils/drizzle'
 import type { CatalogAudience } from '../utils/nitro-cache'
 
@@ -60,9 +60,9 @@ function translationsJoin(lang: string) {
 }
 
 function catalogQueryFilters(query: CatalogQuery): SQL[] {
-  const filters = catalogVisibilityFilters(
-    query.audience === 'admin',
-    query.confidenceGate ?? false
+  const filters = catalogLayerFilters(
+    query.audience === 'admin' ? 'admin' : 'guestCatalog',
+    { confidence: query.confidenceGate ?? false }
   )
   if (query.status) {
     filters.push(eq(manga.status, query.status))

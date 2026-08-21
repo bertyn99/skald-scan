@@ -14,30 +14,33 @@ apps/reader        End-user reader (port 3001). Client auth via Bearer; proxies 
 packages/shared    @skald-scan/shared: Drizzle schema, enums, types. Source-of-truth for the DB.
 packages/sources   @skald-scan/sources: Multi-source manga provider library (13 providers + fallback orchestrator). Standalone.
 packages/tmp       Gitignored reference clones (consumet.ts). Not tracked, not imported by app code.
-infra/             Alchemy v2 resource units + typed `Infra` stack handle. Composition root is alchemy.run.ts.
-stacks/            One-shot Alchemy stacks (GitHub CI credentials). Not part of turbo deploy.
-alchemy.run.ts     Infra Stack (`Infra.make`). Dashboard `yield* Infra` then `Resource.ref` for bindings; reader `yield* Dashboard` for the admin URL.
+infra/             Alchemy units (D1, R2, KV, queues, dashboard, reader) + one-shot `infra/stacks/github.ts` CI credentials.
+alchemy.run.ts     Composition root for the single `skald-scan` stack.
 ```
 
 Both shared packages are consumed as `workspace:*` and their `main`/`exports` point **directly at `src/`** (no build step for local dev). `packages/sources` is fully standalone — it does NOT depend on `packages/shared` at runtime. MangaDex HTTP lives only in sources (`MangaDexClient` + adapter).
 
 ## Commands
 
-All run from repo root via Turborepo:
+All run from repo root. `dev` / `deploy` / `destroy` are Alchemy (one stack). `build` / `lint` / `test` / `typecheck` are Turborepo:
 
 ```bash
 pnpm install          # also runs `nuxt prepare` in each app (postinstall)
-pnpm dev              # turbo dev → dashboard :3000, reader :3001 (persistent)
+pnpm dev              # alchemy dev → local D1/R2/KV/queues + dashboard :3000 + reader :3001
 pnpm build            # turbo build (depends on ^build)
 pnpm typecheck        # turbo typecheck (depends on ^build) — run before lint
 pnpm lint             # turbo lint (depends on ^build)
 pnpm test             # turbo test (depends on ^build) — vitest run, non-watch
-pnpm deploy:infra     # alchemy.run.ts → D1, R2, KV, Queues (stack skald-scan-infra, --stage ${STAGE:-prod})
-pnpm deploy:apps      # turbo deploy → `alchemy deploy alchemy.run.ts` in dashboard then reader
-pnpm deploy           # deploy:infra then deploy:apps (--stage prod)
+pnpm deploy           # alchemy deploy alchemy.run.ts (--stage ${STAGE:-prod})
 pnpm deploy:github    # one-shot: mint CF API token + push GitHub Actions secrets (laptop, --profile admin)
-pnpm destroy          # turbo destroy --ui=stream → apps first, then infra
-# First cutover from Alchemy v1: append `-- --adopt` (do not run v1 destroy afterwards)
+pnpm destroy          # alchemy destroy — deletes D1/R2/KV/queues AND both Workers
+# First cutover from the old 3-stack layout: append `-- --adopt`.
+# After that succeeds, drop leftover state (does not delete Cloudflare resources):
+#   alchemy state clear --stack dashboard --stage prod --yes
+#   alchemy state clear --stack reader --stage prod --yes
+#   alchemy state clear --stack skald-scan-infra --stage prod --yes
+# Repeat for `--stage preview` / `--stage bertyn` if those stages exist.
+# Never `alchemy destroy` those old stack names.
 ```
 
 Run a single package or test:
@@ -50,17 +53,15 @@ pnpm exec turbo run test --filter=dashboard
 pnpm exec turbo run build --filter=reader
 ```
 
-CI (`.github/workflows/ci.yml`) runs `lint`, `typecheck`, and `test`. Node 22, pnpm cached. Deploy is `.github/workflows/deploy.yml`: `main` → `--stage prod`, PRs into `main` → `--stage preview` (one shared worker, last PR wins; not destroyed on close). Cloudflare API credentials are provisioned by `stacks/github.ts`.
+CI (`.github/workflows/ci.yml`) runs `lint`, `typecheck`, and `test`. Node 22, pnpm cached. Deploy is `.github/workflows/deploy.yml`: `main` → `--stage prod`, PRs into `main` → `--stage preview` (one shared worker, last PR wins; not destroyed on close). Cloudflare API credentials are provisioned by `infra/stacks/github.ts`.
 
 ## Turborepo task graph
 
-`build`, `lint`, `test`, `typecheck` all `dependsOn: ["^build"]` — i.e. they build dependencies first. `dev`/`deploy`/`destroy` are not cached. Deploy/destroy are `cache: false` and ordered `^deploy` / `^destroy`. `destroy` runs reader before dashboard.
-
-If you add a task, wire it in `turbo.json` AND each package's `package.json` scripts — Turborepo only discovers tasks that exist in both.
+`build`, `lint`, `test`, `typecheck` all `dependsOn: ["^build"]` — i.e. they build dependencies first. `dev` is Alchemy at the repo root (not a turbo task). If you add a turbo task, wire it in `turbo.json` AND each package's `package.json` scripts — Turborepo only discovers tasks that exist in both.
 
 ## Alchemy / Cloudflare bindings — READ THIS
 
-Bindings are defined in `infra/` (`Infra.make` in `alchemy.run.ts`). Dashboard `yield* Infra` (typed stack outputs) then `Resource.ref` for D1/R2/KV/Queue bindings. Reader `yield* Dashboard` for the admin URL (no data bindings):
+One stack. `alchemy.run.ts` is the composition root; resource units live in `infra/` (`Db`, `Storage`, `Cache`, `Queues`, `Dashboard`, `Reader`). Bind D1/R2/KV/queues on the dashboard Worker. Reader has no data bindings — it only needs the dashboard URL. Do not `.ref()` live resources and do not `Alchemy.remote()` D1/R2/KV/queues; `alchemy dev` emulates them locally.
 
 | Binding name (alchemy) | Resource | Used by |
 |---|---|---|
@@ -72,19 +73,18 @@ Bindings are defined in `infra/` (`Infra.make` in `alchemy.run.ts`). Dashboard `
 | `SYNC_DOWNLOAD_QUEUE` | Queue (`skald-scan-<stage>-sync-download-queue`) | dashboard |
 | DLQs | `skald-scan-<stage>-sync-control-dlq` / `sync-download-dlq` | dashboard consumers |
 
-v2 CLI has no `--app`. Pass the stack file, and **always** set `--stage` explicitly (`prod` for production, `preview` for PR deploys). v2's default stage is `dev_$USER`, which would create new resources. Local deploys: `STAGE=prod pnpm deploy` (Alchemy profile via `ALCHEMY_PROFILE`, default login profile). First adopt of existing `skald-scan-bertyn-*` resources is a separate cutover — production CI now targets `skald-scan-prod-*`.
+v2 CLI has no `--app`. Pass the stack file, and **always** set `--stage` explicitly (`prod` for production, `preview` for PR deploys). v2's default stage is `dev_$USER`, which would create new resources. Local: `pnpm dev` (simulators under `.alchemy/local`). Production-shaped deploy: `STAGE=prod pnpm deploy` (Alchemy profile via `ALCHEMY_PROFILE`). Production CI targets `skald-scan-prod-*`.
 
 One-time CI credentials (from a laptop, not Actions):
 
 ```bash
 alchemy login --profile admin
-pnpm deploy:github    # stacks/github.ts → CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID
+pnpm deploy:github    # infra/stacks/github.ts → CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID
 ```
 
 Deploy secrets for dashboard: `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `READER_URL`, `SEED_ADMIN_*` (see `.env.example`).
 
-**Queue binding**: production code uses `SYNC_QUEUE` via `getSyncQueueFromEvent` / `dispatchSyncQueueMessage`.
-`alchemy dev` must not `Queue.ref` live infra queues — Cloudflare preview sessions cannot produce to a live queue. Dashboard mints local simulators when `ALCHEMY_DEV` is set.
+**Queue binding**: production code uses `SYNC_QUEUE` via `getSyncQueueFromEvent` / `dispatchSyncQueueMessage`. Local queues are the Alchemy simulators from the same stack.
 
 **Queue handler**: `server/plugins/queue-handler.ts` handles `import-manga`, `sync-chapters`, `download-pages`, `extract-zip`, and `resolve-fallback`. Dev inline processing is in `server/utils/sync-queue.ts` via `dispatchSyncQueueMessage`.
 
@@ -137,9 +137,8 @@ Admin UI Catalog mutations (Sync, Fallback, range, languages, Import) go through
 
 - Schema lives in `packages/shared/src/schema/` — single source of truth.
 - Dialect: `sqlite` (D1). Enums are string literals from `packages/shared/src/constants.ts`.
-- Generate migrations: `pnpm --filter @skald-scan/shared generate` (runs `drizzle-kit generate`). Kit output lives in `packages/shared/drizzle/`. **Alchemy applies** from `packages/shared/drizzle-d1/` (flat filenames for `d1_migrations` continuity — see ADR 0002 / YGG-17). Kit RC5 may require `drizzle-kit up` before generate; do not point D1 `migrationsDir` at kit-v3 folders or at `Drizzle.Schema` `out`.
-- Infra stack registers `Drizzle.providers()` and `Drizzle.Schema` (`infra/Db.ts`, `out` → `infra/drizzle`). That generate tree is **not** applied to D1. Copy new SQL into `drizzle-d1/` as the next unused `NNNN_*.sql` name.
-- Alchemy applies migrations on `pnpm deploy:infra` via `migrationsDir` → `packages/shared/drizzle-d1` in `infra/Db.ts`. Keep the default `d1_migrations` table (do not switch to `drizzle_migrations`).
+- Generate migrations: `pnpm --filter @skald-scan/shared generate` (runs `drizzle-kit generate`). Kit output lives in `packages/shared/drizzle/`. **Alchemy applies** from `packages/shared/drizzle-d1/` (flat filenames for `d1_migrations` continuity — see ADR 0002 / YGG-17). Copy new SQL into `drizzle-d1/` as the next unused `NNNN_*.sql` name. Do not point D1 `migrationsDir` at the kit folder.
+- Alchemy applies migrations on `pnpm deploy` / `pnpm dev` via `migrationsDir` → `packages/shared/drizzle-d1` in `infra/Db.ts`. Keep the default `d1_migrations` table (do not switch to `drizzle_migrations`).
 - `manga_fts` / `manga_translations_fts` are **manual FTS5 virtual tables** with triggers — NOT managed by drizzle-kit. Apply those raw statements separately if you set up a fresh DB.
 - `processedJobs` table is the idempotency store for queue workers — every worker must check it before doing work (see `handleImportManga`).
 
@@ -228,6 +227,8 @@ Reader has no DB/auth of its own. `apps/reader/server/api/proxy/[...].ts` forwar
 - `apps/reader/.nuxtrc` pins `@nuxt/test-utils` setup — leave it unless you know why.
 - Crypto: handlers use global `crypto.randomUUID()` (available in Workers + Node 22). Don't import `node:crypto`.
 - Deploy scripts take `--stage ${STAGE:-prod}`. CI: `main` → `prod`, PRs into `main` → `preview`. Do not omit `--stage` (v2 default is `dev_$USER`). Local profile: `ALCHEMY_PROFILE`. CI credentials: `pnpm deploy:github` once.
+- Local D1 lives under `.alchemy/local/d1/` (repo root). `pnpm --filter dashboard dev` is Nuxt-only — no Cloudflare bindings. Use root `pnpm dev`.
+- `pnpm destroy` deletes the catalog D1. There is no separate infra stack to keep data alive.
 
 ## Documentation
 

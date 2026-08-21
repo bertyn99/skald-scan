@@ -11,7 +11,7 @@ import {
 import { and, count, eq, isNull, sql, type SQL } from 'drizzle-orm'
 
 import { resolvedCatalogTitle } from './catalog'
-import { catalogVisibilityFilters } from '../utils/catalog-visibility'
+import { catalogLayerFilters } from '../utils/catalog-visibility'
 import type { DrizzleD1Database } from '../utils/drizzle'
 import type { CatalogAudience } from '../utils/nitro-cache'
 
@@ -148,7 +148,7 @@ export async function listDiscoverManga(
 ): Promise<DiscoverMangaRow[]> {
   const title = resolvedCatalogTitle()
   const filters = [
-    ...catalogVisibilityFilters(query.audience === 'admin'),
+    ...catalogLayerFilters(query.audience === 'admin' ? 'admin' : 'guestCatalog'),
     ...(query.extraFilters ?? [])
   ]
   const rows = await db.select({
@@ -199,7 +199,7 @@ export async function countGenreInventory(
       eq(mangaCategories.facet, 'genre'),
       eq(mangaCategories.category, category)
     ))
-    .where(and(...catalogVisibilityFilters(audience === 'admin')))
+    .where(and(...catalogLayerFilters(audience === 'admin' ? 'admin' : 'guestCatalog')))
     .get()
   return Number(inventory?.count ?? 0)
 }

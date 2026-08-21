@@ -10,9 +10,7 @@
     "lint": "oxlint .",
     "typecheck": "nuxt typecheck",
     "test": "vitest run",
-    "test:watch": "vitest",
-    "deploy": "alchemy deploy alchemy.run.ts --stage ${STAGE:-prod}",
-    "destroy": "alchemy destroy alchemy.run.ts --stage ${STAGE:-prod}"
+    "test:watch": "vitest"
   },
   "dependencies": {
     "@iconify-json/lucide": "^1.2.100",
