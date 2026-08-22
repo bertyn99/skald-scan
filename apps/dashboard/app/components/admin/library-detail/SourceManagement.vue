@@ -3,6 +3,9 @@ export interface SourceRow {
   id: string
   sourceId: string
   sourceName: string
+  kind: 'content' | 'metadata'
+  defaultLanguages: string[]
+  identityTrusted: boolean
   sourceMangaId: string
   sourceUrl: string | null
   originalTitle: string
@@ -13,6 +16,7 @@ export interface SourceRow {
   lastError: string | null
   remoteChapterCount: number | null
   languages: string[] | null
+  languagesOverride: boolean
   lastMetadataRefreshAt: number | null
 }
 </script>
@@ -298,6 +302,10 @@ async function pruneDuplicates() {
           :key="source.id"
           :source-name="source.sourceName"
           :source-id="source.sourceId"
+          :kind="source.kind"
+          :identity-trusted="source.identityTrusted"
+          :default-languages="source.defaultLanguages"
+          :languages-override="source.languagesOverride"
           :source-url="source.sourceUrl"
           :sync-priority="source.syncPriority"
           :auto-sync-enabled="source.autoSyncEnabled"
@@ -306,6 +314,7 @@ async function pruneDuplicates() {
           :last-error="source.lastError"
           :remote-chapter-count="source.remoteChapterCount"
           :languages="source.languages"
+          :last-metadata-refresh-at="source.lastMetadataRefreshAt"
           :syncing="syncingSourceId === source.id"
           @sync="syncSource(source.id)"
           @move-up="moveSourceUp(source.id)"
@@ -321,6 +330,7 @@ async function pruneDuplicates() {
       :library-description="libraryDescription"
       :candidates="fallbackCandidates"
       :linking-key="linkingKey"
+      :discovering="discovering"
       @link="linkCandidate"
     />
   </section>

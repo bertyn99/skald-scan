@@ -1,6 +1,6 @@
 import { assetHeaders } from './asset-headers'
 import { BUILTIN_SOURCES, IDENTITY_TRUSTED_SOURCE_IDS } from './builtins'
-import { CircuitBreaker } from './circuit-breaker'
+import { CircuitBreaker, type CircuitBreakerStatus } from './circuit-breaker'
 import {
   discoverFallbackCandidates,
   expandSearchQueries,
@@ -111,6 +111,7 @@ export interface Sources {
     opts?: { onResponse?: (status: number, headers: Headers) => Promise<void> }
   ): Promise<FetchAssetResult>
   describe(sourceId: string): SourceDescriptor
+  circuitStatus(sourceId: string): CircuitBreakerStatus
 }
 
 function shouldRecordFailure(err: unknown): boolean {
@@ -184,6 +185,11 @@ class SourcesImpl implements Sources {
 
   isContentSource(sourceId: string): boolean {
     return this.registry.kindOf(sourceId) === 'content'
+  }
+
+  circuitStatus(sourceId: string): CircuitBreakerStatus {
+    this.describe(sourceId)
+    return this.circuitBreaker.getStatus(sourceId)
   }
 
   async search(
@@ -358,6 +364,10 @@ class SourcesImpl implements Sources {
           }))
         },
         getManga: getMangaFromSource(id => this.registry.require(id)),
+        getMangaChapters: async (sourceId, sourceMangaId) => {
+          const listing = this.listing({ sourceId, listingId: sourceMangaId })
+          return listing.chapters()
+        },
         isFullSource: id => this.isContentSource(id)
       }
     )

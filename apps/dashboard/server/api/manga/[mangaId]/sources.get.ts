@@ -2,7 +2,7 @@ import { DEFAULT_LANGUAGES, parseLanguageList } from '@skald-scan/shared'
 import { createError, defineEventHandler } from 'h3'
 
 import { listMangaSourceAdminRows } from '../../../queries/sources'
-import { sourceDescriptor } from '../../../utils/sources'
+import { isIdentityTrustedSource, sourceDescriptor } from '../../../utils/sources'
 import { useDrizzle, readEventParam, requireAdminRole } from '../../../utils/storage'
 
 function safeJsonParse(raw: string | null | undefined): unknown {
@@ -53,22 +53,32 @@ export default defineEventHandler(async (event) => {
   const db = useDrizzle(event)
   const rows = await listMangaSourceAdminRows(db, mangaId)
 
-  const sources = rows.map(row => ({
-    id: row.id,
-    sourceId: row.sourceId,
-    sourceName: sourceDescriptor(row.sourceId)?.name ?? row.sourceId,
-    sourceMangaId: row.sourceMangaId,
-    sourceUrl: row.sourceUrl,
-    originalTitle: row.originalTitle,
-    syncPriority: row.syncPriority,
-    autoSyncEnabled: row.autoSyncEnabled,
-    syncStatus: row.syncStatus,
-    lastSyncedAt: toEpochMs(row.lastSyncedAt),
-    lastError: row.lastError,
-    remoteChapterCount: row.remoteChapterCount,
-    languages: resolveSourceLanguages(row.sourceId, row.languages),
-    lastMetadataRefreshAt: toEpochMs(row.lastMetadataRefreshAt)
-  }))
+  const sources = rows.map((row) => {
+    const descriptor = sourceDescriptor(row.sourceId)
+    const defaultLanguages = [...(descriptor?.defaultLanguages ?? ['en'])]
+    const languages = resolveSourceLanguages(row.sourceId, row.languages)
+
+    return {
+      id: row.id,
+      sourceId: row.sourceId,
+      sourceName: descriptor?.name ?? row.sourceId,
+      kind: descriptor?.kind ?? 'content',
+      defaultLanguages,
+      identityTrusted: isIdentityTrustedSource(row.sourceId),
+      sourceMangaId: row.sourceMangaId,
+      sourceUrl: row.sourceUrl,
+      originalTitle: row.originalTitle,
+      syncPriority: row.syncPriority,
+      autoSyncEnabled: row.autoSyncEnabled,
+      syncStatus: row.syncStatus,
+      lastSyncedAt: toEpochMs(row.lastSyncedAt),
+      lastError: row.lastError,
+      remoteChapterCount: row.remoteChapterCount,
+      languages,
+      languagesOverride: !sameLangSet(languages, defaultLanguages),
+      lastMetadataRefreshAt: toEpochMs(row.lastMetadataRefreshAt)
+    }
+  })
 
   return { sources }
 })

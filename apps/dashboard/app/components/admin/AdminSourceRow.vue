@@ -5,6 +5,22 @@
       <div class="flex items-center gap-2 flex-wrap">
         <span class="text-sm font-semibold">{{ sourceName }}</span>
         <UBadge
+          v-if="kind === 'metadata'"
+          color="info"
+          variant="subtle"
+          size="xs"
+        >
+          Metadata
+        </UBadge>
+        <UBadge
+          v-if="identityTrusted"
+          color="primary"
+          variant="outline"
+          size="xs"
+        >
+          Identity trusted
+        </UBadge>
+        <UBadge
           v-if="syncPriority !== null"
           color="primary"
           variant="subtle"
@@ -31,6 +47,18 @@
         </span>
         <span v-if="languages && languages.length > 0">
           {{ languages.map(l => l.toUpperCase()).join(', ') }}
+          <span
+            v-if="languagesOverride && defaultLanguages.length > 0"
+            class="text-toned"
+          >
+            (defaults: {{ defaultLanguages.map(l => l.toUpperCase()).join(', ') }})
+          </span>
+        </span>
+        <span
+          v-if="lastMetadataRefreshAt"
+          class="tabular-nums"
+        >
+          Metadata: {{ formatDate(lastMetadataRefreshAt) }}
         </span>
         <span
           v-if="lastSyncedAt"
@@ -106,9 +134,13 @@
 </template>
 
 <script setup lang="ts">
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   sourceName: string
   sourceId: string
+  kind?: 'content' | 'metadata'
+  identityTrusted?: boolean
+  defaultLanguages?: string[]
+  languagesOverride?: boolean
   sourceUrl: string | null
   syncPriority: number | null
   autoSyncEnabled: boolean
@@ -117,8 +149,15 @@ const props = defineProps<{
   lastError: string | null
   remoteChapterCount: number | null
   languages: string[] | null
+  lastMetadataRefreshAt?: number | null
   syncing: boolean
-}>()
+}>(), {
+  kind: 'content',
+  identityTrusted: false,
+  defaultLanguages: () => [],
+  languagesOverride: false,
+  lastMetadataRefreshAt: null
+})
 
 const emit = defineEmits<{
   sync: []

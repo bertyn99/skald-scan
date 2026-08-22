@@ -1,4 +1,5 @@
 export { createSources } from './sources'
+export { IDENTITY_TRUSTED_SOURCE_IDS } from './builtins'
 export type {
   Sources,
   SourcesConfig,
@@ -16,6 +17,7 @@ export type {
   FallbackNearMiss,
   MangaSearchGroup
 } from './sources'
+export type { CircuitBreakerStatus } from './circuit-breaker'
 export type { SourceKind } from './registry'
 export type { EnrichedSearchResult } from './import-search'
 export type { MangaSource } from './interface'

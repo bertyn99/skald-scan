@@ -5,22 +5,63 @@
  *
  * Reachability, not kind: a tripped Content Source stays a Content Source.
  */
+export type CircuitBreakerStatus = {
+  failureCount: number
+  threshold: number
+  cooldownMs: number
+  isOpen: boolean
+  blockedUntil: number | null
+  retryAfterMs: number | null
+}
+
 export class CircuitBreaker {
   private failures = new Map<string, { count: number, blockedUntil: number }>()
 
   constructor(
-    private readonly threshold: number = 3,
-    private readonly cooldownMs: number = 60_000
+    readonly threshold: number = 3,
+    readonly cooldownMs: number = 60_000
   ) {}
 
   isTripped(sourceId: string): boolean {
+    return this.getStatus(sourceId).isOpen
+  }
+
+  getStatus(sourceId: string, now = Date.now()): CircuitBreakerStatus {
     const entry = this.failures.get(sourceId)
-    if (!entry) return false
-    if (Date.now() >= entry.blockedUntil) {
-      this.failures.delete(sourceId)
-      return false
+    if (!entry) {
+      return {
+        failureCount: 0,
+        threshold: this.threshold,
+        cooldownMs: this.cooldownMs,
+        isOpen: false,
+        blockedUntil: null,
+        retryAfterMs: null
+      }
     }
-    return entry.count >= this.threshold
+
+    if (now >= entry.blockedUntil && entry.blockedUntil > 0) {
+      this.failures.delete(sourceId)
+      return {
+        failureCount: 0,
+        threshold: this.threshold,
+        cooldownMs: this.cooldownMs,
+        isOpen: false,
+        blockedUntil: null,
+        retryAfterMs: null
+      }
+    }
+
+    const isOpen = entry.count >= this.threshold && entry.blockedUntil > now
+    const retryAfterMs = isOpen ? Math.max(0, entry.blockedUntil - now) : null
+
+    return {
+      failureCount: entry.count,
+      threshold: this.threshold,
+      cooldownMs: this.cooldownMs,
+      isOpen,
+      blockedUntil: isOpen ? entry.blockedUntil : null,
+      retryAfterMs
+    }
   }
 
   recordFailure(sourceId: string): void {

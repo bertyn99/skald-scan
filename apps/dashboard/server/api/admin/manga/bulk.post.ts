@@ -16,6 +16,7 @@ import {
 } from '../../../utils/storage'
 import { logger } from '../../../utils/logger'
 import { dispatchSyncQueueMessage, getSyncQueueRuntimeEnvFromEvent } from '../../../utils/sync-queue'
+import { invalidateCatalogListCache, invalidateEngagementCaches } from '../../../utils/nitro-cache'
 
 type BulkBody = {
   action?: 'delete' | 'sync'
@@ -43,6 +44,8 @@ export default defineEventHandler(async (event) => {
     const storage = getStorageFromEvent(event)
     const dbBinding = getDatabaseFromEvent(event)
     const { chapterIds } = await softDeleteMangaChapters({ STORAGE: storage, DB: dbBinding }, mangaIds)
+    await invalidateCatalogListCache()
+    await invalidateEngagementCaches()
 
     return { action, count: mangaIds.length, chaptersRemoved: chapterIds.length }
   }

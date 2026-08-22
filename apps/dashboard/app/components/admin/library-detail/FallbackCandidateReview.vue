@@ -9,6 +9,7 @@ const props = defineProps<{
   libraryDescription: string | null
   candidates: FallbackCandidate[]
   linkingKey: string | null
+  discovering?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -26,110 +27,206 @@ function scorePercent(value: number): string {
 function coverUrl(candidate: FallbackCandidate): string | null {
   return externalCoverProxyUrl(candidate.coverUrl)
 }
+
+function sourceLabel(candidate: FallbackCandidate): string {
+  return candidate.sourceName || candidate.sourceId
+}
+
+function chapterLabel(count: number | null | undefined): string {
+  if (count == null) return 'Chapters unknown'
+  return count === 1 ? '1 chapter' : `${count.toLocaleString()} chapters`
+}
+
+function matchBadgeColor(score: number): 'success' | 'primary' | 'warning' | 'neutral' {
+  if (score >= 0.75) return 'success'
+  if (score >= 0.55) return 'primary'
+  if (score >= 0.4) return 'warning'
+  return 'neutral'
+}
 </script>
 
 <template>
   <UCard
-    v-if="candidates.length > 0"
+    v-if="discovering || candidates.length > 0"
     variant="subtle"
-    class="mt-4"
+    class="mt-4 corners"
   >
     <div class="space-y-4">
-      <div>
-        <h3 class="text-sm font-semibold text-highlighted">
-          Suggested sources
-        </h3>
-        <p class="text-xs text-muted mt-0.5">
-          Review titles and descriptions before linking.
-        </p>
+      <div class="flex items-start justify-between gap-3">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <h3 class="text-sm font-semibold text-highlighted">
+              Suggested sources
+            </h3>
+            <UBadge
+              v-if="candidates.length > 0"
+              color="neutral"
+              variant="subtle"
+              size="xs"
+            >
+              {{ candidates.length }} to review
+            </UBadge>
+          </div>
+          <p class="text-xs text-muted mt-0.5 max-w-prose">
+            Compare titles, chapter counts, and descriptions against your library entry before linking.
+          </p>
+        </div>
+        <UIcon
+          v-if="discovering"
+          name="i-lucide-loader-circle"
+          class="size-4 shrink-0 text-primary animate-spin"
+        />
       </div>
 
       <div
         v-if="libraryDescription"
-        class="rounded-lg border border-default bg-elevated/40 p-3"
+        class="rounded-lg border border-default bg-elevated/30 p-3"
       >
-        <p class="text-xs font-medium text-muted mb-1">
+        <p class="font-mono text-[10px] uppercase tracking-[0.16em] text-toned mb-1.5">
           Library description
         </p>
-        <p class="text-sm text-default line-clamp-4">
+        <p class="text-sm text-default leading-relaxed line-clamp-4">
           {{ libraryDescription }}
         </p>
       </div>
 
-      <div class="space-y-3">
-        <div
+      <div
+        v-if="discovering && candidates.length === 0"
+        class="space-y-3"
+      >
+        <USkeleton
+          v-for="i in 2"
+          :key="i"
+          class="h-36 w-full rounded-lg"
+        />
+      </div>
+
+      <div
+        v-else
+        class="space-y-3"
+      >
+        <article
           v-for="candidate in candidates"
           :key="candidateKey(candidate)"
-          class="rounded-lg border border-default p-3 space-y-3"
+          class="rounded-lg border border-default bg-default/40 overflow-hidden"
         >
-          <div class="flex gap-3">
-            <div class="size-16 shrink-0 rounded-md overflow-hidden bg-elevated">
-              <img
-                v-if="coverUrl(candidate)"
-                :src="coverUrl(candidate)!"
-                :alt="candidate.title"
-                class="size-full object-cover"
-              >
-              <div
-                v-else
-                class="size-full flex items-center justify-center text-muted"
-              >
-                <UIcon
-                  name="i-lucide-image"
-                  class="size-5"
-                />
+          <div class="flex flex-col sm:flex-row">
+            <div class="relative shrink-0 sm:w-28 bg-elevated">
+              <div class="aspect-[3/4] sm:h-full sm:min-h-[9.5rem] sm:aspect-auto">
+                <img
+                  v-if="coverUrl(candidate)"
+                  :src="coverUrl(candidate)!"
+                  :alt="candidate.title"
+                  class="size-full object-cover"
+                >
+                <div
+                  v-else
+                  class="size-full flex flex-col items-center justify-center gap-1 text-muted p-3"
+                >
+                  <UIcon
+                    name="i-lucide-book-image"
+                    class="size-6"
+                  />
+                  <span class="text-[10px] text-center leading-tight">No cover</span>
+                </div>
               </div>
             </div>
 
-            <div class="min-w-0 flex-1 space-y-1">
-              <div class="flex items-start justify-between gap-2">
-                <div class="min-w-0">
-                  <p class="text-sm font-medium text-highlighted truncate">
+            <div class="min-w-0 flex-1 p-3 sm:p-4 space-y-3">
+              <div class="flex items-start justify-between gap-3">
+                <div class="min-w-0 space-y-1.5">
+                  <p class="text-sm font-semibold text-highlighted leading-snug">
                     {{ candidate.title }}
                   </p>
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <UBadge
+                      color="neutral"
+                      variant="subtle"
+                      size="xs"
+                    >
+                      {{ sourceLabel(candidate) }}
+                    </UBadge>
+                    <UBadge
+                      color="neutral"
+                      variant="outline"
+                      size="xs"
+                      class="tabular-nums"
+                    >
+                      <UIcon
+                        name="i-lucide-layers"
+                        class="size-3 mr-0.5"
+                      />
+                      {{ chapterLabel(candidate.chapterCount) }}
+                    </UBadge>
+                  </div>
                   <p class="text-xs text-muted">
-                    {{ candidate.sourceId }} · {{ candidate.reason }}
+                    {{ candidate.reason }}
                   </p>
                 </div>
+
                 <UButton
-                  size="xs"
+                  size="sm"
                   color="primary"
+                  icon="i-lucide-link-2"
                   label="Link"
+                  class="shrink-0"
                   :loading="linkingKey === candidateKey(candidate)"
                   :disabled="linkingKey !== null"
                   @click="emit('link', candidate)"
                 />
               </div>
 
-              <div class="flex flex-wrap gap-2 text-xs text-muted">
-                <span>Match {{ scorePercent(candidate.score) }}</span>
-                <span>Title {{ scorePercent(candidate.titleScore) }}</span>
-                <span>Description {{ scorePercent(candidate.descriptionScore) }}</span>
+              <div class="flex flex-wrap gap-2">
+                <UBadge
+                  :color="matchBadgeColor(candidate.score)"
+                  variant="subtle"
+                  size="xs"
+                  class="tabular-nums"
+                >
+                  Match {{ scorePercent(candidate.score) }}
+                </UBadge>
+                <UBadge
+                  color="neutral"
+                  variant="outline"
+                  size="xs"
+                  class="tabular-nums"
+                >
+                  Title {{ scorePercent(candidate.titleScore) }}
+                </UBadge>
+                <UBadge
+                  color="neutral"
+                  variant="outline"
+                  size="xs"
+                  class="tabular-nums"
+                >
+                  Description {{ scorePercent(candidate.descriptionScore) }}
+                </UBadge>
               </div>
 
-              <UBadge
+              <UAlert
                 v-if="candidate.descriptionSource === 'missing' || !candidate.description"
                 color="warning"
                 variant="subtle"
-                size="xs"
+                icon="i-lucide-triangle-alert"
+                title="Description missing"
+                description="Verify this listing manually before linking."
+                :ui="{ title: 'text-xs', description: 'text-xs' }"
+              />
+
+              <div
+                v-if="candidate.description"
+                class="rounded-md border border-default/60 bg-elevated/20 p-2.5"
               >
-                Description missing — verify carefully
-              </UBadge>
+                <p class="font-mono text-[10px] uppercase tracking-[0.14em] text-toned mb-1">
+                  Candidate description
+                </p>
+                <p class="text-sm text-default leading-relaxed line-clamp-4">
+                  {{ candidate.description }}
+                </p>
+              </div>
             </div>
           </div>
-
-          <div
-            v-if="candidate.description"
-            class="rounded-md bg-elevated/40 p-2"
-          >
-            <p class="text-xs font-medium text-muted mb-1">
-              Candidate description
-            </p>
-            <p class="text-sm text-default line-clamp-4">
-              {{ candidate.description }}
-            </p>
-          </div>
-        </div>
+        </article>
       </div>
     </div>
   </UCard>

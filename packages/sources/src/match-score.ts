@@ -26,10 +26,12 @@ export interface LocalInventory {
 
 export interface FallbackCandidateInput {
   sourceId: string
+  sourceName?: string | null
   sourceMangaId: string
   title: string
   description: string | null
   coverUrl: string | null
+  chapterCount?: number | null
   localeTitles?: Record<string, string>
   translations?: SourceManga['translations']
   descriptionSource: DescriptionSource
@@ -46,11 +48,13 @@ export interface FallbackScoreResult {
 
 export interface FallbackCandidatePayload {
   sourceId: string
+  sourceName: string
   sourceMangaId: string
   title: string
   description: string | null
   descriptionSource: DescriptionSource
   coverUrl: string | null
+  chapterCount: number | null
   score: number
   titleScore: number
   descriptionScore: number
@@ -312,11 +316,13 @@ export function toCandidatePayload(
 ): FallbackCandidatePayload {
   return {
     sourceId: input.sourceId,
+    sourceName: input.sourceName?.trim() || input.sourceId,
     sourceMangaId: input.sourceMangaId,
     title: input.title,
     description: pickDisplayDescription(input.description, input.translations),
     descriptionSource: input.descriptionSource,
     coverUrl: input.coverUrl,
+    chapterCount: input.chapterCount ?? null,
     score: score.combined,
     titleScore: score.titleScore,
     descriptionScore: score.descriptionScore,
@@ -327,14 +333,17 @@ export function toCandidatePayload(
 
 export function candidateFromSearch(
   sourceId: string,
-  result: SourceSearchResult
+  result: SourceSearchResult,
+  sourceName?: string | null
 ): FallbackCandidateInput {
   return {
     sourceId,
+    sourceName: sourceName ?? null,
     sourceMangaId: result.id,
     title: result.title,
     description: result.description,
     coverUrl: result.coverUrl,
+    chapterCount: result.chapterCount ?? null,
     localeTitles: result.localeTitles,
     descriptionSource: result.description ? 'search' : 'missing'
   }

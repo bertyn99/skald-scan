@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
+import { invalidateCatalogListCache, invalidateEngagementCaches } from '../utils/nitro-cache'
+
 import healthHandler from '../api/admin/health.get'
 import deleteMangaHandler from '../api/manga/[mangaId].delete'
 import inviteHandler from '../api/admin/users/invite.post'
@@ -99,6 +101,8 @@ describe('DELETE /api/manga/:mangaId', () => {
     const result = await deleteMangaHandler(event)
 
     expect(result).toEqual({ deleted: true, mangaId: 'manga-1', chaptersRemoved: 0 })
+    expect(invalidateCatalogListCache).toHaveBeenCalled()
+    expect(invalidateEngagementCaches).toHaveBeenCalled()
   })
 
   it('requires admin role', async () => {
@@ -312,6 +316,7 @@ describe('GET /api/manga/:mangaId/sync-status', () => {
       languages: '["en","fr"]',
       chapterSummary: {
         available: 10,
+        pending: 0,
         processing: 2,
         unavailable: 1,
         stuckProcessing: 1,

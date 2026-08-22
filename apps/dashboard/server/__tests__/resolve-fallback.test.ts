@@ -71,11 +71,13 @@ describe('handleResolveFallback', () => {
       high: [{
         payload: {
           sourceId: 'comick',
+          sourceName: 'ComicK',
           sourceMangaId: 'exact-match',
           title: 'Star-Fostered Swordmaster',
           description: 'A swordmaster reborn into a noble family.',
           descriptionSource: 'search',
           coverUrl: null,
+          chapterCount: null,
           score: 1,
           titleScore: 1,
           descriptionScore: 1,
@@ -86,11 +88,13 @@ describe('handleResolveFallback', () => {
       }],
       mid: [{
         sourceId: 'comick',
+        sourceName: 'ComicK',
         sourceMangaId: 'near-match',
         title: 'Star-Embracing Swordmaster',
         description: null,
         descriptionSource: 'missing',
         coverUrl: null,
+        chapterCount: 88,
         score: 0.5,
         titleScore: 0.5,
         descriptionScore: 0,

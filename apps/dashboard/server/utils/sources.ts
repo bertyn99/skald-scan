@@ -1,4 +1,10 @@
-import { createSources, SourceError, type SourceDescriptor, type Sources } from '@skald-scan/sources'
+import {
+  createSources,
+  IDENTITY_TRUSTED_SOURCE_IDS,
+  SourceError,
+  type SourceDescriptor,
+  type Sources
+} from '@skald-scan/sources'
 
 let _sources: Sources | null = null
 
@@ -30,4 +36,8 @@ export function isContentSource(sourceId: string): boolean {
 
 export function requireRegisteredSource(sourceId: string): void {
   getSources().describe(sourceId)
+}
+
+export function isIdentityTrustedSource(sourceId: string): boolean {
+  return IDENTITY_TRUSTED_SOURCE_IDS.has(sourceId)
 }

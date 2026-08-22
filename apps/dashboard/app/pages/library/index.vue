@@ -141,7 +141,12 @@ const { data: response, pending, error, refresh } = await useFetch<{
     status: statusFilter.value || undefined,
     limit: limit.value,
     offset: offset.value
-  }))
+  })),
+  getCachedData(key, nuxtApp) {
+    if (nuxtApp.isHydrating) {
+      return nuxtApp.payload.data[key]
+    }
+  }
 })
 
 const mangaList = computed(() => response.value?.manga ?? [])
