@@ -74,21 +74,20 @@ export default defineNuxtConfig({
     '/read/**': {
       robots: 'noindex, nofollow'
     },
-    '/': {
-      sitemap: { priority: 1, changefreq: 'daily' }
-    },
-    '/browse': {
-      sitemap: { priority: 0.9, changefreq: 'daily' }
-    },
     '/search': {
       redirect: { to: '/browse', statusCode: 301 }
-    },
-    '/manga/**': {
-      sitemap: { priority: 0.8, changefreq: 'weekly' }
     }
   },
 
   compatibilityDate: '2025-01-15',
+
+  nitro: {
+    typescript: {
+      tsConfig: {
+        exclude: ['../server/__tests__/**']
+      }
+    }
+  },
 
   eslint: {
     config: {
@@ -178,6 +177,10 @@ export default defineNuxtConfig({
 
   sitemap: {
     exclude: ['/api/**', '/auth/**', '/library/**', '/shelf/**', '/downloads/**', '/profile/**', '/read/**'],
-    sources: ['/api/__sitemap__/urls']
+    sources: ['/api/__sitemap__/urls'],
+    urls: [
+      { loc: '/', priority: 1, changefreq: 'daily' },
+      { loc: '/browse', priority: 0.9, changefreq: 'daily' }
+    ]
   }
 })

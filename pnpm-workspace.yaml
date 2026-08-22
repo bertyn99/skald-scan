@@ -4,10 +4,11 @@ packages:
 
 overrides:
   "drizzle-orm": "1.0.0-rc.5-ab785fc"
+  "nuxt": "4.5.2"
 
 peerDependencyRules:
   allowedVersions:
-    nuxt: ">=4.4.8"
+    nuxt: ">=4.5.2"
 
 ignoredBuiltDependencies:
   - "@parcel/watcher"

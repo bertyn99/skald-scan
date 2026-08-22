@@ -1,4 +1,4 @@
-import type { UserProfileResponse } from '@skald-scan/shared'
+import { UserRole, type UserProfileResponse } from '@skald-scan/shared'
 import { createError, defineEventHandler } from 'h3'
 
 import { requireAuthenticatedSession } from '../../utils/storage'
@@ -18,7 +18,7 @@ export default defineEventHandler((event): UserProfileResponse => {
     id: user.id,
     email: user.email,
     name: user.name ?? null,
-    role: user.role,
+    role: user.role ?? UserRole.Reader,
     preferredLanguage: user.preferredLanguage ?? null
   }
 })

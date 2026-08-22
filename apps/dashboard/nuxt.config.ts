@@ -45,6 +45,11 @@ export default defineNuxtConfig({
 
   // Do not set nitro.preset — Cloudflare.Website.Nuxt owns cloudflare_module.
   nitro: {
+    typescript: {
+      tsConfig: {
+        exclude: ['../server/__tests__/**']
+      }
+    },
     experimental: {
       tasks: true,
       wasm: true

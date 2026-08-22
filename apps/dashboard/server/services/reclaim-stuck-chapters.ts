@@ -1,4 +1,4 @@
-import { ChapterStatus, chapters, manga, mangaSources, SyncStatus } from '@skald-scan/shared'
+import { ChapterStatus, chapters, manga, mangaSources, ProcessedJobStatus, SyncStatus } from '@skald-scan/shared'
 import { and, eq, inArray, isNull, lt, or } from 'drizzle-orm'
 
 import { type D1Binding, useDrizzle } from '../utils/drizzle'
@@ -105,9 +105,9 @@ export async function reclaimStuckProcessingChapters(
 
   for (const candidate of candidates) {
     const jobs = await findJobsForChapter(env.DB, candidate.id, [
-      'processing',
-      'failed',
-      'cancelled'
+      ProcessedJobStatus.Processing,
+      ProcessedJobStatus.Failed,
+      ProcessedJobStatus.Cancelled
     ])
     if (!shouldReclaimChapter({
       updatedAt: candidate.updatedAt ?? null,
