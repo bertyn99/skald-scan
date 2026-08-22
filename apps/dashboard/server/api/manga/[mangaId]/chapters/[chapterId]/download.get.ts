@@ -1,7 +1,7 @@
 import { createError, defineEventHandler } from 'h3'
 
 import { listPageKeysForChapter } from '../../../../../queries/pages'
-import { assertMangaReadable } from '../../../../../utils/catalog-visibility'
+import { assertChapterReadable, assertMangaReadable } from '../../../../../utils/catalog-visibility'
 import {
   buildPageR2Key,
   useDrizzle,
@@ -54,6 +54,7 @@ export default defineEventHandler(async (event) => {
   }
 
   await assertMangaReadable(event, mangaId)
+  await assertChapterReadable(event, mangaId, chapterId)
 
   const db = useDrizzle(event)
   const pageRecords = await listPageKeysForChapter(db, mangaId, chapterId)

@@ -271,8 +271,8 @@ describe('storage + manga APIs', () => {
       {
         allResult: { results: [{ id: 'c1', mangaId: 'm1', title: null, chapterNumber: 1 }] },
         onBind: (args) => {
-          // mangaId is the first bind arg; pagination (limit/offset) may follow.
           expect(args[0]).toBe('m1')
+          expect(args).toContain('available')
         }
       }
     ])
@@ -284,6 +284,29 @@ describe('storage + manga APIs', () => {
 
     await expect(chapterIndexGetHandler(event)).resolves.toMatchObject({
       items: [{ id: 'c1' }]
+    })
+  })
+
+  it('lists all chapter statuses for admin', async () => {
+    const db = createDatabaseBinding([
+      { firstResult: { id: 'm1' } },
+      {
+        allResult: { results: [{ id: 'c-pending', status: 'pending' }] },
+        onBind: (args) => {
+          expect(args[0]).toBe('m1')
+          expect(args).not.toContain('available')
+        }
+      }
+    ])
+
+    const event = createEvent<Parameters<typeof chapterIndexGetHandler>[0]>({
+      auth: true,
+      env: { DB: db },
+      params: { mangaId: 'm1' }
+    })
+
+    await expect(chapterIndexGetHandler(event)).resolves.toMatchObject({
+      items: [{ id: 'c-pending' }]
     })
   })
 
@@ -317,6 +340,7 @@ describe('storage + manga APIs', () => {
 
     const db = createDatabaseBinding([
       { firstResult: { id: 'm1' } },
+      { firstResult: { id: 'c1' } },
       {
         firstResult: { r2Key: 'manga/m1/chapters/c1/pages/1.webp' }
       }
@@ -356,7 +380,6 @@ describe('storage + manga APIs', () => {
 
     const db = createDatabaseBinding([
       { firstResult: { id: 'm1' } },
-      { firstResult: null },
       { firstResult: null }
     ])
 
@@ -374,7 +397,36 @@ describe('storage + manga APIs', () => {
 
     await expect(pageGetHandler(event)).rejects.toMatchObject({
       statusCode: 404,
-      statusMessage: 'Page image not found'
+      statusMessage: 'Chapter not found'
+    })
+    expect(storage.get).not.toHaveBeenCalled()
+  })
+
+  it('does not serve pages when the Chapter is not Available', async () => {
+    const storage = createStorageBinding({
+      get: vi.fn()
+    })
+
+    const db = createDatabaseBinding([
+      { firstResult: { id: 'm1' } },
+      { firstResult: null }
+    ])
+
+    const event = createEvent<Parameters<typeof pageGetHandler>[0]>({
+      env: {
+        DB: db,
+        STORAGE: storage
+      },
+      params: {
+        mangaId: 'm1',
+        chapterId: 'pending-1',
+        pageId: '1'
+      }
+    })
+
+    await expect(pageGetHandler(event)).rejects.toMatchObject({
+      statusCode: 404,
+      statusMessage: 'Chapter not found'
     })
     expect(storage.get).not.toHaveBeenCalled()
   })
@@ -382,6 +434,7 @@ describe('storage + manga APIs', () => {
   it('does not redirect to upstream imageUrl when the R2 object is missing', async () => {
     const db = createDatabaseBinding([
       { firstResult: { id: 'm1' } },
+      { firstResult: { id: 'c1' } },
       {
         firstResult: {
           r2Key: 'manga/m1/chapters/c1/pages/1.webp',

@@ -78,7 +78,10 @@ function decideCover(input: DecideChapterSlotInput): ChapterSlotDecision {
     return { action: 'supersedeSibling', availableChapterId: available.id }
   }
 
-  if (input.occupants.some(occupant => occupant.status === ChapterStatus.Processing)) {
+  if (input.occupants.some(occupant =>
+    occupant.status === ChapterStatus.Processing
+    || occupant.status === ChapterStatus.Pending
+  )) {
     return { action: 'defer' }
   }
 

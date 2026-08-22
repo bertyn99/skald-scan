@@ -5,6 +5,7 @@ import { findChapterNumberStatus, markChapterUnavailable, updateChapterById } fr
 import { findMangaId } from '../../../../../queries/manga'
 import { findLinkedSourceRow } from '../../../../../queries/sources'
 
+import { admitDownloadWave } from '../../../../../utils/download-wave'
 import { getSources, isContentSource } from '../../../../../utils/sources'
 import {
   purgeChapterStorage,
@@ -13,7 +14,7 @@ import {
   requireAdminRole,
   useDrizzle
 } from '../../../../../utils/storage'
-import { dispatchSyncQueueMessage, getSyncQueueRuntimeEnvFromEvent } from '../../../../../utils/sync-queue'
+import { getSyncQueueRuntimeEnvFromEvent } from '../../../../../utils/sync-queue'
 
 export default defineEventHandler(async (event) => {
   requireAdminRole(event)
@@ -83,48 +84,42 @@ export default defineEventHandler(async (event) => {
       statusMessage: `Chapter ${chapterRow.chapterNumber} is unavailable (DMCA) on source "${sourceId}"`
     })
   }
+
+  const queueEnv = getSyncQueueRuntimeEnvFromEvent(event)
+
   try {
-    await purgeChapterStorage(
-      getSyncQueueRuntimeEnvFromEvent(event),
-      [chapterId]
-    )
+    await purgeChapterStorage(queueEnv, [chapterId])
 
     try {
       await updateChapterById(db, chapterId, {
         sourceId,
         sourceChapterId: sourceChapter.id,
-        status: ChapterStatus.Processing
+        status: ChapterStatus.Pending,
+        downloadAttemptCount: 0,
+        nextAttemptAt: null
       })
     } catch {
       await markChapterUnavailable(db, chapterId)
       throw createError({ statusCode: 409, statusMessage: 'Chapter already linked to this source chapter' })
     }
 
-    const jobId = crypto.randomUUID()
-
-    await dispatchSyncQueueMessage(
-      getSyncQueueRuntimeEnvFromEvent(event),
-      {
-        type: 'download-pages',
-        jobId,
-        mangaId,
-        chapterId,
-        sourceId,
-        sourceChapterId: sourceChapter.id
-      }
-    )
+    const wave = await admitDownloadWave(queueEnv, mangaId, {
+      priorityChapterIds: [chapterId]
+    })
 
     return {
       queued: true,
-      jobId,
+      admitted: wave.dispatched,
       chapterId,
       sourceId,
       sourceChapterId: sourceChapter.id
     }
   } catch (error) {
-    // Best-effort revert: mark chapter Unavailable so it's visible as broken
     if (error && typeof error === 'object' && !('statusCode' in error)) {
-      await markChapterUnavailable(db, chapterId)
+      await updateChapterById(db, chapterId, {
+        status: ChapterStatus.Pending,
+        nextAttemptAt: null
+      })
     }
     throw error
   }

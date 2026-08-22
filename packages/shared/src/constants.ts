@@ -27,7 +27,13 @@ export enum UserRole {
 export enum ChapterStatus {
   Available = 'available',
   Unavailable = 'unavailable',
+  Pending = 'pending',
   Processing = 'processing',
+}
+
+/** Pages not stored yet — waiting for a Download wave or already in flight. */
+export function isChapterAwaitingPages(status: string | null | undefined): boolean {
+  return status === ChapterStatus.Pending || status === ChapterStatus.Processing
 }
 
 export enum Language {

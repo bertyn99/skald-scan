@@ -1,4 +1,4 @@
-import { ChapterStatus, normalizeChapterTitle } from '@skald-scan/shared'
+import { ChapterStatus, isChapterAwaitingPages, normalizeChapterTitle } from '@skald-scan/shared'
 import { createError, defineEventHandler } from 'h3'
 
 import {
@@ -37,7 +37,7 @@ export default defineEventHandler(async (event) => {
     .filter(r =>
       availableKeys.has(chapterSlotKey(r.chapterNumber, r.language))
       && (
-        r.status === ChapterStatus.Processing
+        isChapterAwaitingPages(r.status)
         || (r.status === ChapterStatus.Available && (r.pagesCount ?? 0) === 0)
       )
     )

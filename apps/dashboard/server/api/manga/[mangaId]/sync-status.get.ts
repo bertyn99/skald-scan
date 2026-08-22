@@ -33,6 +33,7 @@ export default defineEventHandler(async (event) => {
   )
 
   const available = byStatus.get(ChapterStatus.Available) ?? 0
+  const pending = byStatus.get(ChapterStatus.Pending) ?? 0
   const processing = byStatus.get(ChapterStatus.Processing) ?? 0
   const unavailable = byStatus.get(ChapterStatus.Unavailable) ?? 0
 
@@ -43,10 +44,11 @@ export default defineEventHandler(async (event) => {
     ...sync,
     chapterSummary: {
       available,
+      pending,
       processing,
       unavailable,
       stuckProcessing,
-      total: available + processing + unavailable
+      total: available + pending + processing + unavailable
     }
   }
 })

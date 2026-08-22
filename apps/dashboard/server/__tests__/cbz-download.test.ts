@@ -36,6 +36,7 @@ describe('CBZ download endpoint', () => {
 
     const db = createDatabaseBinding([
       { firstResult: { id: 'm1' } }, // assertMangaReadable
+      { firstResult: { id: 'c1' } }, // assertChapterReadable
       {
         allResult: {
           results: [
@@ -83,6 +84,7 @@ describe('CBZ download endpoint', () => {
   it('handles single-page chapters', async () => {
     const db = createDatabaseBinding([
       { firstResult: { id: 'm1' } }, // assertMangaReadable
+      { firstResult: { id: 'c1' } }, // assertChapterReadable
       {
         allResult: {
           results: [
@@ -119,6 +121,7 @@ describe('CBZ download endpoint', () => {
 
     const db = createDatabaseBinding([
       { firstResult: { id: 'm1' } }, // assertMangaReadable
+      { firstResult: { id: 'c1' } }, // assertChapterReadable
       { allResult: { results: pageRecords } }
     ])
 
@@ -150,6 +153,7 @@ describe('CBZ download endpoint', () => {
   it('falls back to computed R2 key when r2Key is null', async () => {
     const db = createDatabaseBinding([
       { firstResult: { id: 'm1' } }, // assertMangaReadable
+      { firstResult: { id: 'c1' } }, // assertChapterReadable
       {
         allResult: {
           results: [
@@ -184,6 +188,7 @@ describe('CBZ download endpoint', () => {
   it('returns 404 when chapter has no pages', async () => {
     const db = createDatabaseBinding([
       { firstResult: { id: 'm1' } }, // assertMangaReadable
+      { firstResult: { id: 'c-empty' } }, // assertChapterReadable
       { allResult: { results: [] } }
     ])
 
@@ -201,6 +206,7 @@ describe('CBZ download endpoint', () => {
   it('returns 404 when all R2 objects are missing', async () => {
     const db = createDatabaseBinding([
       { firstResult: { id: 'm1' } }, // assertMangaReadable
+      { firstResult: { id: 'c1' } }, // assertChapterReadable
       {
         allResult: {
           results: [
@@ -229,6 +235,7 @@ describe('CBZ download endpoint', () => {
   it('skips missing R2 objects but includes the rest', async () => {
     const db = createDatabaseBinding([
       { firstResult: { id: 'm1' } }, // assertMangaReadable
+      { firstResult: { id: 'c1' } }, // assertChapterReadable
       {
         allResult: {
           results: [
@@ -271,7 +278,7 @@ describe('CBZ download endpoint', () => {
     })
     const db = createDatabaseBinding([
       { firstResult: { id: 'm1' } },
-      { allResult: { results: [] } }
+      { firstResult: null }
     ])
 
     const event = createEvent<Parameters<typeof downloadHandler>[0]>({
@@ -281,7 +288,28 @@ describe('CBZ download endpoint', () => {
 
     await expect(downloadHandler(event)).rejects.toMatchObject({
       statusCode: 404,
-      statusMessage: 'No pages found for this chapter'
+      statusMessage: 'Chapter not found'
+    })
+    expect(storage.get).not.toHaveBeenCalled()
+  })
+
+  it('returns 404 when the Chapter is not Available', async () => {
+    const storage = createStorageBinding({
+      get: vi.fn()
+    })
+    const db = createDatabaseBinding([
+      { firstResult: { id: 'm1' } },
+      { firstResult: null }
+    ])
+
+    const event = createEvent<Parameters<typeof downloadHandler>[0]>({
+      env: { DB: db, STORAGE: storage },
+      params: { mangaId: 'm1', chapterId: 'pending-1' }
+    })
+
+    await expect(downloadHandler(event)).rejects.toMatchObject({
+      statusCode: 404,
+      statusMessage: 'Chapter not found'
     })
     expect(storage.get).not.toHaveBeenCalled()
   })

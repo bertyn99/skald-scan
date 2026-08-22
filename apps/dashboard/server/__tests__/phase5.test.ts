@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import redownloadHandler from '../api/manga/[mangaId]/chapters/[chapterId]/redownload.post'
 import syncRangeHandler from '../api/manga/[mangaId]/sync-range.post'
@@ -12,8 +12,6 @@ import {
   createReaderEvent,
   expectThrowWithStatus
 } from './fixtures'
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 const mockSourceChapters = [
   { id: 'src-ch-1', title: 'Chapter 1', chapterNumber: 1, language: 'en', pagesCount: 10, isUnavailable: false, scanlatorId: null, volume: null, externalUrl: null },
@@ -35,10 +33,23 @@ vi.mock('../utils/sources', () => ({
   })
 }))
 
+const { mockAdmitDownloadWave } = vi.hoisted(() => ({
+  mockAdmitDownloadWave: vi.fn(async () => ({ dispatched: 1, failures: [] }))
+}))
+
+vi.mock('../utils/download-wave', () => ({
+  admitDownloadWave: (...args: unknown[]) => mockAdmitDownloadWave(...args)
+}))
+
 // ─── POST /api/manga/:mangaId/chapters/:chapterId/redownload ───
 
 describe('POST /api/manga/:mangaId/chapters/:chapterId/redownload', () => {
-  it('purges existing pages, updates chapter, and enqueues download', async () => {
+  beforeEach(() => {
+    mockAdmitDownloadWave.mockClear()
+    mockAdmitDownloadWave.mockResolvedValue({ dispatched: 1, failures: [] })
+  })
+
+  it('purges existing pages, marks Pending, and admits a Download wave', async () => {
     const queue = createMockQueue()
     const downloadQueue = createMockQueue()
     const db = createMockD1([
@@ -58,20 +69,17 @@ describe('POST /api/manga/:mangaId/chapters/:chapterId/redownload', () => {
     const result = await redownloadHandler(event)
 
     expect(result.queued).toBe(true)
-    expect(result.jobId).toMatch(UUID_RE)
+    expect(result.admitted).toBe(1)
     expect(result.chapterId).toBe('ch-1')
     expect(result.sourceId).toBe('mangadex')
     expect(result.sourceChapterId).toBe('src-ch-1')
     expect(mockGetMangaChapters).toHaveBeenCalledWith('md-123')
-    expect(downloadQueue._sent).toHaveLength(1)
-    expect(downloadQueue._sent[0]).toMatchObject({
-      type: 'download-pages',
-      mangaId: 'manga-1',
-      chapterId: 'ch-1',
-      sourceId: 'mangadex',
-      sourceChapterId: 'src-ch-1'
-    })
-    expect((downloadQueue._sent[0] as { jobId: string }).jobId).toBe(result.jobId)
+    expect(mockAdmitDownloadWave).toHaveBeenCalledWith(
+      expect.anything(),
+      'manga-1',
+      { priorityChapterIds: ['ch-1'] }
+    )
+    expect(downloadQueue._sent).toHaveLength(0)
     expect(queue._sent).toHaveLength(0)
   })
 
@@ -176,6 +184,11 @@ describe('POST /api/manga/:mangaId/chapters/:chapterId/redownload', () => {
 // ─── POST /api/manga/:mangaId/sync-range ───
 
 describe('POST /api/manga/:mangaId/sync-range', () => {
+  beforeEach(() => {
+    mockAdmitDownloadWave.mockClear()
+    mockAdmitDownloadWave.mockResolvedValue({ dispatched: 1, failures: [] })
+  })
+
   it('creates new chapters and updates existing ones within the range', async () => {
     const queue = createMockQueue()
     const downloadQueue = createMockQueue()
@@ -211,7 +224,7 @@ describe('POST /api/manga/:mangaId/sync-range', () => {
     const result = await syncRangeHandler(event)
 
     expect(result.queued).toBe(2)
-    expect(result.chapters).toHaveLength(2)
+    expect(result.admitted).toBe(1)
     expect(result.chapters[0]).toMatchObject({
       chapterNumber: 1,
       sourceId: 'mangadex',
@@ -222,19 +235,12 @@ describe('POST /api/manga/:mangaId/sync-range', () => {
       sourceId: 'mangadex',
       action: 'created'
     })
-    expect(downloadQueue._sent).toHaveLength(2)
-    expect(downloadQueue._sent[0]).toMatchObject({
-      type: 'download-pages',
-      mangaId: 'manga-1',
-      sourceId: 'mangadex',
-      sourceChapterId: 'src-ch-1'
+    expect(mockAdmitDownloadWave).toHaveBeenCalledTimes(1)
+    expect(mockAdmitDownloadWave.mock.calls[0]?.[1]).toBe('manga-1')
+    expect(mockAdmitDownloadWave.mock.calls[0]?.[2]).toEqual({
+      priorityChapterIds: [result.chapters[0].id, result.chapters[1].id]
     })
-    expect(downloadQueue._sent[1]).toMatchObject({
-      type: 'download-pages',
-      mangaId: 'manga-1',
-      sourceId: 'mangadex',
-      sourceChapterId: 'src-ch-2'
-    })
+    expect(downloadQueue._sent).toHaveLength(0)
     expect(queue._sent).toHaveLength(0)
   })
 
@@ -317,19 +323,19 @@ describe('POST /api/manga/:mangaId/sync-range', () => {
     const result = await syncRangeHandler(event)
 
     expect(result.queued).toBe(1)
+    expect(result.admitted).toBe(1)
     expect(result.chapters[0]).toMatchObject({
       chapterNumber: 6,
       sourceId: 'comick',
       action: 'replaced',
       cancelledJobs: ['old-job-1']
     })
-    expect(downloadQueue._sent).toHaveLength(1)
-    expect(downloadQueue._sent[0]).toMatchObject({
-      type: 'download-pages',
-      sourceId: 'comick',
-      sourceChapterId: 'ck-ch-6',
-      chapterId: 'ch-6'
-    })
+    expect(mockAdmitDownloadWave).toHaveBeenCalledWith(
+      expect.anything(),
+      'manga-1',
+      { priorityChapterIds: ['ch-6'] }
+    )
+    expect(downloadQueue._sent).toHaveLength(0)
   })
 
   it('queues only explicitly selected chapter numbers', async () => {
@@ -351,8 +357,10 @@ describe('POST /api/manga/:mangaId/sync-range', () => {
     const result = await syncRangeHandler(event)
 
     expect(result.queued).toBe(2)
+    expect(result.admitted).toBe(1)
     expect(result.chapters.map(c => c.chapterNumber).sort()).toEqual([1, 3])
-    expect(downloadQueue._sent).toHaveLength(2)
+    expect(mockAdmitDownloadWave).toHaveBeenCalledTimes(1)
+    expect(downloadQueue._sent).toHaveLength(0)
     expect(queue._sent).toHaveLength(0)
   })
 
@@ -387,16 +395,18 @@ describe('POST /api/manga/:mangaId/sync-range', () => {
     const result = await syncRangeHandler(event)
 
     expect(result.queued).toBe(1)
+    expect(result.admitted).toBe(1)
     expect(result.chapters[0]).toMatchObject({
       id: 'ch-fr-1',
       chapterNumber: 1,
       action: 'updated'
     })
-    expect(downloadQueue._sent).toHaveLength(1)
-    expect(downloadQueue._sent[0]).toMatchObject({
-      chapterId: 'ch-fr-1',
-      sourceChapterId: 'src-ch-1'
-    })
+    expect(mockAdmitDownloadWave).toHaveBeenCalledWith(
+      expect.anything(),
+      'manga-1',
+      { priorityChapterIds: ['ch-fr-1'] }
+    )
+    expect(downloadQueue._sent).toHaveLength(0)
   })
 
   it('skips chapters with isUnavailable true', async () => {
@@ -424,6 +434,7 @@ describe('POST /api/manga/:mangaId/sync-range', () => {
     const result = await syncRangeHandler(event)
 
     expect(result.queued).toBe(0)
+    expect(result.admitted).toBe(0)
     expect(result.chapters).toHaveLength(0)
     expect(result.skipped).toHaveLength(0)
     expect(queue._sent).toHaveLength(0)
@@ -502,12 +513,14 @@ describe('POST /api/manga/:mangaId/sync-range', () => {
     })
     const result = await syncRangeHandler(event)
     expect(result.queued).toBe(0)
+    expect(result.admitted).toBe(0)
     expect(result.chapters).toHaveLength(0)
     expect(result.skipped).toHaveLength(1)
     expect(result.skipped[0]).toMatchObject({
       chapterNumber: 1,
       reason: 'Source chapter already linked to another chapter'
     })
+    expect(mockAdmitDownloadWave).not.toHaveBeenCalled()
   })
 
   // ─── Regression: Fix 3 ───
@@ -541,18 +554,11 @@ describe('POST /api/manga/:mangaId/sync-range', () => {
   })
 
   // ─── Regression: Fix 5 ───
-  it('continues processing other chapters when one chapter fails (Fix 5)', async () => {
-    let sendCount = 0
-    const downloadQueue = {
-      send: async (_message: unknown): Promise<void> => {
-        sendCount++
-        if (sendCount === 1) throw new Error('Queue send failure')
-      }
-    }
+  it('admits one Download wave after every accepted chapter is Pending', async () => {
+    const downloadQueue = createMockQueue()
     const db = createMockD1([
       { firstResult: { id: 'manga-1' } },
       { firstResult: { id: 'src-1', source_manga_id: 'md-123' } },
-      // Pre-fetch: chapter 1 exists (same source)
       {
         allResult: {
           results: [{
@@ -565,17 +571,10 @@ describe('POST /api/manga/:mangaId/sync-range', () => {
           }]
         }
       },
-      // Chapter 1: purge
       { allResult: { results: [] } },
       { runResult: { success: true } },
-      // Chapter 1: update
       { runResult: { success: true } },
-      // Chapter 1: dispatch fails → catch → revert to Unavailable
-      { runResult: { success: true } },
-      // Chapter 2: insert
       { runResult: { success: true, meta: { rows_written: 1 } } }
-      // Chapter 2: dispatch succeeds
-      // (no more D1 calls for dispatch, but queue send called)
     ])
     const event = createAdminEvent({
       env: { DB: db, STORAGE: createMockR2(), SYNC_QUEUE: createMockQueue(), SYNC_DOWNLOAD_QUEUE: downloadQueue },
@@ -586,17 +585,11 @@ describe('POST /api/manga/:mangaId/sync-range', () => {
     const result = await syncRangeHandler(event)
 
     expect(result.chapters).toHaveLength(2)
-    // Chapter 1 should have error from failed dispatch
-    expect(result.chapters[0]).toMatchObject({
-      chapterNumber: 1,
-      action: 'updated',
-      error: expect.any(String)
-    })
-    // Chapter 2 should be successful
-    expect(result.chapters[1]).toMatchObject({
-      chapterNumber: 2,
-      action: 'created'
-    })
+    expect(result.queued).toBe(2)
+    expect(result.admitted).toBe(1)
+    expect(result.chapters[0].error).toBeUndefined()
     expect(result.chapters[1].error).toBeUndefined()
+    expect(mockAdmitDownloadWave).toHaveBeenCalledTimes(1)
+    expect(downloadQueue._sent).toHaveLength(0)
   })
 })

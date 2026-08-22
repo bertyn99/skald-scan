@@ -84,7 +84,7 @@ POST /api/manga/:id/fallback
   → POST .../sources/link     confirm Mid candidate
 
 POST /api/manga/:id/sync-range
-  → redownload range; takeover Processing chapters from other sources when jobs are stale or pages incomplete
+  → redownload range via Pending + Download wave (not a queue fast path)
 
 Scheduled (every 30 min via Nitro scheduledTasks)
   → handleScheduledSync()   find due manga_sources rows, re-enqueue sync-chapters

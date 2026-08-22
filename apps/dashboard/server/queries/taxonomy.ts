@@ -11,7 +11,7 @@ import {
 import { and, count, eq, isNull, sql, type SQL } from 'drizzle-orm'
 
 import { resolvedCatalogTitle } from './catalog'
-import { catalogLayerFilters } from '../utils/catalog-visibility'
+import { catalogChapterJoin, catalogLayerFilters } from '../utils/catalog-visibility'
 import type { DrizzleD1Database } from '../utils/drizzle'
 import type { CatalogAudience } from '../utils/nitro-cache'
 
@@ -147,8 +147,9 @@ export async function listDiscoverManga(
   }
 ): Promise<DiscoverMangaRow[]> {
   const title = resolvedCatalogTitle()
+  const layer = query.audience === 'admin' ? 'admin' as const : 'guestCatalog' as const
   const filters = [
-    ...catalogLayerFilters(query.audience === 'admin' ? 'admin' : 'guestCatalog'),
+    ...catalogLayerFilters(layer),
     ...(query.extraFilters ?? [])
   ]
   const rows = await db.select({
@@ -167,7 +168,7 @@ export async function listDiscoverManga(
       eq(mangaTranslations.mangaId, manga.id),
       eq(mangaTranslations.language, query.lang)
     ))
-    .leftJoin(chapters, eq(chapters.mangaId, manga.id))
+    .leftJoin(chapters, catalogChapterJoin(layer))
     .where(and(...filters))
     .groupBy(manga.id)
     .orderBy(...query.orderBy)

@@ -87,7 +87,7 @@ End-to-end refresh of an already-linked Source: reconcile Chapter slots from rem
 _Avoid_: import, update (too vague), crawl, Sync Job (that is only the list-reconcile step)
 
 **Sync Job**:
-The Job that reconciles the remote chapter list for a linked Source (`sync-chapters`) and enqueues Page download Jobs. Part of a Sync, not the whole Sync.
+The Job that reconciles the remote chapter list for a linked Source (`sync-chapters`) and admits a Download wave of Page download Jobs. Part of a Sync, not the whole Sync. It creates every missing Chapter slot; it does not enqueue a Job per unfinished Chapter.
 _Avoid_: Sync (the full pipeline), download
 
 **Sync config**:
@@ -118,7 +118,11 @@ _Avoid_: chapter alone when you mean the logical identity across Sources
 
 **Chapter**:
 One sourced installment that fills a Chapter slot: belongs to one Manga, carries Source provenance, and holds Pages. A Sync or sync-range from another Source may replace provenance on the same Chapter (e.g. MangaDex Ch.12 incomplete → Comick) without creating a second slot.
-_Avoid_: episode, issue
+_Avoid_: episode, issue, scan (scanlation slang for the installment)
+
+**Fill order**:
+Among Chapters that still need Pages, Page download proceeds by ascending chapterNumber, then language. Independent of Source listing order (many Sources return newest-first) and of Queue delivery order (not FIFO). A first Import of 134 Chapters therefore fills 1, then 2, … — not 134 first. A later Sync with 1–100 already Available fills 101 before 105.
+_Avoid_: listing order, newest-first, queue arrival order, sortOrder-as-listing-index
 
 **Page**:
 One ordered image belonging to a Chapter (the file we store and serve).
@@ -130,13 +134,14 @@ _Avoid_: Page (the image entity), bookmark
 
 **Chapter status** (pipeline):
 - **Available** — Pages are ready to read
-- **Processing** — download or extract in flight
+- **Pending** — Chapter slot exists; Pages not stored; waiting for a Download wave slot (including after a retryable download failure, once `nextAttemptAt` is due)
+- **Processing** — download or extract in flight (admitted to a Download wave)
 - **Unavailable** — failed, pruned, superseded, or gone remotely
-_Avoid_: conflating these with Published
+_Avoid_: conflating these with Published; calling waiting Chapters Processing
 
-**Published** (Chapter flag):
-Admin visibility for a Chapter; orthogonal to Chapter status (an Available Chapter can be unpublished).
-_Avoid_: Available (pipeline), live
+**Published** (Chapter column):
+`chapters.published` exists (default true) and is unused. Guest/Member visibility is Chapter status = Available. Manga `published` already gates the title. Do not filter on `chapters.published` until product needs a per-chapter hide.
+_Avoid_: Available (pipeline); treating the unused column as live
 
 ### Pipeline and jobs
 
@@ -146,7 +151,15 @@ _Avoid_: task (except Nitro scheduled tasks), message (transport only), worker (
 
 **Queue**:
 Transport that carries Jobs to workers. Ops name two Queues (plus DLQs): the **Sync queue** (Import, Sync Job, Fallback, ZIP extract, maintenance) and the **Download queue** (Page download). Guests never see Queues.
-_Avoid_: bus, topic; treating Sync queue vs Download queue as separate product concepts
+_Avoid_: bus, topic; treating Sync queue vs Download queue as separate product concepts; calling consumer grouping a Download wave
+
+**Download wave**:
+At most ten Chapter slots per Manga that may be Processing at once (the Fill-order window — so a 134-Chapter Import does not dump every Chapter onto the Download queue). Completing a Job admits the next Pending Chapter in Fill order. Distinct from Cloudflare consumer grouping and from D1 insert chunking. The in-flight count is **live** Processing only (`updatedAt` within `QUEUE_PENDING_GRACE_MS`); older Processing with no live Job is a leaked slot and must not block admit (Reclaim returns it to Pending).
+_Avoid_: batch, batching, queue batch, consumer batchSize; treating this 10 as 10 parallel fetches from one Source
+
+**Source courtesy**:
+At most three Page download Jobs in flight for one Source across the whole Catalog — even when several Manga Import from that Source at once. Admits from the same Source are staggered with a delay so we do not burst 10–40 Page fetches per Chapter on the same origin. Reactive HTTP 429 cooldown remains a backstop, not the first line of defense.
+_Avoid_: a catalog-global cap (FlameComics and MangaDex do not share a budget); firing ten delayed Jobs that all start together
 
 **Source sync status** (per linked Source on a Manga):
 - **Idle** — no Sync Job in flight; ready for the next Sync Job
@@ -166,5 +179,5 @@ Periodic Admin-side run that finds Idle, due Source links and enqueues Sync Jobs
 _Avoid_: cron route (it is a Nitro scheduled task, not an HTTP endpoint)
 
 **Reclaim**:
-Recovering stuck Processing Chapters or stuck Syncing Source links so work can be retried.
+Recovering stuck Processing Chapters (back to Pending) or stuck Syncing Source links so work can be retried. Processing with no live Job — or only completed / failed / cancelled Jobs — is a leaked slot and is reclaimed. Runs at the start of each Download wave admit and on Scheduled Sync. Transient download failures also return to Pending with backoff; Unavailable is terminal (source-gone, DMCA, superseded, or retries exhausted).
 _Avoid_: reset (too vague), garbage collect, cancel (Cancel is intentional stop; Reclaim recovers abandoned work)

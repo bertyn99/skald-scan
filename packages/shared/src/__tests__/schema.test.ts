@@ -58,7 +58,9 @@ describe('schema', () => {
     expect(schema.mangaFtsSql[0]).toContain('CREATE VIRTUAL TABLE IF NOT EXISTS manga_fts USING fts5')
     expect(schema.mangaFtsSql[1]).toContain('CREATE TRIGGER IF NOT EXISTS manga_ai')
     expect(schema.mangaFtsSql[2]).toContain('CREATE TRIGGER IF NOT EXISTS manga_au')
+    expect(schema.mangaFtsSql[2]).toContain("VALUES('delete'")
     expect(schema.mangaFtsSql[3]).toContain('CREATE TRIGGER IF NOT EXISTS manga_ad')
+    expect(schema.mangaFtsSql[3]).toContain("VALUES('delete'")
   })
 
   it('supports inferred select and insert types', () => {

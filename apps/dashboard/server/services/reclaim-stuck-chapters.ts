@@ -1,5 +1,5 @@
 import { ChapterStatus, chapters, manga, mangaSources, ProcessedJobStatus, SyncStatus } from '@skald-scan/shared'
-import { and, eq, inArray, isNull, lt, or } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, lt, or } from 'drizzle-orm'
 
 import { type D1Binding, useDrizzle } from '../utils/drizzle'
 import { logger } from '../utils/logger'
@@ -7,6 +7,7 @@ import {
   cancelQueueJob,
   findJobsForChapter,
   isJobClaimStale,
+  QUEUE_PENDING_GRACE_MS,
   STUCK_JOB_CUTOFF_MS
 } from '../utils/queue-jobs'
 import { purgeChapterStorage } from '../utils/chapter-operations'
@@ -14,14 +15,9 @@ import { markSourceIdle } from '../utils/source-sync-phase'
 import type { StorageBucketBinding } from '../utils/storage'
 
 const RECLAIM_BATCH_LIMIT = 50
+const MAX_RECLAIM_PASSES = 20
 
-/**
- * Extra grace when no processed_jobs row exists for the chapter.
- * download-pages is claimed only when the worker starts — a message can sit in
- * the CF queue for a long time under backlog without a processed_jobs row.
- * Reclaiming those chapters would race the still-pending worker.
- */
-export const QUEUE_PENDING_GRACE_MS = STUCK_JOB_CUTOFF_MS * 2
+export { QUEUE_PENDING_GRACE_MS }
 
 export type ReclaimStuckProcessingResult = {
   scanned: number
@@ -43,17 +39,19 @@ function shouldReclaimChapter(args: {
     return false
   }
 
-  const hasAbandonedJobEvidence = jobs.some(
-    job =>
-      job.status === 'failed'
-      || job.status === 'cancelled'
-      || (job.status === 'processing' && isJobClaimStale(job.claimedAt, now))
-  )
+  const hasAbandonedJobEvidence = jobs.some((job) => {
+    if (job.status === ProcessedJobStatus.Processing) {
+      return isJobClaimStale(job.claimedAt, now)
+    }
+    return job.status === ProcessedJobStatus.Failed
+      || job.status === ProcessedJobStatus.Cancelled
+      || job.status === ProcessedJobStatus.Completed
+  })
   if (hasAbandonedJobEvidence) {
     return true
   }
 
-  // No processed_jobs row (or only completed) — message may still be queued.
+  // No processed_jobs row — a message may still be sitting in the CF queue.
   // Wait for extended grace before treating as orphan.
   const updatedMs = updatedAt instanceof Date
     ? updatedAt.getTime()
@@ -68,18 +66,58 @@ function shouldReclaimChapter(args: {
 
 /**
  * Reset chapters stuck in Processing with abandoned download work so the next
- * sync-chapters run can re-cover them (coveredKeys drops Unavailable rows).
+ * Download wave can admit them again.
  *
  * Reclaim when:
  * - status is Processing and updatedAt is older than STUCK_JOB_CUTOFF_MS, AND
- * - there is a failed, cancelled, or stale processing job for the chapter, OR
+ * - there is a completed, failed, cancelled, or stale processing job, OR
  * - there is no job row at all and updatedAt exceeds QUEUE_PENDING_GRACE_MS
  *   (avoids racing unclaimed CF queue messages).
+ *
+ * A Chapter cannot stay Processing when every linked Job is already terminal.
  */
 export async function reclaimStuckProcessingChapters(
-  env: { DB: D1Binding, STORAGE: StorageBucketBinding },
+  env: { DB: D1Binding, STORAGE?: StorageBucketBinding },
   now = Date.now()
 ): Promise<ReclaimStuckProcessingResult> {
+  const scannedIds = new Set<string>()
+  const reclaimedIds: string[] = []
+
+  for (let pass = 0; pass < MAX_RECLAIM_PASSES; pass++) {
+    const batch = await reclaimStuckProcessingBatch(env, now)
+    if (batch.scannedIds.length === 0) {
+      break
+    }
+
+    const newScanned = batch.scannedIds.filter(id => !scannedIds.has(id))
+    for (const id of batch.scannedIds) {
+      scannedIds.add(id)
+    }
+    reclaimedIds.push(...batch.chapterIds)
+
+    if (newScanned.length === 0 || batch.chapterIds.length === 0 || batch.scannedIds.length < RECLAIM_BATCH_LIMIT) {
+      break
+    }
+  }
+
+  if (reclaimedIds.length > 0) {
+    logger.info('Reclaimed stuck processing chapters', {
+      scanned: scannedIds.size,
+      reclaimed: reclaimedIds.length
+    })
+  }
+
+  return {
+    scanned: scannedIds.size,
+    reclaimed: reclaimedIds.length,
+    chapterIds: reclaimedIds
+  }
+}
+
+async function reclaimStuckProcessingBatch(
+  env: { DB: D1Binding, STORAGE?: StorageBucketBinding },
+  now: number
+): Promise<{ scannedIds: string[], chapterIds: string[] }> {
   const db = useDrizzle(env.DB)
   const cutoff = new Date(now - STUCK_JOB_CUTOFF_MS)
 
@@ -94,11 +132,12 @@ export async function reclaimStuckProcessingChapters(
       eq(chapters.status, ChapterStatus.Processing),
       lt(chapters.updatedAt, cutoff)
     ))
+    .orderBy(asc(chapters.updatedAt))
     .limit(RECLAIM_BATCH_LIMIT)
     .all()
 
   if (candidates.length === 0) {
-    return { scanned: 0, reclaimed: 0, chapterIds: [] }
+    return { scannedIds: [], chapterIds: [] }
   }
 
   const toReclaim: string[] = []
@@ -107,7 +146,8 @@ export async function reclaimStuckProcessingChapters(
     const jobs = await findJobsForChapter(env.DB, candidate.id, [
       ProcessedJobStatus.Processing,
       ProcessedJobStatus.Failed,
-      ProcessedJobStatus.Cancelled
+      ProcessedJobStatus.Cancelled,
+      ProcessedJobStatus.Completed
     ])
     if (!shouldReclaimChapter({
       updatedAt: candidate.updatedAt ?? null,
@@ -118,7 +158,7 @@ export async function reclaimStuckProcessingChapters(
     }
 
     for (const job of jobs) {
-      if (job.status === 'processing') {
+      if (job.status === ProcessedJobStatus.Processing) {
         await cancelQueueJob(env.DB, job.jobId, 'Stuck processing chapter reclaim')
       }
     }
@@ -126,26 +166,25 @@ export async function reclaimStuckProcessingChapters(
   }
 
   if (toReclaim.length === 0) {
-    return { scanned: candidates.length, reclaimed: 0, chapterIds: [] }
+    return { scannedIds: candidates.map(row => row.id), chapterIds: [] }
   }
 
   for (let i = 0; i < toReclaim.length; i += 50) {
     const chunk = toReclaim.slice(i, i + 50)
     await db.update(chapters)
-      .set({ status: ChapterStatus.Unavailable })
+      .set({
+        status: ChapterStatus.Pending,
+        nextAttemptAt: null
+      })
       .where(inArray(chapters.id, chunk))
   }
 
-  await purgeChapterStorage(env, toReclaim)
-
-  logger.info('Reclaimed stuck processing chapters', {
-    scanned: candidates.length,
-    reclaimed: toReclaim.length
-  })
+  if (env.STORAGE) {
+    await purgeChapterStorage({ DB: env.DB, STORAGE: env.STORAGE }, toReclaim)
+  }
 
   return {
-    scanned: candidates.length,
-    reclaimed: toReclaim.length,
+    scannedIds: candidates.map(row => row.id),
     chapterIds: toReclaim
   }
 }

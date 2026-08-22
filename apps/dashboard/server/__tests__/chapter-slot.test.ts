@@ -90,10 +90,10 @@ describe('decideChapterSlot cover', () => {
     })
   })
 
-  it('defers when the slot is already Processing', () => {
+  it('defers when the slot is already Pending', () => {
     expect(decideChapterSlot({
       intent: 'cover',
-      occupants: [occupant('inflight', ChapterStatus.Processing)],
+      occupants: [occupant('waiting', ChapterStatus.Pending)],
       jobs: []
     })).toEqual({ action: 'defer' })
   })

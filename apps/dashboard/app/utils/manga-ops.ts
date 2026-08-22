@@ -21,11 +21,13 @@ export type FallbackJobStatus = 'queued' | 'processing' | 'completed' | 'failed'
 
 export type FallbackCandidate = {
   sourceId: string
+  sourceName: string
   sourceMangaId: string
   title: string
   description: string | null
   descriptionSource: 'search' | 'detail' | 'missing'
   coverUrl: string | null
+  chapterCount: number | null
   score: number
   titleScore: number
   descriptionScore: number
@@ -172,7 +174,7 @@ export function createMangaOps(transport: MangaOpsTransport) {
     },
 
     syncRange(mangaId: string, input: SyncRangeInput) {
-      return transport.request<{ queued: number }>(`/api/manga/${mangaId}/sync-range`, {
+      return transport.request<{ queued: number, admitted: number }>(`/api/manga/${mangaId}/sync-range`, {
         method: 'POST',
         body: input
       })

@@ -2,7 +2,7 @@ import { chapters, manga, mangaTranslations, type Manga } from '@skald-scan/shar
 import { and, asc, count, desc, eq, sql, type SQL } from 'drizzle-orm'
 
 import { catalogGenreFilter, type CatalogListSort } from '../utils/catalog-list'
-import { catalogLayerFilters } from '../utils/catalog-visibility'
+import { catalogChapterJoin, catalogLayerFilters } from '../utils/catalog-visibility'
 import type { DrizzleD1Database } from '../utils/drizzle'
 import type { CatalogAudience } from '../utils/nitro-cache'
 
@@ -59,9 +59,13 @@ function translationsJoin(lang: string) {
   )
 }
 
+function catalogListLayer(query: Pick<CatalogQuery, 'audience'>) {
+  return query.audience === 'admin' ? 'admin' as const : 'guestCatalog' as const
+}
+
 function catalogQueryFilters(query: CatalogQuery): SQL[] {
   const filters = catalogLayerFilters(
-    query.audience === 'admin' ? 'admin' : 'guestCatalog',
+    catalogListLayer(query),
     { confidence: query.confidenceGate ?? false }
   )
   if (query.status) {
@@ -143,7 +147,7 @@ export async function listCatalogManga(
   })
     .from(manga)
     .leftJoin(mangaTranslations, translationsJoin(query.lang))
-    .leftJoin(chapters, eq(chapters.mangaId, manga.id))
+    .leftJoin(chapters, catalogChapterJoin(catalogListLayer(query)))
     .where(and(...filters))
     .groupBy(manga.id)
     .orderBy(...catalogListOrderBy(query.sort, title))
@@ -193,9 +197,9 @@ export async function searchCatalogManga(
         )
         GROUP BY rowid
       ) AS matches`)
-    .innerJoin(manga, sql`manga.rowid = matches.rowid`)
+        .innerJoin(manga, sql`manga.rowid = matches.rowid`)
     .leftJoin(mangaTranslations, translationsJoin(query.lang))
-    .leftJoin(chapters, eq(chapters.mangaId, manga.id))
+    .leftJoin(chapters, catalogChapterJoin(catalogListLayer(query)))
     .where(and(...filters))
     .groupBy(manga.id)
     .orderBy(...rankOrder)

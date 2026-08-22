@@ -1,8 +1,7 @@
 import { createError, defineEventHandler, getQuery } from 'h3'
 
-import { findChapterIdInManga } from '../../../../../../queries/chapters'
 import { findPageMedia } from '../../../../../../queries/pages'
-import { assertMangaReadable } from '../../../../../../utils/catalog-visibility'
+import { assertChapterReadable, assertMangaReadable } from '../../../../../../utils/catalog-visibility'
 import { serveMediaOrThrow } from '../../../../../../utils/media-cdn'
 import {
   buildPageR2Key,
@@ -29,16 +28,10 @@ export default defineEventHandler(async (event) => {
   }
 
   await assertMangaReadable(event, mangaId)
+  await assertChapterReadable(event, mangaId, chapterId)
 
   const db = useDrizzle(event)
   const pageRecord = await findPageMedia(db, mangaId, chapterId, pageNumber)
-
-  if (!pageRecord) {
-    const owned = await findChapterIdInManga(db, mangaId, chapterId)
-    if (!owned) {
-      throw createError({ statusCode: 404, statusMessage: 'Page image not found' })
-    }
-  }
 
   const storage = getStorageFromEvent(event)
   const pageKey = pageRecord?.r2Key ?? buildPageR2Key(mangaId, chapterId, pageNumber)

@@ -5,6 +5,7 @@ const {
   mockFrom,
   mockInnerJoin,
   mockWhere,
+  mockOrderBy,
   mockLimit,
   mockAll,
   mockUpdate,
@@ -15,7 +16,8 @@ const {
 } = vi.hoisted(() => {
   const all = vi.fn()
   const limit = vi.fn(() => ({ all }))
-  const where = vi.fn(() => ({ limit }))
+  const orderBy = vi.fn(() => ({ limit }))
+  const where = vi.fn(() => ({ orderBy }))
   const innerJoin = vi.fn(() => ({ where }))
   const from = vi.fn(() => ({ innerJoin }))
   const select = vi.fn(() => ({ from }))
@@ -27,6 +29,7 @@ const {
     mockFrom: from,
     mockInnerJoin: innerJoin,
     mockWhere: where,
+    mockOrderBy: orderBy,
     mockLimit: limit,
     mockAll: all,
     mockUpdate: update,
@@ -60,8 +63,16 @@ vi.mock('drizzle-orm', async (importOriginal) => {
 vi.mock('@skald-scan/shared', () => ({
   ChapterStatus: {
     Available: 'available',
+    Pending: 'pending',
     Processing: 'processing',
     Unavailable: 'unavailable'
+  },
+  ProcessedJobStatus: {
+    Processing: 'processing',
+    Completed: 'completed',
+    Completed: 'completed',
+    Failed: 'failed',
+    Cancelled: 'cancelled'
   },
   SyncStatus: {
     Idle: 'idle',
@@ -107,7 +118,8 @@ describe('reclaimStuckProcessingChapters', () => {
     vi.clearAllMocks()
     mockFrom.mockReturnValue({ innerJoin: mockInnerJoin })
     mockInnerJoin.mockReturnValue({ where: mockWhere })
-    mockWhere.mockReturnValue({ limit: mockLimit })
+    mockWhere.mockReturnValue({ orderBy: mockOrderBy })
+    mockOrderBy.mockReturnValue({ limit: mockLimit })
     mockLimit.mockReturnValue({ all: mockAll })
     mockSet.mockReturnValue({ where: vi.fn() })
     mockFindJobs.mockResolvedValue([])
@@ -253,6 +265,61 @@ describe('reclaimStuckProcessingChapters', () => {
 
     expect(result.reclaimed).toBe(1)
     expect(mockPurge).toHaveBeenCalledWith(expect.anything(), ['ch-orphan'])
+  })
+
+  it('reclaims Processing chapters whose jobs are already completed', async () => {
+    mockAll.mockResolvedValue([{
+      id: 'ch-done',
+      updatedAt: new Date(Date.now() - 20 * 60 * 1000)
+    }])
+    mockFindJobs.mockResolvedValue([
+      {
+        jobId: 'job-done',
+        claimedAt: Date.now() - 20 * 60 * 1000,
+        type: 'download-pages',
+        status: 'completed'
+      }
+    ])
+
+    const { reclaimStuckProcessingChapters } = await import('../services/reclaim-stuck-chapters')
+
+    const result = await reclaimStuckProcessingChapters({
+      DB: {} as never,
+      STORAGE: {} as never
+    })
+
+    expect(result.reclaimed).toBe(1)
+    expect(mockCancel).not.toHaveBeenCalled()
+    expect(mockFindJobs).toHaveBeenCalledWith(
+      expect.anything(),
+      'ch-done',
+      expect.arrayContaining(['completed', 'failed', 'cancelled'])
+    )
+  })
+
+  it('reclaims more than one batch of leaked Processing chapters', async () => {
+    const firstBatch = Array.from({ length: 50 }, (_, i) => ({
+      id: `ch-${i}`,
+      updatedAt: new Date(Date.now() - 40 * 60 * 1000)
+    }))
+    mockAll
+      .mockResolvedValueOnce(firstBatch)
+      .mockResolvedValueOnce([{
+        id: 'ch-last',
+        updatedAt: new Date(Date.now() - 40 * 60 * 1000)
+      }])
+    mockFindJobs.mockResolvedValue([])
+
+    const { reclaimStuckProcessingChapters } = await import('../services/reclaim-stuck-chapters')
+
+    const result = await reclaimStuckProcessingChapters({
+      DB: {} as never,
+      STORAGE: {} as never
+    })
+
+    expect(result.reclaimed).toBe(51)
+    expect(result.chapterIds).toContain('ch-last')
+    expect(mockPurge).toHaveBeenCalledTimes(2)
   })
 })
 

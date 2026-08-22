@@ -27,9 +27,10 @@ import {
   requireAdminRole,
   useDrizzle
 } from '../../../utils/storage'
-import { dispatchSyncQueueMessage, getSyncQueueRuntimeEnvFromEvent } from '../../../utils/sync-queue'
+import { getSyncQueueRuntimeEnvFromEvent } from '../../../utils/sync-queue'
 import { logger } from '../../../utils/logger'
 import { chapterSlotKey, decideChapterSlot } from '../../../utils/chapter-slot'
+import { admitDownloadWave } from '../../../utils/download-wave'
 
 type ExistingChapter = ExistingChapterRow
 
@@ -280,7 +281,9 @@ export default defineEventHandler(async (event) => {
               ? (existing.language ?? sourceChapter.language)
               : sourceChapter.language,
             pagesCount: 0,
-            status: ChapterStatus.Processing
+            status: ChapterStatus.Pending,
+            downloadAttemptCount: 0,
+            nextAttemptAt: null
           })
         } catch {
           await markChapterUnavailable(db, chapterId)
@@ -295,7 +298,7 @@ export default defineEventHandler(async (event) => {
           language: sourceChapter.language,
           sourceId,
           sourceChapterId: sourceChapter.id,
-          status: ChapterStatus.Processing
+          status: ChapterStatus.Pending
         })
         if (rowsWritten === 0) {
           skipped.push({
@@ -306,20 +309,6 @@ export default defineEventHandler(async (event) => {
           continue
         }
       }
-
-      const jobId = crypto.randomUUID()
-
-      await dispatchSyncQueueMessage(
-        queueEnv,
-        {
-          type: 'download-pages',
-          jobId,
-          mangaId,
-          chapterId,
-          sourceId,
-          sourceChapterId: sourceChapter.id
-        }
-      )
 
       if (cancelledJobs.length > 0) {
         logger.info('sync-range cancelled superseded download jobs', {
@@ -338,8 +327,6 @@ export default defineEventHandler(async (event) => {
         ...(cancelledJobs.length > 0 ? { cancelledJobs } : {})
       })
     } catch (error) {
-      // Best-effort revert: mark chapter Unavailable so it's visible as broken
-      await markChapterUnavailable(db, chapterId)
       result.push({
         id: chapterId,
         chapterNumber: sourceChapter.chapterNumber,
@@ -350,8 +337,16 @@ export default defineEventHandler(async (event) => {
     }
   }
 
+  const acceptedIds = result.filter(row => !row.error).map(row => row.id)
+  const wave = acceptedIds.length > 0
+    ? await admitDownloadWave(queueEnv, mangaId, {
+        priorityChapterIds: acceptedIds
+      })
+    : { dispatched: 0, failures: [] }
+
   return {
-    queued: result.filter(r => !r.error).length,
+    queued: acceptedIds.length,
+    admitted: wave.dispatched,
     chapters: result,
     skipped
   }

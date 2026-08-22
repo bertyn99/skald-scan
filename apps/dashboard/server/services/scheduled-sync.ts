@@ -5,6 +5,7 @@ import {
   reclaimStuckProcessingChapters,
   reclaimStuckSyncingSources
 } from './reclaim-stuck-chapters'
+import { admitDownloadWave } from '../utils/download-wave'
 import { logger } from '../utils/logger'
 import { markSourceIdle, markSourceSyncing } from '../utils/source-sync-phase'
 import {
@@ -18,9 +19,16 @@ const SYNC_INTERVAL_MS = 30 * 60 * 1000 // 30 minutes
 
 export async function handleScheduledSync(
   env: SyncQueueRuntimeEnv
-): Promise<{ synced: number, queued: number, reclaimed: number, syncingReset: number }> {
+): Promise<{
+  synced: number
+  queued: number
+  reclaimed: number
+  syncingReset: number
+  admitted: number
+}> {
   const reclaim = await reclaimStuckProcessingChapters(env)
   const syncingReclaim = await reclaimStuckSyncingSources(env)
+  const wave = await admitDownloadWave(env)
 
   const db = useDrizzle(env.DB)
   const cutoff = new Date(Date.now() - SYNC_INTERVAL_MS)
@@ -50,7 +58,8 @@ export async function handleScheduledSync(
       synced: 0,
       queued: 0,
       reclaimed: reclaim.reclaimed,
-      syncingReset: syncingReclaim.reset
+      syncingReset: syncingReclaim.reset,
+      admitted: wave.dispatched
     }
   }
 
@@ -80,6 +89,7 @@ export async function handleScheduledSync(
     synced: due.length,
     queued: due.length,
     reclaimed: reclaim.reclaimed,
-    syncingReset: syncingReclaim.reset
+    syncingReset: syncingReclaim.reset,
+    admitted: wave.dispatched
   }
 }

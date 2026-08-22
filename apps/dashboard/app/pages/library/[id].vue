@@ -344,7 +344,7 @@ async function syncSelectedChapters() {
     })
     toast.add({
       title: 'Selected chapters queued',
-      description: `${result.queued} chapter${result.queued === 1 ? '' : 's'} queued for re-download.`,
+      description: `${result.queued} marked Pending; ${result.admitted} admitted to the Download wave.`,
       color: 'success',
       icon: 'i-lucide-check-circle'
     })
@@ -451,6 +451,7 @@ async function confirmDelete() {
   deleting.value = true
   try {
     await mangaOps.deleteManga(mangaId)
+    clearNuxtData(key => typeof key === 'string' && key.includes('/api/manga'))
     toast.add({ title: 'Manga deleted', color: 'success' })
     await router.push('/library')
   } catch (err) {

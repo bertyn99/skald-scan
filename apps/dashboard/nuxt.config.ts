@@ -69,6 +69,7 @@ export default defineNuxtConfig({
       }
     },
     scheduledTasks: {
+      '*/5 * * * *': ['admit-download-wave'],
       '*/30 * * * *': ['sync-chapters'],
       '15,45 * * * *': ['maintain-popularity'],
       '0 3 * * *': ['prune-processed-jobs']

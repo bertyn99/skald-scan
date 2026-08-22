@@ -1,8 +1,8 @@
 import { createError, defineEventHandler, setResponseHeader } from 'h3'
 
 import { listChaptersForManga } from '../../../../queries/chapters'
-import { assertMangaReadable } from '../../../../utils/catalog-visibility'
-import { useDrizzle, readEventParam, readEventQuery } from '../../../../utils/storage'
+import { assertMangaReadable, chapterVisibilityFilters } from '../../../../utils/catalog-visibility'
+import { isCatalogAdmin, useDrizzle, readEventParam, readEventQuery } from '../../../../utils/storage'
 
 const DEFAULT_LIMIT = 200
 const MAX_LIMIT = 500
@@ -31,7 +31,8 @@ export default defineEventHandler(async (event) => {
   const items = await listChaptersForManga(db, mangaId, {
     lang: lang || undefined,
     limit,
-    offset
+    offset,
+    extraWhere: chapterVisibilityFilters(isCatalogAdmin(event))
   })
 
   setResponseHeader(event, 'Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=600')

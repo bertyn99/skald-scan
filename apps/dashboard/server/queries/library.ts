@@ -14,6 +14,7 @@ import { and, asc, count, desc, eq, isNull, sql, type SQL } from 'drizzle-orm'
 
 import { resolvedCatalogTitle, type CatalogListRow } from './catalog'
 import type { CatalogListSort } from '../utils/catalog-list'
+import { catalogChapterJoin } from '../utils/catalog-visibility'
 import type { DrizzleD1Database } from '../utils/drizzle'
 
 export type UserCollectionRow = Pick<Collection, 'id' | 'name' | 'description' | 'createdAt'>
@@ -136,7 +137,7 @@ export async function listUserLibraryManga(
       eq(mangaTranslations.mangaId, manga.id),
       eq(mangaTranslations.language, lang)
     ))
-    .leftJoin(chapters, eq(chapters.mangaId, manga.id))
+    .leftJoin(chapters, catalogChapterJoin('memberEngage'))
     .where(and(
       eq(collectionManga.collectionId, collectionId),
       isNull(manga.deletedAt)

@@ -1,7 +1,11 @@
 import { chapters, ChapterStatus, pages } from '@skald-scan/shared'
 import { eq } from 'drizzle-orm'
 
-import { findAvailableSibling } from '../queries/chapters'
+import {
+  findAvailableSibling,
+  releaseChapterToPending,
+  scheduleChapterDownloadRetry
+} from '../queries/chapters'
 import { fetchSourcePageImage } from '../utils/cover'
 import { type D1Binding, useDrizzle } from '../utils/drizzle'
 import { formatJobError } from '../utils/format-job-error'
@@ -19,6 +23,11 @@ import {
 } from '../utils/media-cdn-edge-cache'
 import { logger } from '../utils/logger'
 import { decideChapterSlot } from '../utils/chapter-slot'
+import { admitDownloadWave } from '../utils/download-wave'
+import {
+  isDownloadRetryExhausted,
+  nextDownloadAttemptAt
+} from '../utils/download-retry'
 import {
   buildPageR2Key,
   cancelQueueJob,
@@ -31,6 +40,7 @@ import {
   purgeR2BaseKeys,
   type CacheKvBinding,
   type DownloadPagesQueueMessage,
+  type QueueBinding,
   type StorageBucketBinding
 } from '../utils/storage'
 
@@ -39,6 +49,8 @@ export type DownloadPagesEnv = {
   STORAGE: StorageBucketBinding
   CACHE?: CacheKvBinding
   BETTER_AUTH_URL?: string
+  SYNC_QUEUE?: QueueBinding
+  SYNC_DOWNLOAD_QUEUE?: QueueBinding
 }
 
 export async function handleDownloadPages(
@@ -57,13 +69,15 @@ export async function handleDownloadPages(
   const rateLimitStore = createSourceRateLimitStore(env.CACHE)
   const uploadedBaseKeys: string[] = []
   let pagesInserted = false
+  let chapterAttemptCount = 0
 
   try {
     await assertSourceRequestAllowed(message.sourceId, rateLimitStore)
 
     const chapterRow = await db.select({
       chapterNumber: chapters.chapterNumber,
-      language: chapters.language
+      language: chapters.language,
+      downloadAttemptCount: chapters.downloadAttemptCount
     })
       .from(chapters)
       .where(eq(chapters.id, message.chapterId))
@@ -72,8 +86,9 @@ export async function handleDownloadPages(
     if (!chapterRow) {
       const missing = new Error(`Chapter ${message.chapterId} not found`)
       await failQueueJob(env.DB, message.jobId, missing)
-      throw missing
+      return
     }
+    chapterAttemptCount = chapterRow.downloadAttemptCount ?? 0
 
     // Another worker already owns a fresh download for this chapter — skip.
     // Bail out of cloned secondary-source downloads when another source already
@@ -104,9 +119,17 @@ export async function handleDownloadPages(
     switch (decision.action) {
       case 'skipConcurrent': {
         await completeQueueJob(env.DB, message.jobId, { skippedConcurrent: true })
+        const remaining = await findProcessingJobsForChapter(env.DB, message.chapterId)
+        const otherFresh = remaining.some(
+          job => job.jobId !== message.jobId && !isJobClaimStale(job.claimedAt)
+        )
+        if (!otherFresh) {
+          await releaseChapterToPending(db, message.chapterId)
+        }
         logger.info('Skipped download; concurrent job already processing chapter', {
           chapterId: message.chapterId,
-          mangaId: message.mangaId
+          mangaId: message.mangaId,
+          releasedToPending: !otherFresh
         })
         return
       }
@@ -209,7 +232,9 @@ export async function handleDownloadPages(
     await db.update(chapters)
       .set({
         pagesCount: pageValues.length,
-        status: ChapterStatus.Available
+        status: ChapterStatus.Available,
+        downloadAttemptCount: 0,
+        nextAttemptAt: null
       })
       .where(eq(chapters.id, message.chapterId))
 
@@ -228,10 +253,6 @@ export async function handleDownloadPages(
       throw error
     }
 
-    await db.update(chapters)
-      .set({ status: ChapterStatus.Unavailable })
-      .where(eq(chapters.id, message.chapterId))
-
     if (!pagesInserted && uploadedBaseKeys.length > 0) {
       await purgeR2BaseKeys(env, uploadedBaseKeys)
     }
@@ -245,6 +266,28 @@ export async function handleDownloadPages(
       sourceChapterId: message.sourceChapterId,
       error: formatJobError(error)
     })
-    throw error
+
+    const attemptCount = chapterAttemptCount + 1
+    if (isDownloadRetryExhausted(attemptCount)) {
+      await db.update(chapters)
+        .set({
+          status: ChapterStatus.Unavailable,
+          downloadAttemptCount: attemptCount,
+          nextAttemptAt: null
+        })
+        .where(eq(chapters.id, message.chapterId))
+      logger.error('Page download retries exhausted', {
+        chapterId: message.chapterId,
+        attemptCount
+      })
+      return
+    }
+
+    await scheduleChapterDownloadRetry(db, message.chapterId, {
+      attemptCount,
+      nextAttemptAt: nextDownloadAttemptAt(attemptCount)
+    })
+  } finally {
+    await admitDownloadWave(env)
   }
 }

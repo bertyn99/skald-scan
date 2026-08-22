@@ -40,7 +40,7 @@ lib/auth.ts                     Browser Better Auth client (basePath: '/api/auth
 
 ## Contracts an agent dropped here must follow
 
-**Query layer**: Drizzle lives in `server/queries/`. Catalog/library stay SQL-builder (ADR 0002). Catalog visibility layers (`guestCatalog` / `memberEngage` / `admin`) live in `server/utils/catalog-visibility.ts` — Like/Library must not use a weaker gate than Guest Catalog. Auth **reads** use v1 RQB: `db.query.users.findFirst({ where: { email } })` — not `where: eq(users.email, …)` on `db.query`. SQLite selects still terminate with `.get()` / `.all()`; inserts that need a row use `.returning()`.
+**Query layer**: Drizzle lives in `server/queries/`. Catalog/library stay SQL-builder (ADR 0002). Catalog visibility layers (`guestCatalog` / `memberEngage` / `admin`) live in `server/utils/catalog-visibility.ts` — Like/Library must not use a weaker gate than Guest Catalog. Guest/Member chapter reads are Available-only (`chapterLayerFilters` / `assertChapterReadable`); Admin lists stay unfiltered. Auth **reads** use v1 RQB: `db.query.users.findFirst({ where: { email } })` — not `where: eq(users.email, …)` on `db.query`. SQLite selects still terminate with `.get()` / `.all()`; inserts that need a row use `.returning()`.
 
 **Never reach into `event.context.cloudflare.env.X` directly.** Go through `server/utils/storage.ts`:
 

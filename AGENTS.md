@@ -11,6 +11,7 @@ pnpm + Turborepo monorepo for a self-hosted manga reader. Two Nuxt 4 apps deploy
 ```
 apps/dashboard     Admin ops app (port 3000). Nuxt 4 + Better Auth + Drizzle. Owns all API routes.
 apps/reader        End-user reader (port 3001). Client auth via Bearer; proxies `/api/proxy/*` → dashboard `/api/*`.
+                   Keep two apps / two Workers (ADR 0003). Do not merge. Later peel a media Worker off dashboard.
 packages/shared    @skald-scan/shared: Drizzle schema, enums, types. Source-of-truth for the DB.
 packages/sources   @skald-scan/sources: Multi-source manga provider library (13 providers + fallback orchestrator). Standalone.
 packages/tmp       Gitignored reference clones (consumet.ts). Not tracked, not imported by app code.
@@ -88,7 +89,7 @@ Deploy secrets for dashboard: `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `READER_U
 
 **Queue handler**: `server/plugins/queue-handler.ts` handles `import-manga`, `sync-chapters`, `download-pages`, `extract-zip`, and `resolve-fallback`. Dev inline processing is in `server/utils/sync-queue.ts` via `dispatchSyncQueueMessage`.
 
-**Scheduled sync**: Nitro `scheduledTasks` in `apps/dashboard/nuxt.config.ts` runs `server/tasks/sync-chapters.ts` every 30 minutes (not an HTTP cron route).
+**Scheduled sync**: Nitro `scheduledTasks` in `apps/dashboard/nuxt.config.ts` runs `server/tasks/sync-chapters.ts` every 30 minutes and `server/tasks/admit-download-wave.ts` every 5 minutes (not HTTP cron routes).
 
 ## Runtime access pattern (dashboard server)
 
@@ -149,8 +150,8 @@ POST /api/sources/import
   → queue(import-manga)
     → handleImportManga()       fetch listing via getSources().listing().manga(), insert manga + manga_sources + translations
     → queue(sync-chapters)
-      → handleSyncChapters()    diff remote chapters; skip chapterNumber+lang already Available/Processing
-      → queue(download-pages)   only for unfinished chapters from this source
+      → handleSyncChapters()    diff remote chapters; skip chapterNumber+lang already Available/Processing/Pending
+      → admit Download wave     Fill order, at most 10 Processing per Manga, at most 3 in-flight per Source with stagger
         → handleDownloadPages() download page images to R2 (skips if sibling Available)
 
 POST /api/storage/upload-zip
@@ -164,7 +165,11 @@ POST /api/manga/:id/fallback
 POST /api/manga/:id/sync-range
   → redownload chapter range from a linked Content Source
   → if target chapter is Processing from another source: cancel stale/incomplete download jobs,
-    replace provenance with the new source, then enqueue download-pages
+    replace provenance with the new source, set Pending, admitDownloadWave
+  → HTTP never dispatches download-pages; courtesy (10/manga, 3/source) applies
+  → returns { queued, admitted }. Jobs UI lists processed_jobs (created when download-pages
+    claims), not Pending. In-flight for the wave is live Processing only
+    (updatedAt within QUEUE_PENDING_GRACE_MS); stale Processing must not fill the cap.
 
 Chapter-slot rules (`decideChapterSlot` in `server/utils/chapter-slot.ts`): fill / cover / replace
 → proceed | skipConcurrent | supersedeSibling | defer. download-pages, extract-zip, sync-chapters,
@@ -172,8 +177,10 @@ and sync-range call this — do not copy sibling-Available or takeover checks.
 Available-sibling SQL is `findAvailableSibling` in `server/queries/chapters.ts`.
 
 Catalog queries (`server/queries/catalog.ts`): list/search/detail take audience + status/genre/search.
-Handlers must not assemble `catalogLayerFilters` / genre SQL. Layers: `guestCatalog` · `memberEngage` · `admin`
-(`catalog-visibility.ts`). Discover uses `catalogConfidenceFilter()` — do not inline `likeCount + libraryCount >= 3`.
+Handlers must not assemble `catalogLayerFilters` / `chapterLayerFilters` / genre SQL. Layers: `guestCatalog` · `memberEngage` · `admin`
+(`catalog-visibility.ts`). Guest/Member chapter lists, page GET, and CBZ use `chapterVisibilityFilters` /
+`assertChapterReadable` — Available only. Admin / sync-status stay unfiltered. Do not filter on `chapters.published`.
+Discover uses `catalogConfidenceFilter()` — do not inline `likeCount + libraryCount >= 3`.
 Like/Library writes use `assertEngageableManga` (memberEngage). `listDiscoverManga` applies Guest Catalog inside.
 Import-resolution lookups live in `queries/sources` and `queries/manga`.
 
@@ -190,7 +197,11 @@ fallback stays in the cover route after a 404).
 
 Scheduled (every 30 min via Nitro scheduledTasks)
   → server/tasks/sync-chapters.ts → handleScheduledSync()
-    finds up to 5 due manga_sources rows, enqueues sync-chapters
+    reclaim stuck Processing → Pending, admit Download wave,
+    find up to 5 due manga_sources rows, enqueue sync-chapters
+
+Scheduled (every 5 min)
+  → server/tasks/admit-download-wave.ts → reclaim leaked Processing, then admitDownloadWave()
 ```
 
 Routine sync uses `getSources()` (dashboard isolate singleton around `createSources()`). Call `listing().manga()` / `listing().chapters()` / `pages()`. Fallback is `getSources().fallback()`. Import search is `getSources().search()` (groups Content Source listings; identity-trusted hits enrich in-process). Admin MangaDex search (`GET /api/mangadex/search`) is `getSources().search(q, { sourceIds: ['mangadex'] })`. Worker handlers must call `getSources()` — do not `createSources()` in a route.

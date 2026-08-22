@@ -38,7 +38,7 @@ Auth is opt-in per handler via `requireAuthenticatedSession` / `requireAdminRole
 
 | Tier | Auth gate | Routes |
 |------|-----------|--------|
-| **Public** | None | `GET /api/manga/**`, covers, `GET /api/cover/external`, page images, CBZ download, `GET /api/health`, `GET /api/mangadex/search` |
+| **Public** | None | `GET /api/manga/**`, covers, `GET /api/cover/external`, page images, CBZ download, `GET /api/health`, `GET /api/mangadex/search`. Non-admin chapter lists / page GET / CBZ are Available-only (`assertChapterReadable`). |
 | **User** | `requireAuthenticatedSession` | reading-progress, collections, profile, manga sources, sync-status |
 | **Admin** | `requireAdminRole` | manga CRUD, MangaDex/sources import, storage uploads, user management, stats, jobs |
 | **Auth infra** | Bypass middleware | `ALL /api/auth/**` (Better Auth catch-all) |
@@ -80,9 +80,10 @@ POST /api/sources/import
   → queue("import-manga")
     → handleImportManga()       enrich metadata via getSources().listing().manga(), update manga + translations
     → queue("sync-chapters")
-      → handleSyncChapters()    diff remote chapters, insert new ones
-      → queue("download-pages") per new chapter
-        → handleDownloadPages() download page images to R2
+      → handleSyncChapters()    diff remote chapters, insert new ones as Pending
+      → admitDownloadWave()     at most 10 Processing per Manga / 3 per Source
+        → queue("download-pages")
+        → handleDownloadPages() download page images to R2; transient fail → Pending + backoff
 
 POST /api/storage/upload-zip
   → queue("extract-zip")
@@ -98,11 +99,17 @@ POST /api/manga/:id/fallback
 POST /api/manga/:id/sync-range
   → redownload chapters [from,to] from a linked FULL source (max 50)
   → Processing chapters from another source: cancel stale/incomplete download jobs,
-    replace source provenance, enqueue download-pages
+    replace source provenance, set Pending, admitDownloadWave (not a queue fast path)
+  → `{ queued, admitted }` — Jobs UI is processed_jobs (claim time), not Pending
 
 Scheduled (every 30 min)
   → server/tasks/sync-chapters.ts
-    → handleScheduledSync()     find up to 5 due manga_sources rows, enqueue sync-chapters
+    → handleScheduledSync()     reclaim stuck Processing → Pending, admit wave,
+                                find up to 5 due manga_sources, enqueue sync-chapters
+
+Scheduled (every 5 min)
+  → server/tasks/admit-download-wave.ts
+    → admitDownloadWave()       reclaim leaked Processing, then pick due Pending
 ```
 
 **Queue message types**: `import-manga`, `sync-chapters`, `download-pages`, `extract-zip`, `resolve-fallback`.
@@ -244,7 +251,7 @@ Split into 4 modules in `src/schema/`:
 | `MangaStatus` | `Ongoing`, `Completed`, `Hiatus`, `Cancelled` |
 | `SyncStatus` | `Idle`, `Syncing`, `Error` |
 | `UserRole` | `Admin`, `Reader` |
-| `ChapterStatus` | `Available`, `Unavailable`, `Processing` |
+| `ChapterStatus` | `Available`, `Pending`, `Processing`, `Unavailable` |
 | `Language` | `En`, `Ja`, `Ko`, `Zh`, `Fr`, `Es`, `EsLa`, `Pt`, `PtBr` |
 | `SourceId` | Provider IDs matching `@skald-scan/sources` (`describe()` for kind + default languages) |
 

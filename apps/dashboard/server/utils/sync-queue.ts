@@ -45,9 +45,14 @@ function getInlineQueueConcurrency(): number {
 
 const downloadInlinePool = createInlineQueuePool(getInlineQueueConcurrency())
 
+export type DispatchQueueOptions = {
+  delaySeconds?: number
+}
+
 export async function dispatchSyncQueueMessage(
   env: SyncQueueRuntimeEnv,
-  message: SyncQueueMessage
+  message: SyncQueueMessage,
+  options?: DispatchQueueOptions
 ): Promise<void> {
   const bindingName = queueBindingForMessage(message)
   const binding = env[bindingName]
@@ -57,7 +62,12 @@ export async function dispatchSyncQueueMessage(
     )
   }
 
-  await binding.send(message)
+  const delaySeconds = options?.delaySeconds
+  if (delaySeconds && delaySeconds > 0) {
+    await binding.send(message, { delaySeconds })
+  } else {
+    await binding.send(message)
+  }
 
   if (!shouldProcessQueueInline()) {
     return
@@ -66,6 +76,10 @@ export async function dispatchSyncQueueMessage(
   const run = () => dispatchMessage(message, env)
 
   if (isDownloadQueueMessage(message)) {
+    if (delaySeconds && delaySeconds > 0) {
+      setTimeout(() => downloadInlinePool.schedule(run), delaySeconds * 1000)
+      return
+    }
     downloadInlinePool.schedule(run)
     return
   }

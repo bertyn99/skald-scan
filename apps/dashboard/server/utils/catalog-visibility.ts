@@ -1,7 +1,8 @@
-import { ContentRating, manga, passesPopularConfidence } from '@skald-scan/shared'
-import { eq, isNull, notInArray, sql, type SQL } from 'drizzle-orm'
+import { ChapterStatus, ContentRating, chapters, manga, passesPopularConfidence } from '@skald-scan/shared'
+import { and, eq, isNull, notInArray, sql, type SQL } from 'drizzle-orm'
 import { createError, type H3Event } from 'h3'
 
+import { findChapterIdInManga } from '../queries/chapters'
 import { findMangaId } from '../queries/manga'
 import { type DrizzleD1Database, useDrizzle } from './drizzle'
 
@@ -60,6 +61,35 @@ export function catalogVisibilityFilters(isAdmin: boolean, confidenceGate = fals
   return catalogLayerFilters(isAdmin ? 'admin' : 'guestCatalog', { confidence: confidenceGate })
 }
 
+/**
+ * Guest / Member chapter lists and reads: Available only.
+ * Admin (and sync-status) stay unfiltered. Do not use `chapters.published`.
+ */
+export function chapterLayerFilters(layer: CatalogVisibilityLayer): SQL[] {
+  switch (layer) {
+    case 'admin':
+      return []
+    case 'guestCatalog':
+    case 'memberEngage':
+      return [eq(chapters.status, ChapterStatus.Available)]
+    default: {
+      const _exhaustive: never = layer
+      throw new Error(`Unhandled chapter visibility layer: ${String(_exhaustive)}`)
+    }
+  }
+}
+
+export function chapterVisibilityFilters(isAdmin: boolean): SQL[] {
+  return chapterLayerFilters(isAdmin ? 'admin' : 'guestCatalog')
+}
+
+export function catalogChapterJoin(layer: CatalogVisibilityLayer): SQL {
+  return and(
+    eq(chapters.mangaId, manga.id),
+    ...chapterLayerFilters(layer)
+  )!
+}
+
 export function passesConfidence(likes: number, libraryCount: number): boolean {
   return passesPopularConfidence(likes, libraryCount)
 }
@@ -97,5 +127,29 @@ export async function assertEngageableManga(
 
   if (!row) {
     throw createError({ statusCode: 404, statusMessage: 'Manga not found' })
+  }
+}
+
+/**
+ * Ensure a Chapter is readable by the current caller.
+ * Guests and Members only see Available; Admin sees every pipeline status.
+ * Throws 404 on miss so Pending / Processing / Unavailable cannot be probed by UUID.
+ */
+export async function assertChapterReadable(
+  event: H3Event,
+  mangaId: string,
+  chapterId: string,
+  db: DrizzleD1Database = useDrizzle(event)
+): Promise<void> {
+  const isAdmin = event.context.authSession?.user?.role === 'admin'
+  const row = await findChapterIdInManga(
+    db,
+    mangaId,
+    chapterId,
+    chapterVisibilityFilters(isAdmin)
+  )
+
+  if (!row) {
+    throw createError({ statusCode: 404, statusMessage: 'Chapter not found' })
   }
 }

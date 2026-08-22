@@ -4,9 +4,10 @@ import {
   type Chapter,
   type InsertChapter
 } from '@skald-scan/shared'
-import { and, asc, between, count, eq, inArray, lt, ne } from 'drizzle-orm'
+import { and, asc, between, count, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, or, type SQL } from 'drizzle-orm'
 
 import type { DrizzleD1Database } from '../utils/drizzle'
+import { QUEUE_PENDING_GRACE_MS } from '../utils/queue-jobs'
 
 export type ChapterFieldPatch = Omit<Partial<InsertChapter>, 'id' | 'mangaId'>
 
@@ -27,7 +28,8 @@ export type ChapterStatusCount = {
 
 export async function listChapterSummariesForManga(
   db: DrizzleD1Database,
-  mangaId: string
+  mangaId: string,
+  extraWhere: SQL[] = []
 ): Promise<ChapterSummaryRow[]> {
   return db.select({
     id: chapters.id,
@@ -38,7 +40,7 @@ export async function listChapterSummariesForManga(
     status: chapters.status
   })
     .from(chapters)
-    .where(eq(chapters.mangaId, mangaId))
+    .where(and(eq(chapters.mangaId, mangaId), ...extraWhere))
     .orderBy(asc(chapters.chapterNumber))
     .all()
 }
@@ -46,11 +48,15 @@ export async function listChapterSummariesForManga(
 export async function listChaptersForManga(
   db: DrizzleD1Database,
   mangaId: string,
-  options: { lang?: string, limit: number, offset: number }
+  options: { lang?: string, limit: number, offset: number, extraWhere?: SQL[] }
 ): Promise<ChapterListRow[]> {
-  const whereClause = options.lang
-    ? and(eq(chapters.mangaId, mangaId), eq(chapters.language, options.lang))
-    : eq(chapters.mangaId, mangaId)
+  const filters: SQL[] = [eq(chapters.mangaId, mangaId)]
+  if (options.lang) {
+    filters.push(eq(chapters.language, options.lang))
+  }
+  if (options.extraWhere) {
+    filters.push(...options.extraWhere)
+  }
 
   return db.select({
     id: chapters.id,
@@ -62,7 +68,7 @@ export async function listChaptersForManga(
     createdAt: chapters.createdAt
   })
     .from(chapters)
-    .where(whereClause)
+    .where(and(...filters))
     .orderBy(asc(chapters.chapterNumber))
     .limit(options.limit)
     .offset(options.offset)
@@ -91,11 +97,16 @@ export async function findChapterInManga(
 export async function findChapterIdInManga(
   db: DrizzleD1Database,
   mangaId: string,
-  chapterId: string
+  chapterId: string,
+  extraWhere: SQL[] = []
 ): Promise<{ id: string } | null> {
   const row = await db.select({ id: chapters.id })
     .from(chapters)
-    .where(and(eq(chapters.id, chapterId), eq(chapters.mangaId, mangaId)))
+    .where(and(
+      eq(chapters.id, chapterId),
+      eq(chapters.mangaId, mangaId),
+      ...extraWhere
+    ))
     .get()
   return row ?? null
 }
@@ -233,6 +244,184 @@ export async function listChapterStatusCounts(
     status: row.status,
     count: Number(row.count) || 0
   }))
+}
+
+/** Processing older than QUEUE_PENDING_GRACE_MS is not a live Download wave slot. */
+function liveDownloadWaveFilter(now = new Date()) {
+  return and(
+    eq(chapters.status, ChapterStatus.Processing),
+    gte(chapters.updatedAt, new Date(now.getTime() - QUEUE_PENDING_GRACE_MS))
+  )
+}
+
+export async function countInFlightDownloads(
+  db: DrizzleD1Database,
+  mangaId: string,
+  now = new Date()
+): Promise<number> {
+  const row = await db.select({ count: count() })
+    .from(chapters)
+    .where(and(
+      eq(chapters.mangaId, mangaId),
+      liveDownloadWaveFilter(now)
+    ))
+    .get()
+  return Number(row?.count) || 0
+}
+
+export async function listInFlightDownloadCounts(
+  db: DrizzleD1Database,
+  now = new Date()
+): Promise<{
+  byManga: Map<string, number>
+  bySource: Map<string, number>
+}> {
+  const rows = await db.select({
+    mangaId: chapters.mangaId,
+    sourceId: chapters.sourceId,
+    count: count()
+  })
+    .from(chapters)
+    .where(liveDownloadWaveFilter(now))
+    .groupBy(chapters.mangaId, chapters.sourceId)
+    .all()
+
+  const byManga = new Map<string, number>()
+  const bySource = new Map<string, number>()
+  for (const row of rows) {
+    const n = Number(row.count) || 0
+    byManga.set(row.mangaId, (byManga.get(row.mangaId) ?? 0) + n)
+    if (row.sourceId) {
+      bySource.set(row.sourceId, (bySource.get(row.sourceId) ?? 0) + n)
+    }
+  }
+  return { byManga, bySource }
+}
+
+export type PendingDownloadRow = Pick<Chapter,
+  'id' | 'mangaId' | 'sourceChapterId' | 'chapterNumber' | 'language' | 'sourceId'
+>
+
+const pendingDownloadColumns = {
+  id: chapters.id,
+  mangaId: chapters.mangaId,
+  sourceChapterId: chapters.sourceChapterId,
+  chapterNumber: chapters.chapterNumber,
+  language: chapters.language,
+  sourceId: chapters.sourceId
+}
+
+function pendingDownloadDueFilter(now: Date) {
+  return or(
+    isNull(chapters.nextAttemptAt),
+    lte(chapters.nextAttemptAt, now)
+  )
+}
+
+export async function listPendingDownloads(
+  db: DrizzleD1Database,
+  options: {
+    mangaId?: string
+    limit?: number
+    now?: Date
+    extraChapterIds?: readonly string[]
+  } = {}
+): Promise<PendingDownloadRow[]> {
+  const limit = options.limit ?? 40
+  const now = options.now ?? new Date()
+  const due = pendingDownloadDueFilter(now)
+  const whereClause = options.mangaId
+    ? and(
+        eq(chapters.mangaId, options.mangaId),
+        eq(chapters.status, ChapterStatus.Pending),
+        isNotNull(chapters.sourceChapterId),
+        due
+      )
+    : and(
+        eq(chapters.status, ChapterStatus.Pending),
+        isNotNull(chapters.sourceChapterId),
+        due
+      )
+
+  const pending = await db.select(pendingDownloadColumns)
+    .from(chapters)
+    .where(whereClause)
+    .orderBy(asc(chapters.chapterNumber), asc(chapters.language), asc(chapters.mangaId))
+    .limit(limit)
+    .all()
+
+  const extraIds = [...new Set((options.extraChapterIds ?? []).filter(id => id.length > 0))]
+    .filter(id => !pending.some(row => row.id === id))
+  if (extraIds.length === 0) {
+    return pending
+  }
+
+  const extra = await db.select(pendingDownloadColumns)
+    .from(chapters)
+    .where(and(
+      inArray(chapters.id, extraIds),
+      eq(chapters.status, ChapterStatus.Pending),
+      isNotNull(chapters.sourceChapterId),
+      due
+    ))
+    .all()
+
+  return pending.concat(extra)
+}
+
+export async function listPendingDownloadsForManga(
+  db: DrizzleD1Database,
+  mangaId: string
+): Promise<PendingDownloadRow[]> {
+  return listPendingDownloads(db, { mangaId, limit: 200 })
+}
+
+export async function claimChapterForDownloadWave(
+  db: DrizzleD1Database,
+  chapterId: string,
+  now = new Date()
+): Promise<boolean> {
+  const result = await db.update(chapters)
+    .set({ status: ChapterStatus.Processing })
+    .where(and(
+      eq(chapters.id, chapterId),
+      eq(chapters.status, ChapterStatus.Pending),
+      pendingDownloadDueFilter(now)
+    ))
+
+  return (result.meta?.changes ?? result.meta?.rows_written ?? 0) > 0
+}
+
+export async function releaseChapterToPending(
+  db: DrizzleD1Database,
+  chapterId: string
+): Promise<void> {
+  await db.update(chapters)
+    .set({
+      status: ChapterStatus.Pending,
+      nextAttemptAt: null
+    })
+    .where(and(
+      eq(chapters.id, chapterId),
+      eq(chapters.status, ChapterStatus.Processing)
+    ))
+}
+
+export async function scheduleChapterDownloadRetry(
+  db: DrizzleD1Database,
+  chapterId: string,
+  input: {
+    attemptCount: number
+    nextAttemptAt: Date
+  }
+): Promise<void> {
+  await db.update(chapters)
+    .set({
+      status: ChapterStatus.Pending,
+      downloadAttemptCount: input.attemptCount,
+      nextAttemptAt: input.nextAttemptAt
+    })
+    .where(eq(chapters.id, chapterId))
 }
 
 export async function countStuckProcessingChapters(

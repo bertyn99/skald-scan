@@ -93,7 +93,7 @@ All shapes defined in `apps/dashboard/server/utils/storage.ts` (`SyncQueueMessag
 | **Producers** | Chained from import/fallback/link; manual sync endpoints; scheduled cron |
 | **D1** | Insert new `chapters` only when `chapterNumber+language` is not already Available/Processing; soft-delete removed; prune Processing clones when another source is Available; update `manga_sources` |
 | **R2** | `purgeChapterStorage` for removed / pruned chapters |
-| **Chains to** | N × `download-pages` (Processing + `pagesCount=0` for this source, not covered by another Available sibling) |
+| **Chains to** | `admitDownloadWave` (Pending → limited `download-pages`) |
 
 ### 3. `download-pages`
 
@@ -104,8 +104,8 @@ All shapes defined in `apps/dashboard/server/utils/storage.ts` (`SyncQueueMessag
 | | |
 |---|---|
 | **Handler** | `server/services/download-pages.ts` |
-| **Producers** | Chained from `sync-chapters`; `POST .../redownload`; `POST .../sync-range` |
-| **D1** | Insert `pages`; update chapter `status`, `pagesCount`; may mark Unavailable if sibling already Available |
+| **Producers** | `admitDownloadWave` only (sync-chapters, redownload, sync-range, scheduled admit, download-pages `finally`) |
+| **D1** | Insert `pages`; update chapter `status`, `pagesCount`; transient fail → Pending + `next_attempt_at`; Unavailable only when retries exhaust, source-gone, or slot superseded |
 | **R2** | One `put` per page: `manga/<id>/chapters/<chId>/pages/<n>.webp` |
 | **HTTP** | Provider Referer headers via `coverFetchHeaders` (MangaPill CDN requires `https://mangapill.com/`) |
 | **Chains to** | Terminal |
@@ -144,8 +144,9 @@ All shapes defined in `apps/dashboard/server/utils/storage.ts` (`SyncQueueMessag
 When a chapter in range is **Processing from another source**:
 
 1. Find linked `download-pages` jobs (`processed_jobs.metadata.chapterId`)
-2. If pages incomplete **or** job missing/stale (≥15 min) → `cancelQueueJob`, purge pages, retarget chapter to the new source, enqueue new `download-pages`
-3. Response `action: 'replaced'` includes `cancelledJobs[]`
+2. If pages incomplete **or** job missing/stale (≥15 min) → `cancelQueueJob`, purge pages, retarget chapter to the new source, set **Pending**, `admitDownloadWave`
+3. Response `action: 'replaced'` includes `cancelledJobs[]`. HTTP does not enqueue `download-pages`.
+4. Response is `{ queued, admitted, chapters, skipped }`. `queued` is chapters set Pending; `admitted` is how many the Download wave dispatched this request. Jobs appear in the Admin Jobs UI when `download-pages` claims (`processed_jobs`), not at click.
 
 ### Pipeline diagram
 
@@ -153,9 +154,10 @@ When a chapter in range is **Processing from another source**:
 flowchart TD
   A[HTTP: import] --> B[import-manga]
   B --> C[sync-chapters]
-  C --> D1[download-pages]
-  C --> D2[download-pages]
-  C --> DN[download-pages × N]
+  C --> W[admitDownloadWave]
+  W --> D1[download-pages]
+  W --> D2[download-pages]
+  W --> DN[download-pages × wave]
 
   E[HTTP: fallback] --> F[resolve-fallback]
   F --> C
@@ -164,8 +166,10 @@ flowchart TD
   G[HTTP: upload-zip] --> H[extract-zip]
 
   I[Cron: */30 sync-chapters] --> C
+  I --> W
+  I2[Cron: */5 admit-download-wave] --> W
   J[HTTP: manual sync] --> C
-  K[HTTP: sync-range] --> D1
+  K[HTTP: sync-range] --> W
   K -->|cancel stale jobs| PJ[processed_jobs failed]
 ```
 

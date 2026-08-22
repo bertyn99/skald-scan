@@ -125,13 +125,15 @@ CREATE TRIGGER manga_ai AFTER INSERT ON manga BEGIN
 END;
 
 CREATE TRIGGER manga_au AFTER UPDATE ON manga BEGIN
-  UPDATE manga_fts
-  SET title = new.title, description = coalesce(new.description, '')
-  WHERE rowid = new.rowid;
+  INSERT INTO manga_fts(manga_fts, rowid, title, description)
+    VALUES('delete', old.rowid, old.title, coalesce(old.description, ''));
+  INSERT INTO manga_fts(rowid, title, description)
+    VALUES(new.rowid, new.title, coalesce(new.description, ''));
 END;
 
 CREATE TRIGGER manga_ad AFTER DELETE ON manga BEGIN
-  DELETE FROM manga_fts WHERE rowid = old.rowid;
+  INSERT INTO manga_fts(manga_fts, rowid, title, description)
+    VALUES('delete', old.rowid, old.title, coalesce(old.description, ''));
 END;
 
 CREATE TRIGGER manga_translations_ai AFTER INSERT ON manga_translations BEGIN
@@ -148,18 +150,41 @@ CREATE TRIGGER manga_translations_ai AFTER INSERT ON manga_translations BEGIN
 END;
 
 CREATE TRIGGER manga_translations_au AFTER UPDATE ON manga_translations BEGIN
-  UPDATE manga_translations_fts
-  SET title = new.title,
-      description = coalesce(new.description, ''),
-      alt_titles = (CASE WHEN new.alt_titles IS NULL OR new.alt_titles = '[]'
+  INSERT INTO manga_translations_fts(manga_translations_fts, rowid, title, description, alt_titles)
+    VALUES(
+      'delete',
+      old.rowid,
+      old.title,
+      coalesce(old.description, ''),
+      (CASE WHEN old.alt_titles IS NULL OR old.alt_titles = '[]'
         THEN ''
-        ELSE (SELECT group_concat(value, ' ') FROM json_each(new.alt_titles))
+        ELSE (SELECT group_concat(value, ' ') FROM json_each(old.alt_titles))
       END)
-  WHERE rowid = new.rowid;
+    );
+  INSERT INTO manga_translations_fts(rowid, title, description, alt_titles)
+  VALUES (
+    new.rowid,
+    new.title,
+    coalesce(new.description, ''),
+    (CASE WHEN new.alt_titles IS NULL OR new.alt_titles = '[]'
+      THEN ''
+      ELSE (SELECT group_concat(value, ' ') FROM json_each(new.alt_titles))
+    END)
+  );
 END;
 
 CREATE TRIGGER manga_translations_ad AFTER DELETE ON manga_translations BEGIN
-  DELETE FROM manga_translations_fts WHERE rowid = old.rowid;
+  INSERT INTO manga_translations_fts(manga_translations_fts, rowid, title, description, alt_titles)
+    VALUES(
+      'delete',
+      old.rowid,
+      old.title,
+      coalesce(old.description, ''),
+      (CASE WHEN old.alt_titles IS NULL OR old.alt_titles = '[]'
+        THEN ''
+        ELSE (SELECT group_concat(value, ' ') FROM json_each(old.alt_titles))
+      END)
+    );
 END;
 SQL
 

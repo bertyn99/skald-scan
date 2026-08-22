@@ -12,7 +12,8 @@ const {
   mockSet,
   mockDispatch,
   mockReclaim,
-  mockReclaimSyncing
+  mockReclaimSyncing,
+  mockAdmit
 } = vi.hoisted(() => {
   const all = vi.fn()
   const limit = vi.fn(() => ({ all }))
@@ -26,6 +27,7 @@ const {
   const dispatch = vi.fn()
   const reclaim = vi.fn(async () => ({ scanned: 0, reclaimed: 0, chapterIds: [] }))
   const reclaimSyncing = vi.fn(async () => ({ scanned: 0, reset: 0, sourceRowIds: [] }))
+  const admit = vi.fn(async () => ({ dispatched: 0, failures: [] }))
 
   return {
     mockSelect: select,
@@ -39,7 +41,8 @@ const {
     mockSet: set,
     mockDispatch: dispatch,
     mockReclaim: reclaim,
-    mockReclaimSyncing: reclaimSyncing
+    mockReclaimSyncing: reclaimSyncing,
+    mockAdmit: admit
   }
 })
 
@@ -92,6 +95,10 @@ vi.mock('../utils/sync-queue', () => ({
   dispatchSyncQueueMessage: mockDispatch
 }))
 
+vi.mock('../utils/download-wave', () => ({
+  admitDownloadWave: mockAdmit
+}))
+
 describe('scheduled-sync', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -99,8 +106,10 @@ describe('scheduled-sync', () => {
     mockDispatch.mockReset()
     mockReclaim.mockReset()
     mockReclaimSyncing.mockReset()
+    mockAdmit.mockReset()
     mockReclaim.mockResolvedValue({ scanned: 0, reclaimed: 0, chapterIds: [] })
     mockReclaimSyncing.mockResolvedValue({ scanned: 0, reset: 0, sourceRowIds: [] })
+    mockAdmit.mockResolvedValue({ dispatched: 0, failures: [] })
     mockDispatch.mockResolvedValue(undefined)
     mockSet.mockReturnValue({ where: vi.fn() })
     mockSelect.mockReturnValue({ from: mockFrom })
@@ -124,10 +133,11 @@ describe('scheduled-sync', () => {
 
     const result = await handleScheduledSync(env)
 
-    expect(result).toEqual({ synced: 0, queued: 0, reclaimed: 0, syncingReset: 0 })
+    expect(result).toEqual({ synced: 0, queued: 0, reclaimed: 0, syncingReset: 0, admitted: 0 })
     expect(mockDispatch).not.toHaveBeenCalled()
     expect(mockReclaim).toHaveBeenCalled()
     expect(mockReclaimSyncing).toHaveBeenCalled()
+    expect(mockAdmit).toHaveBeenCalled()
   })
 
   it('reclaims stuck chapters then queues sync via dispatchSyncQueueMessage', async () => {
@@ -150,7 +160,7 @@ describe('scheduled-sync', () => {
 
     const result = await handleScheduledSync(env)
 
-    expect(result).toEqual({ synced: 2, queued: 2, reclaimed: 1, syncingReset: 1 })
+    expect(result).toEqual({ synced: 2, queued: 2, reclaimed: 1, syncingReset: 1, admitted: 0 })
     expect(mockReclaimSyncing).toHaveBeenCalled()
     expect(mockDispatch).toHaveBeenCalledTimes(2)
     expect(mockDispatch.mock.calls[0]?.[1]).toMatchObject({

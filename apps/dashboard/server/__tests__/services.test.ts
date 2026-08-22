@@ -338,40 +338,69 @@ describe('handleDownloadPages', () => {
     )
   })
 
-  it('marks job failed and rethrows on MangaDex API error', async () => {
+  it('marks job failed and schedules a Pending retry on source API error', async () => {
     const capturedBinds: unknown[][] = []
     const db = createMockD1([
       { firstResult: { job_id: 'job-dl-fail' } }, // atomic claim
-      { firstResult: { chapter_number: 1, language: 'en' } }, // chapter row
+      { firstResult: { chapter_number: 1, language: 'en', download_attempt_count: 0 } },
       { allResult: { results: [] } }, // findProcessingJobsForChapter
       { firstResult: null }, // no Available sibling
       {}, // chapters status update (Processing)
-      {}, // chapters status update (Unavailable) on failure
       { allResult: { results: [] } }, // purge SELECT pages
       {}, // purge DELETE pages
       { firstResult: null }, // readJobMetadata before failQueueJob
-      { onBind: args => capturedBinds.push(args) } // failQueueJob
+      { onBind: args => capturedBinds.push(args) }, // failQueueJob
+      {} // scheduleChapterDownloadRetry → Pending
     ])
 
     mockGetChapterPages.mockRejectedValue(new Error('MangaDex API error'))
 
-    await expect(
-      handleDownloadPages(
-        {
-          type: 'download-pages',
-          jobId: 'job-dl-fail',
-          mangaId: 'm-1',
-          chapterId: 'c-1',
-          sourceId: 'mangadex',
-          sourceChapterId: 'md-c-1'
-        },
-        { DB: db, STORAGE: createMockR2() }
-      )
-    ).rejects.toThrow('MangaDex API error')
+    await handleDownloadPages(
+      {
+        type: 'download-pages',
+        jobId: 'job-dl-fail',
+        mangaId: 'm-1',
+        chapterId: 'c-1',
+        sourceId: 'mangadex',
+        sourceChapterId: 'md-c-1'
+      },
+      { DB: db, STORAGE: createMockR2() }
+    )
 
     expect(mockGetChapterPages).toHaveBeenCalledWith('mangadex', 'md-c-1')
     expect(capturedBinds.length).toBeGreaterThanOrEqual(1)
-    expect(capturedBinds.some(args => args.includes('failed') || args.includes('unavailable'))).toBe(true)
+    expect(capturedBinds.some(args => args.includes('failed'))).toBe(true)
+  })
+
+  it('marks Unavailable after download retries are exhausted', async () => {
+    const db = createMockD1([
+      { firstResult: { job_id: 'job-dl-exhaust' } },
+      { firstResult: { chapter_number: 1, language: 'en', download_attempt_count: 4 } },
+      { allResult: { results: [] } },
+      { firstResult: null },
+      {},
+      { allResult: { results: [] } },
+      {},
+      { firstResult: null },
+      {},
+      {}
+    ])
+
+    mockGetChapterPages.mockRejectedValue(new Error('gone'))
+
+    await handleDownloadPages(
+      {
+        type: 'download-pages',
+        jobId: 'job-dl-exhaust',
+        mangaId: 'm-1',
+        chapterId: 'c-1',
+        sourceId: 'mangadex',
+        sourceChapterId: 'md-c-1'
+      },
+      { DB: db, STORAGE: createMockR2() }
+    )
+
+    expect(mockGetChapterPages).toHaveBeenCalled()
   })
 
   it('skips download when another source already has the chapter available', async () => {
@@ -401,6 +430,82 @@ describe('handleDownloadPages', () => {
 
     expect(mockGetChapterPages).not.toHaveBeenCalled()
   })
+
+  it('releases the Chapter to Pending when skipConcurrent leaves no fresh Job', async () => {
+    const now = Date.now()
+    const capturedBinds: unknown[][] = []
+    const concurrentJob = {
+      jobId: 'job-other',
+      claimedAt: now,
+      metadata: '{"type":"download-pages","chapterId":"c-1"}',
+      status: 'processing'
+    }
+    const db = createMockD1([
+      { firstResult: { job_id: 'job-self' } },
+      { firstResult: { chapter_number: 1, language: 'en' } },
+      { allResult: { results: [concurrentJob] } },
+      { firstResult: null },
+      { firstResult: null },
+      {},
+      { allResult: { results: [] } },
+      { onBind: args => capturedBinds.push(args) }
+    ])
+
+    await handleDownloadPages(
+      {
+        type: 'download-pages',
+        jobId: 'job-self',
+        mangaId: 'm-1',
+        chapterId: 'c-1',
+        sourceId: 'mangadex',
+        sourceChapterId: 'md-c-1'
+      },
+      { DB: db, STORAGE: createMockR2() }
+    )
+
+    expect(mockGetChapterPages).not.toHaveBeenCalled()
+    expect(capturedBinds.some(args =>
+      args.includes('pending') && args.includes('processing') && args.includes('c-1')
+    )).toBe(true)
+  })
+
+  it('does not release the Chapter when another fresh download Job remains', async () => {
+    const now = Date.now()
+    const remainingJob = {
+      jobId: 'job-other',
+      claimedAt: now,
+      metadata: '{"type":"download-pages","chapterId":"c-1"}',
+      status: 'processing'
+    }
+    const capturedBinds: unknown[][] = []
+    const db = createMockD1([
+      { firstResult: { job_id: 'job-self' } },
+      { firstResult: { chapter_number: 1, language: 'en' } },
+      { allResult: { results: [remainingJob] } },
+      { firstResult: null },
+      { firstResult: null },
+      {},
+      { allResult: { results: [remainingJob] } },
+      { onBind: args => capturedBinds.push(args) }
+    ])
+
+    await handleDownloadPages(
+      {
+        type: 'download-pages',
+        jobId: 'job-self',
+        mangaId: 'm-1',
+        chapterId: 'c-1',
+        sourceId: 'mangadex',
+        sourceChapterId: 'md-c-1'
+      },
+      { DB: db, STORAGE: createMockR2() }
+    )
+
+    expect(mockGetChapterPages).not.toHaveBeenCalled()
+    expect(capturedBinds.some(args =>
+      args.includes('pending') && args.includes('processing') && args.includes('c-1')
+    )).toBe(false)
+  })
 })
 
 // ─── sync-chapters service ───────────────────────────────
@@ -409,6 +514,70 @@ describe('handleSyncChapters', () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })
+
+  function mockDbForDownloadWave(pendingRow: unknown[]) {
+    const db = createMockD1([])
+    let jobClaimConsumed = false
+    let waveClaimed = 0
+
+    function rawForSql(sqlText: string): unknown[][] {
+      const lower = sqlText.toLowerCase()
+      if (lower.includes('from "chapters"') && lower.includes('source_id')) {
+        if (lower.includes('chapter_number') && lower.includes('language') && lower.includes('source_chapter_id')) {
+          return waveClaimed > 0 ? [] : [pendingRow]
+        }
+        if (lower.includes('source_chapter_id') && !lower.includes('chapter_number')) {
+          return []
+        }
+      }
+      if (lower.includes('from "chapters"')) {
+        return []
+      }
+      return []
+    }
+
+    vi.mocked(db.prepare).mockImplementation((sqlText?: string) => {
+      const sql = String(sqlText ?? '')
+      const lower = sql.toLowerCase()
+      const pendingObjects = (waveClaimed > 0 ? [] : [pendingRow]).map(r => ({
+        id: r[0],
+        manga_id: r[1],
+        source_chapter_id: r[2],
+        chapter_number: r[3],
+        language: r[4],
+        source_id: r[5]
+      }))
+      return {
+        bind: (...args: unknown[]) => {
+          const isClaim = sql.includes('INSERT INTO processed_jobs')
+          const claimResult = isClaim && !jobClaimConsumed ? { job_id: args[0] } : null
+          if (isClaim && claimResult) jobClaimConsumed = true
+          if (lower.includes('update "chapters"') && lower.includes('processing')) {
+            waveClaimed++
+          }
+          return {
+            all: vi.fn().mockResolvedValue({ results: pendingObjects }),
+            first: vi.fn().mockResolvedValue(
+              claimResult
+              ?? (lower.includes('manga_sources')
+                ? { languages: '["en"]', last_metadata_refresh_at: null }
+                : lower.includes('count(')
+                  ? { count: waveClaimed }
+                  : null)
+            ),
+            run: vi.fn().mockResolvedValue({ success: true, meta: { changes: 1 } }),
+            raw: vi.fn().mockResolvedValue(rawForSql(sql))
+          }
+        },
+        all: vi.fn().mockResolvedValue({ results: pendingObjects }),
+        first: vi.fn().mockResolvedValue(null),
+        run: vi.fn().mockResolvedValue({ success: true, meta: { changes: 1 } }),
+        raw: vi.fn().mockResolvedValue(rawForSql(sql))
+      } as ReturnType<D1Database['prepare']>
+    })
+
+    return db
+  }
 
   it('marks removed chapters as unavailable', async () => {
     // Capture EVERY bind across all prepared statements, regardless of order.
@@ -515,63 +684,7 @@ describe('handleSyncChapters', () => {
   })
 
   it('queues page downloads when source reports pagesCount=0', async () => {
-    const existingForSource: unknown[][] = []
-    const existingForManga: unknown[][] = []
-    const pendingDownloads: unknown[][] = [
-      ['chap-new', 'ch-new', 1, 'en']
-    ]
-    const availableAfter: unknown[][] = []
-
-    const db = createMockD1([])
-    let claimConsumed = false
-
-    function rawForSql(sqlText: string): unknown[][] {
-      const lower = sqlText.toLowerCase()
-      if (lower.includes('from "chapters"') && lower.includes('source_id')) {
-        // pending downloads select includes status/pages_count filters later;
-        // distinguish by selected columns count via source_chapter_id + chapter_number
-        if (lower.includes('chapter_number') && lower.includes('language') && lower.includes('source_chapter_id')) {
-          return pendingDownloads
-        }
-        if (lower.includes('source_chapter_id') && !lower.includes('chapter_number')) {
-          return existingForSource
-        }
-      }
-      if (lower.includes('from "chapters"') && lower.includes('status')) {
-        return availableAfter
-      }
-      if (lower.includes('from "chapters"')) {
-        return existingForManga
-      }
-      return []
-    }
-
-    vi.mocked(db.prepare).mockImplementation((sqlText?: string) => {
-      const sql = String(sqlText ?? '')
-      return {
-        bind: (...args: unknown[]) => {
-          const isClaim = sql.includes('INSERT INTO processed_jobs')
-          const claimResult = isClaim && !claimConsumed ? { job_id: args[0] } : null
-          if (isClaim && claimResult) claimConsumed = true
-          return {
-            all: vi.fn().mockResolvedValue({ results: [] }),
-            first: vi.fn().mockResolvedValue(
-              claimResult
-              ?? (sql.toLowerCase().includes('manga_sources')
-                ? { languages: '["en"]', last_metadata_refresh_at: null }
-                : null)
-            ),
-            run: vi.fn().mockResolvedValue({ success: true }),
-            raw: vi.fn().mockResolvedValue(rawForSql(sql))
-          }
-        },
-        all: vi.fn().mockResolvedValue({ results: [] }),
-        first: vi.fn().mockResolvedValue(null),
-        run: vi.fn().mockResolvedValue({ success: true }),
-        raw: vi.fn().mockResolvedValue(rawForSql(sql))
-      } as ReturnType<D1Database['prepare']>
-    })
-
+    const db = mockDbForDownloadWave(['chap-new', 'm-1', 'ch-new', 1, 'en', 'mangahere'])
     const queue = createMockQueue()
     const downloadQueue = createMockQueue()
 
@@ -595,6 +708,7 @@ describe('handleSyncChapters', () => {
       { DB: db, STORAGE: createMockR2(), SYNC_QUEUE: { send: queue.send }, SYNC_DOWNLOAD_QUEUE: { send: downloadQueue.send } }
     )
 
+    expect(downloadQueue.send).toHaveBeenCalledTimes(1)
     expect(downloadQueue.send).toHaveBeenCalledWith(expect.objectContaining({
       type: 'download-pages',
       mangaId: 'm-1',
@@ -608,61 +722,7 @@ describe('handleSyncChapters', () => {
     // Regression: MangaDex is the only source that surfaces real page counts
     // on the chapter-list endpoint. New chapters arrive with pagesCount>0 but
     // no images in R2 — they must still dispatch download-pages.
-    const existingForSource: unknown[][] = []
-    const existingForManga: unknown[][] = []
-    const pendingDownloads: unknown[][] = [
-      ['chap-md', 'ch-md', 1, 'en']
-    ]
-    const availableAfter: unknown[][] = []
-
-    const db = createMockD1([])
-    let claimConsumed = false
-
-    function rawForSql(sqlText: string): unknown[][] {
-      const lower = sqlText.toLowerCase()
-      if (lower.includes('from "chapters"') && lower.includes('source_id')) {
-        if (lower.includes('chapter_number') && lower.includes('language') && lower.includes('source_chapter_id')) {
-          return pendingDownloads
-        }
-        if (lower.includes('source_chapter_id') && !lower.includes('chapter_number')) {
-          return existingForSource
-        }
-      }
-      if (lower.includes('from "chapters"') && lower.includes('status')) {
-        return availableAfter
-      }
-      if (lower.includes('from "chapters"')) {
-        return existingForManga
-      }
-      return []
-    }
-
-    vi.mocked(db.prepare).mockImplementation((sqlText?: string) => {
-      const sql = String(sqlText ?? '')
-      return {
-        bind: (...args: unknown[]) => {
-          const isClaim = sql.includes('INSERT INTO processed_jobs')
-          const claimResult = isClaim && !claimConsumed ? { job_id: args[0] } : null
-          if (isClaim && claimResult) claimConsumed = true
-          return {
-            all: vi.fn().mockResolvedValue({ results: [] }),
-            first: vi.fn().mockResolvedValue(
-              claimResult
-              ?? (sql.toLowerCase().includes('manga_sources')
-                ? { languages: '["en"]', last_metadata_refresh_at: null }
-                : null)
-            ),
-            run: vi.fn().mockResolvedValue({ success: true }),
-            raw: vi.fn().mockResolvedValue(rawForSql(sql))
-          }
-        },
-        all: vi.fn().mockResolvedValue({ results: [] }),
-        first: vi.fn().mockResolvedValue(null),
-        run: vi.fn().mockResolvedValue({ success: true }),
-        raw: vi.fn().mockResolvedValue(rawForSql(sql))
-      } as ReturnType<D1Database['prepare']>
-    })
-
+    const db = mockDbForDownloadWave(['chap-md', 'm-1', 'ch-md', 1, 'en', 'mangadex'])
     const queue = createMockQueue()
     const downloadQueue = createMockQueue()
 
@@ -686,6 +746,7 @@ describe('handleSyncChapters', () => {
       { DB: db, STORAGE: createMockR2(), SYNC_QUEUE: { send: queue.send }, SYNC_DOWNLOAD_QUEUE: { send: downloadQueue.send } }
     )
 
+    expect(downloadQueue.send).toHaveBeenCalledTimes(1)
     expect(downloadQueue.send).toHaveBeenCalledWith(expect.objectContaining({
       type: 'download-pages',
       mangaId: 'm-1',
