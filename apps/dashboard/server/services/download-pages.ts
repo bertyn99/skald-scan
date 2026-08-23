@@ -26,8 +26,10 @@ import { decideChapterSlot } from '../utils/chapter-slot'
 import { admitDownloadWave } from '../utils/download-wave'
 import {
   isDownloadRetryExhausted,
-  nextDownloadAttemptAt
+  nextDownloadAttemptAt,
+  SLOT_FAILOVER_AFTER_ATTEMPTS
 } from '../utils/download-retry'
+import { trySlotFailover } from '../utils/slot-failover'
 import {
   buildPageR2Key,
   cancelQueueJob,
@@ -70,6 +72,7 @@ export async function handleDownloadPages(
   const uploadedBaseKeys: string[] = []
   let pagesInserted = false
   let chapterAttemptCount = 0
+  let chapterSlot: { chapterNumber: number, language: string | null } | null = null
 
   try {
     await assertSourceRequestAllowed(message.sourceId, rateLimitStore)
@@ -89,6 +92,10 @@ export async function handleDownloadPages(
       return
     }
     chapterAttemptCount = chapterRow.downloadAttemptCount ?? 0
+    chapterSlot = {
+      chapterNumber: chapterRow.chapterNumber,
+      language: chapterRow.language
+    }
 
     // Another worker already owns a fresh download for this chapter — skip.
     // Bail out of cloned secondary-source downloads when another source already
@@ -268,6 +275,30 @@ export async function handleDownloadPages(
     })
 
     const attemptCount = chapterAttemptCount + 1
+    if (attemptCount >= SLOT_FAILOVER_AFTER_ATTEMPTS && chapterSlot) {
+      try {
+        const failover = await trySlotFailover(
+          { DB: env.DB },
+          {
+            mangaId: message.mangaId,
+            chapterId: message.chapterId,
+            chapterNumber: chapterSlot.chapterNumber,
+            language: chapterSlot.language,
+            currentSourceId: message.sourceId
+          }
+        )
+        if (failover.switched) {
+          return
+        }
+      } catch (failoverError) {
+        logger.warn('Slot failover threw; continuing download retry path', {
+          jobId: message.jobId,
+          chapterId: message.chapterId,
+          error: String(failoverError)
+        })
+      }
+    }
+
     if (isDownloadRetryExhausted(attemptCount)) {
       await db.update(chapters)
         .set({

@@ -1,5 +1,8 @@
-/** Transient download failures before a Chapter is marked Unavailable. */
-export const MAX_DOWNLOAD_ATTEMPTS = 5
+/** Failures on one Source before Slot failover (or Unavailable if no Slot candidate). */
+export const MAX_DOWNLOAD_ATTEMPTS = 3
+
+/** Same budget: three Download attempts on the assigned Source, then switch. */
+export const SLOT_FAILOVER_AFTER_ATTEMPTS = MAX_DOWNLOAD_ATTEMPTS
 
 export const DOWNLOAD_RETRY_BASE_SECONDS = 30
 

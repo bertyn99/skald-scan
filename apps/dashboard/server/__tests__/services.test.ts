@@ -16,9 +16,10 @@ vi.mock('fflate', () => ({
 
 // ─── source mock (hoisted) ────────────────────────────
 
-const { mockGetChapterPages, mockGetMangaChapters } = vi.hoisted(() => ({
+const { mockGetChapterPages, mockGetMangaChapters, mockTrySlotFailover } = vi.hoisted(() => ({
   mockGetChapterPages: vi.fn(),
-  mockGetMangaChapters: vi.fn()
+  mockGetMangaChapters: vi.fn(),
+  mockTrySlotFailover: vi.fn()
 }))
 
 vi.mock('../utils/sources', () => ({
@@ -33,7 +34,12 @@ vi.mock('../utils/sources', () => ({
       chapters: (opts?: unknown) => mockGetMangaChapters(listingId, opts)
     }),
     pages: mockGetChapterPages
-  }))
+  })),
+  isContentSource: (sourceId: string) => sourceId !== 'anilist'
+}))
+
+vi.mock('../utils/slot-failover', () => ({
+  trySlotFailover: (...args: unknown[]) => mockTrySlotFailover(...args)
 }))
 
 const mockTransformImageWidth = vi.hoisted(() =>
@@ -297,6 +303,7 @@ describe('handleExtractZip', () => {
 describe('handleDownloadPages', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mockTrySlotFailover.mockResolvedValue({ switched: false })
   })
 
   it('uploads pages to R2 and marks chapter available', async () => {
@@ -368,6 +375,7 @@ describe('handleDownloadPages', () => {
     )
 
     expect(mockGetChapterPages).toHaveBeenCalledWith('mangadex', 'md-c-1')
+    expect(mockTrySlotFailover).not.toHaveBeenCalled()
     expect(capturedBinds.length).toBeGreaterThanOrEqual(1)
     expect(capturedBinds.some(args => args.includes('failed'))).toBe(true)
   })
@@ -375,7 +383,7 @@ describe('handleDownloadPages', () => {
   it('marks Unavailable after download retries are exhausted', async () => {
     const db = createMockD1([
       { firstResult: { job_id: 'job-dl-exhaust' } },
-      { firstResult: { chapter_number: 1, language: 'en', download_attempt_count: 4 } },
+      { firstResult: { chapter_number: 1, language: 'en', download_attempt_count: 2 } },
       { allResult: { results: [] } },
       { firstResult: null },
       {},
@@ -401,6 +409,113 @@ describe('handleDownloadPages', () => {
     )
 
     expect(mockGetChapterPages).toHaveBeenCalled()
+    expect(mockTrySlotFailover).toHaveBeenCalledWith(
+      { DB: db },
+      expect.objectContaining({
+        mangaId: 'm-1',
+        chapterId: 'c-1',
+        chapterNumber: 1,
+        language: 'en',
+        currentSourceId: 'mangadex'
+      })
+    )
+  })
+
+  it('does not Slot-failover before three Download attempts', async () => {
+    const db = createMockD1([
+      { firstResult: { job_id: 'job-dl-fail' } },
+      { firstResult: { chapter_number: 1, language: 'en', download_attempt_count: 0 } },
+      { allResult: { results: [] } },
+      { firstResult: null },
+      {},
+      { allResult: { results: [] } },
+      {},
+      { firstResult: null },
+      {},
+      {}
+    ])
+
+    mockGetChapterPages.mockRejectedValue(new Error('MangaDex API error'))
+
+    await handleDownloadPages(
+      {
+        type: 'download-pages',
+        jobId: 'job-dl-fail',
+        mangaId: 'm-1',
+        chapterId: 'c-1',
+        sourceId: 'mangadex',
+        sourceChapterId: 'md-c-1'
+      },
+      { DB: db, STORAGE: createMockR2() }
+    )
+
+    expect(mockTrySlotFailover).not.toHaveBeenCalled()
+  })
+
+  it('returns after Slot failover replaces provenance on the third failure', async () => {
+    mockTrySlotFailover.mockResolvedValue({
+      switched: true,
+      fromSourceId: 'mangadex',
+      toSourceId: 'flamecomics',
+      sourceChapterId: 'fc-1'
+    })
+    const db = createMockD1([
+      { firstResult: { job_id: 'job-dl-failovers' } },
+      { firstResult: { chapter_number: 12, language: 'en', download_attempt_count: 2 } },
+      { allResult: { results: [] } },
+      { firstResult: null },
+      {},
+      { allResult: { results: [] } },
+      {},
+      { firstResult: null },
+      {}
+    ])
+
+    mockGetChapterPages.mockRejectedValue(new Error('gone'))
+
+    await handleDownloadPages(
+      {
+        type: 'download-pages',
+        jobId: 'job-dl-failovers',
+        mangaId: 'm-1',
+        chapterId: 'c-12',
+        sourceId: 'mangadex',
+        sourceChapterId: 'md-c-12'
+      },
+      { DB: db, STORAGE: createMockR2() }
+    )
+
+    expect(mockTrySlotFailover).toHaveBeenCalled()
+  })
+
+  it('marks Unavailable when Slot failover throws on the third failure', async () => {
+    mockTrySlotFailover.mockRejectedValue(new Error('D1 unavailable'))
+    const db = createMockD1([
+      { firstResult: { job_id: 'job-dl-failover-throw' } },
+      { firstResult: { chapter_number: 12, language: 'en', download_attempt_count: 2 } },
+      { allResult: { results: [] } },
+      { firstResult: null },
+      {},
+      { allResult: { results: [] } },
+      {},
+      { firstResult: null },
+      {},
+      {}
+    ])
+
+    mockGetChapterPages.mockRejectedValue(new Error('gone'))
+
+    await expect(handleDownloadPages(
+      {
+        type: 'download-pages',
+        jobId: 'job-dl-failover-throw',
+        mangaId: 'm-1',
+        chapterId: 'c-12',
+        sourceId: 'mangadex',
+        sourceChapterId: 'md-c-12'
+      },
+      { DB: db, STORAGE: createMockR2() }
+    )).resolves.toBeUndefined()
   })
 
   it('skips download when another source already has the chapter available', async () => {

@@ -153,6 +153,9 @@ POST /api/sources/import
       → handleSyncChapters()    diff remote chapters; skip chapterNumber+lang already Available/Processing/Pending
       → admit Download wave     Fill order, at most 10 Processing per Manga, at most 3 in-flight per Source with stagger
         → handleDownloadPages() download page images to R2 (skips if sibling Available)
+        → three failures on the assigned Source: Slot failover live-lists the next ranked
+          Content Source for that Chapter slot, replaces provenance (oneshot), resets attempts;
+          no candidate → Unavailable. Same-Source retries stay Pending with backoff until then.
 
 POST /api/storage/upload-zip
   → queue(extract-zip)          unzip CBZ from temp R2 key into chapter pages
