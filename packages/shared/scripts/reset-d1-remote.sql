@@ -1,6 +1,6 @@
 -- DESTRUCTIVE: wipes all app tables and the migration journal on remote D1.
 -- Cloudflare internal _cf_KV is left intact.
--- After this, rerun: pnpm deploy:infra --profile <stage>
+-- After this, rerun: pnpm deploy --profile <stage>
 
 PRAGMA foreign_keys = OFF;
 

@@ -125,7 +125,9 @@ export const chapters = sqliteTable(
     sourceChapterId: text('source_chapter_id'), // provider-native chapter ID
     // Ordering + publish state (admin reorderable).
     sortOrder: integer('sort_order').notNull().default(0),
-    published: integer('published', { mode: 'boolean' }).notNull().default(true)
+    published: integer('published', { mode: 'boolean' }).notNull().default(true),
+    downloadAttemptCount: integer('download_attempt_count').notNull().default(0),
+    nextAttemptAt: integer('next_attempt_at', { mode: 'timestamp_ms' })
   },
   (table) => [
     index('chapters_manga_id_idx').on(table.mangaId),
@@ -134,7 +136,8 @@ export const chapters = sqliteTable(
     index('chapters_source_idx').on(table.mangaId, table.sourceId),
     index('chapters_published_idx').on(table.mangaId, table.published, table.sortOrder),
     // chapters/index.get.ts: WHERE manga_id = ? AND language = ? ORDER BY chapter_number.
-    index('chapters_manga_lang_num_idx').on(table.mangaId, table.language, table.chapterNumber)
+    index('chapters_manga_lang_num_idx').on(table.mangaId, table.language, table.chapterNumber),
+    index('chapters_pending_admit_idx').on(table.status, table.nextAttemptAt)
   ]
 )
 
@@ -263,18 +266,22 @@ export const mangaTranslations = sqliteTable(
 
 // Manual FTS5 virtual table + sync triggers. NOT managed by drizzle-kit —
 // applied via the 0001_manga_fts migration. Keep statements idempotent (IF NOT EXISTS).
+// External-content FTS5 cannot UPDATE/DELETE the virtual table — use the 'delete'
+// command then INSERT (https://www.sqlite.org/fts5.html#external_content_tables).
 export const mangaFtsSql = [
   `CREATE VIRTUAL TABLE IF NOT EXISTS manga_fts USING fts5(title, description, content='manga', content_rowid='rowid');`,
   `CREATE TRIGGER IF NOT EXISTS manga_ai AFTER INSERT ON manga BEGIN
     INSERT INTO manga_fts(rowid, title, description) VALUES (new.rowid, new.title, coalesce(new.description, ''));
   END;`,
   `CREATE TRIGGER IF NOT EXISTS manga_au AFTER UPDATE ON manga BEGIN
-    UPDATE manga_fts
-    SET title = new.title, description = coalesce(new.description, '')
-    WHERE rowid = new.rowid;
+    INSERT INTO manga_fts(manga_fts, rowid, title, description)
+      VALUES('delete', old.rowid, old.title, coalesce(old.description, ''));
+    INSERT INTO manga_fts(rowid, title, description)
+      VALUES(new.rowid, new.title, coalesce(new.description, ''));
   END;`,
   `CREATE TRIGGER IF NOT EXISTS manga_ad AFTER DELETE ON manga BEGIN
-    DELETE FROM manga_fts WHERE rowid = old.rowid;
+    INSERT INTO manga_fts(manga_fts, rowid, title, description)
+      VALUES('delete', old.rowid, old.title, coalesce(old.description, ''));
   END;`
 ] as const
 
@@ -285,10 +292,12 @@ export const mangaFtsStatements = mangaFtsSql.map((statement) => sql.raw(stateme
 // the trigger concatenates values for FTS tokenization.
 // Table must remain a rowid table (NOT WITHOUT ROWID) — Drizzle's composite
 // primaryKey() does not emit WITHOUT ROWID, so this holds by default.
-const ALT_TITLES_FTS_EXPR = `(CASE WHEN new.alt_titles IS NULL OR new.alt_titles = '[]'
-  THEN ''
-  ELSE (SELECT group_concat(value, ' ') FROM json_each(new.alt_titles))
-END)`
+function altTitlesFtsExpr(row: 'new' | 'old'): string {
+  return `(CASE WHEN ${row}.alt_titles IS NULL OR ${row}.alt_titles = '[]'
+    THEN ''
+    ELSE (SELECT group_concat(value, ' ') FROM json_each(${row}.alt_titles))
+  END)`
+}
 
 export const mangaTranslationsFtsSql = [
   `CREATE VIRTUAL TABLE IF NOT EXISTS manga_translations_fts USING fts5(
@@ -298,17 +307,17 @@ export const mangaTranslationsFtsSql = [
   );`,
   `CREATE TRIGGER IF NOT EXISTS manga_translations_ai AFTER INSERT ON manga_translations BEGIN
     INSERT INTO manga_translations_fts(rowid, title, description, alt_titles)
-    VALUES (new.rowid, new.title, coalesce(new.description, ''), ${ALT_TITLES_FTS_EXPR});
+    VALUES (new.rowid, new.title, coalesce(new.description, ''), ${altTitlesFtsExpr('new')});
   END;`,
   `CREATE TRIGGER IF NOT EXISTS manga_translations_au AFTER UPDATE ON manga_translations BEGIN
-    UPDATE manga_translations_fts
-    SET title = new.title,
-        description = coalesce(new.description, ''),
-        alt_titles = ${ALT_TITLES_FTS_EXPR}
-    WHERE rowid = new.rowid;
+    INSERT INTO manga_translations_fts(manga_translations_fts, rowid, title, description, alt_titles)
+      VALUES('delete', old.rowid, old.title, coalesce(old.description, ''), ${altTitlesFtsExpr('old')});
+    INSERT INTO manga_translations_fts(rowid, title, description, alt_titles)
+      VALUES(new.rowid, new.title, coalesce(new.description, ''), ${altTitlesFtsExpr('new')});
   END;`,
   `CREATE TRIGGER IF NOT EXISTS manga_translations_ad AFTER DELETE ON manga_translations BEGIN
-    DELETE FROM manga_translations_fts WHERE rowid = old.rowid;
+    INSERT INTO manga_translations_fts(manga_translations_fts, rowid, title, description, alt_titles)
+      VALUES('delete', old.rowid, old.title, coalesce(old.description, ''), ${altTitlesFtsExpr('old')});
   END;`
 ] as const
 

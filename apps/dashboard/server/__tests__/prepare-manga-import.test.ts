@@ -22,11 +22,17 @@ const {
 }))
 
 vi.mock('../services/resolve-manga-import', () => ({
-  findSourceRowByProviderId: mockFindSourceRowByProviderId,
-  findMangaIdByMangaDexId: mockFindMangaIdByMangaDexId,
-  findMangaIdByCanonicalMatchKey: mockFindMangaIdByCanonicalMatchKey,
-  findSourceRowOnManga: mockFindSourceRowOnManga,
   ensureMangaReadyForImport: vi.fn().mockResolvedValue(undefined)
+}))
+
+vi.mock('../queries/sources', () => ({
+  findSourceRowByProviderId: mockFindSourceRowByProviderId,
+  findSourceRowOnManga: mockFindSourceRowOnManga
+}))
+
+vi.mock('../queries/manga', () => ({
+  findMangaIdByMangaDexId: mockFindMangaIdByMangaDexId,
+  findMangaIdByCanonicalMatchKey: mockFindMangaIdByCanonicalMatchKey
 }))
 
 vi.mock('../utils/nitro-cache', () => ({

@@ -1,16 +1,12 @@
-import { manga } from '@skald-scan/shared'
-import { eq, type SQL } from 'drizzle-orm'
 import { createError, defineEventHandler, setResponseHeader, type H3Event } from 'h3'
 
 import { listCatalogManga, searchCatalogManga, type CatalogListRow } from '../../queries/catalog'
 import {
-  catalogGenreFilter,
   parseCatalogCategory,
   parseCatalogGenre,
   parseCatalogListSort,
   type CatalogListSort
 } from '../../utils/catalog-list'
-import { catalogVisibilityFilters } from '../../utils/catalog-visibility'
 import { isCatalogAdmin, useDrizzle, readEventQuery } from '../../utils/storage'
 import { resolveResponseLanguage } from '../../utils/language'
 import {
@@ -48,40 +44,40 @@ export default defineEventHandler(async (event) => {
 
   const db = useDrizzle(event)
   const { language: resolvedLang } = resolveResponseLanguage(event)
-
-  const baseFilters: SQL[] = [
-    ...catalogVisibilityFilters(isAdmin, sort === 'popular')
-  ]
-  if (status) {
-    baseFilters.push(eq(manga.status, status))
-  }
-  const facetFilter = category || genre
-  if (facetFilter) {
-    baseFilters.push(catalogGenreFilter(facetFilter))
+  const facet = category || genre
+  const catalogQuery = {
+    lang: resolvedLang,
+    audience,
+    sort,
+    limit,
+    offset,
+    status: status || undefined,
+    genre: facet || undefined,
+    confidenceGate: sort === 'popular'
   }
 
   if (search) {
-    const rows = await searchCatalogManga(db, resolvedLang, search, baseFilters, sort, limit, offset)
-    const response = buildListResponse(event, resolvedLang, rows, limit, offset, sort, audience, category || genre)
-    await applyCacheHeaders(event, resolvedLang, sort, audience, category || genre)
+    const rows = await searchCatalogManga(db, { ...catalogQuery, search })
+    const response = buildListResponse(event, resolvedLang, rows, limit, offset, sort, audience, facet)
+    await applyCacheHeaders(event, resolvedLang, sort, audience, facet)
     return response
   }
 
-  const cacheKey = buildCatalogListCacheKey(audience, resolvedLang, status, category || genre, sort, limit, offset)
+  const cacheKey = buildCatalogListCacheKey(audience, resolvedLang, status, facet, sort, limit, offset)
   const cached = await getCachedCatalogList<ReturnType<typeof buildListResponse>>(cacheKey)
   if (cached) {
-    await applyCacheHeaders(event, resolvedLang, sort, audience, category || genre)
+    await applyCacheHeaders(event, resolvedLang, sort, audience, facet)
     return cached
   }
 
-  const rows = await listCatalogManga(db, resolvedLang, baseFilters, sort, limit, offset)
+  const rows = await listCatalogManga(db, catalogQuery)
 
   const response = buildListResponse(event, resolvedLang, rows, limit, offset)
   const ttl = sort === 'popular' || sort === 'trending'
     ? CATALOG_POPULAR_TTL_SECONDS
     : CATALOG_LIST_CACHE_TTL_SECONDS
   await setCachedCatalogList(cacheKey, response, ttl)
-  await applyCacheHeaders(event, resolvedLang, sort, audience, category || genre)
+  await applyCacheHeaders(event, resolvedLang, sort, audience, facet)
   return response
 })
 

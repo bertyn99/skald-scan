@@ -1,5 +1,5 @@
 -- One-time repair through 0007 only (schema does NOT have sync_priority yet).
--- Then: pnpm deploy:infra --profile bertyn  (applies 0008_sync_priority.sql)
+-- Then: pnpm deploy --profile bertyn  (applies 0008_sync_priority.sql)
 
 DELETE FROM d1_migrations;
 

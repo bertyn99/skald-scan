@@ -1,8 +1,10 @@
-import { chapters, manga, mangaTranslations } from '@skald-scan/shared'
+import { chapters, manga, mangaTranslations, type Manga } from '@skald-scan/shared'
 import { and, asc, count, desc, eq, sql, type SQL } from 'drizzle-orm'
 
-import type { CatalogListSort } from '../utils/catalog-list'
+import { catalogGenreFilter, type CatalogListSort } from '../utils/catalog-list'
+import { catalogChapterJoin, catalogLayerFilters } from '../utils/catalog-visibility'
 import type { DrizzleD1Database } from '../utils/drizzle'
+import type { CatalogAudience } from '../utils/nitro-cache'
 
 export type CatalogListRow = {
   id: string
@@ -14,7 +16,39 @@ export type CatalogListRow = {
   total: number | null
 }
 
-function resolvedTitle() {
+export type MangaDetailRow = Pick<Manga,
+  | 'id'
+  | 'title'
+  | 'description'
+  | 'coverUrl'
+  | 'status'
+  | 'mangaDexId'
+  | 'author'
+  | 'artist'
+  | 'tags'
+  | 'likeCount'
+  | 'originFormat'
+  | 'isWebtoon'
+  | 'canonicalOriginalLang'
+  | 'createdAt'
+  | 'updatedAt'
+>
+
+export type CatalogQuery = {
+  audience: CatalogAudience
+  confidenceGate?: boolean
+  status?: string
+  genre?: string
+}
+
+export type CatalogListQuery = CatalogQuery & {
+  lang: string
+  sort: CatalogListSort
+  limit: number
+  offset: number
+}
+
+export function resolvedCatalogTitle() {
   return sql<string>`coalesce(${mangaTranslations.title}, ${manga.title})`.as('resolved_title')
 }
 
@@ -25,9 +59,27 @@ function translationsJoin(lang: string) {
   )
 }
 
+function catalogListLayer(query: Pick<CatalogQuery, 'audience'>) {
+  return query.audience === 'admin' ? 'admin' as const : 'guestCatalog' as const
+}
+
+function catalogQueryFilters(query: CatalogQuery): SQL[] {
+  const filters = catalogLayerFilters(
+    catalogListLayer(query),
+    { confidence: query.confidenceGate ?? false }
+  )
+  if (query.status) {
+    filters.push(eq(manga.status, query.status))
+  }
+  if (query.genre) {
+    filters.push(catalogGenreFilter(query.genre))
+  }
+  return filters
+}
+
 export function catalogListOrderBy(
   sort: CatalogListSort,
-  title: ReturnType<typeof resolvedTitle>
+  title: ReturnType<typeof resolvedCatalogTitle>
 ): SQL[] {
   switch (sort) {
     case 'title_asc':
@@ -80,13 +132,10 @@ function mapCatalogRows(
 
 export async function listCatalogManga(
   db: DrizzleD1Database,
-  lang: string,
-  filters: SQL[],
-  sort: CatalogListSort,
-  limit: number,
-  offset: number
+  query: CatalogListQuery
 ): Promise<CatalogListRow[]> {
-  const title = resolvedTitle()
+  const title = resolvedCatalogTitle()
+  const filters = catalogQueryFilters(query)
   const rows = await db.select({
     id: manga.id,
     title,
@@ -97,13 +146,13 @@ export async function listCatalogManga(
     total: sql<number>`count(*) OVER ()`.as('total')
   })
     .from(manga)
-    .leftJoin(mangaTranslations, translationsJoin(lang))
-    .leftJoin(chapters, eq(chapters.mangaId, manga.id))
+    .leftJoin(mangaTranslations, translationsJoin(query.lang))
+    .leftJoin(chapters, catalogChapterJoin(catalogListLayer(query)))
     .where(and(...filters))
     .groupBy(manga.id)
-    .orderBy(...catalogListOrderBy(sort, title))
-    .limit(limit)
-    .offset(offset)
+    .orderBy(...catalogListOrderBy(query.sort, title))
+    .limit(query.limit)
+    .offset(query.offset)
     .all()
 
   return mapCatalogRows(rows)
@@ -111,17 +160,13 @@ export async function listCatalogManga(
 
 export async function searchCatalogManga(
   db: DrizzleD1Database,
-  lang: string,
-  search: string,
-  filters: SQL[],
-  sort: CatalogListSort,
-  limit: number,
-  offset: number
+  query: CatalogListQuery & { search: string }
 ): Promise<CatalogListRow[]> {
-  const title = resolvedTitle()
-  const ftsQuery = buildFtsQuery(search)
-  const rankOrder = sort === 'popular' || sort === 'trending'
-    ? [...catalogListOrderBy(sort, title), sql`MIN(matches.rank)`]
+  const title = resolvedCatalogTitle()
+  const filters = catalogQueryFilters(query)
+  const ftsQuery = buildFtsQuery(query.search)
+  const rankOrder = query.sort === 'popular' || query.sort === 'trending'
+    ? [...catalogListOrderBy(query.sort, title), sql`MIN(matches.rank)`]
     : [sql`MIN(matches.rank)`]
 
   const rows = await db.select({
@@ -152,17 +197,45 @@ export async function searchCatalogManga(
         )
         GROUP BY rowid
       ) AS matches`)
-    .innerJoin(manga, sql`manga.rowid = matches.rowid`)
-    .leftJoin(mangaTranslations, translationsJoin(lang))
-    .leftJoin(chapters, eq(chapters.mangaId, manga.id))
+        .innerJoin(manga, sql`manga.rowid = matches.rowid`)
+    .leftJoin(mangaTranslations, translationsJoin(query.lang))
+    .leftJoin(chapters, catalogChapterJoin(catalogListLayer(query)))
     .where(and(...filters))
     .groupBy(manga.id)
     .orderBy(...rankOrder)
-    .limit(limit)
-    .offset(offset)
+    .limit(query.limit)
+    .offset(query.offset)
     .all()
 
   return mapCatalogRows(rows)
+}
+
+export async function getMangaDetailRow(
+  db: DrizzleD1Database,
+  mangaId: string,
+  query: Pick<CatalogQuery, 'audience'>
+): Promise<MangaDetailRow | null> {
+  const row = await db.select({
+    id: manga.id,
+    title: manga.title,
+    description: manga.description,
+    coverUrl: manga.coverUrl,
+    status: manga.status,
+    mangaDexId: manga.mangaDexId,
+    author: manga.author,
+    artist: manga.artist,
+    tags: manga.tags,
+    likeCount: manga.likeCount,
+    originFormat: manga.originFormat,
+    isWebtoon: manga.isWebtoon,
+    canonicalOriginalLang: manga.canonicalOriginalLang,
+    createdAt: manga.createdAt,
+    updatedAt: manga.updatedAt
+  })
+    .from(manga)
+    .where(and(eq(manga.id, mangaId), ...catalogQueryFilters(query)))
+    .get()
+  return row ?? null
 }
 
 export async function listGenreInventory(db: DrizzleD1Database): Promise<string[]> {

@@ -15,7 +15,7 @@ A monorepo for a self-hosted manga reader with:
 ```bash
 pnpm install          # installs deps + runs nuxt prepare in each app
 cp .env.example .env  # optional: local auth/seed defaults
-pnpm dev              # dashboard :3000, reader :3001
+pnpm dev              # alchemy dev: local D1/R2/KV/queues + dashboard :3000 + reader :3001
 pnpm test             # vitest across all packages
 pnpm typecheck        # vue-tsc / tsc
 pnpm lint             # eslint via @nuxt/eslint
@@ -24,9 +24,7 @@ pnpm lint             # eslint via @nuxt/eslint
 ### Deploy
 
 ```bash
-pnpm deploy:infra     # provisions D1, R2, KV, Queue + applies migrations
-pnpm deploy:apps      # deploys dashboard + reader via Alchemy
-pnpm deploy           # both, in sequence
+pnpm deploy           # one stack: D1/R2/KV/queues + dashboard + reader
 pnpm db:repair:fts    # repair corrupt local FTS indexes without wiping data
 ```
 
@@ -39,8 +37,8 @@ apps/dashboard     Admin ops app. Nuxt 4 + Better Auth + Drizzle. Owns all API r
 apps/reader        End-user reader. Nuxt 4. Proxies /api/proxy/* → dashboard /api/*.
 packages/shared    @skald-scan/shared: Drizzle schema, enums, types.
 packages/sources   @skald-scan/sources: 13 manga providers + orchestrator. Standalone.
-infra/             Alchemy v2 resource units + typed `Infra` handle.
-alchemy.run.ts     `Infra.make`. Dashboard `yield* Infra`; reader `yield* Dashboard`.
+infra/             Alchemy units + one-shot `infra/stacks/github.ts` (CI Cloudflare token).
+alchemy.run.ts     Composition root for the single `skald-scan` stack.
 ```
 
 ## Documentation
@@ -86,7 +84,7 @@ POST /api/manga/:id/fallback
   → POST .../sources/link     confirm Mid candidate
 
 POST /api/manga/:id/sync-range
-  → redownload range; takeover Processing chapters from other sources when jobs are stale or pages incomplete
+  → redownload range via Pending + Download wave (not a queue fast path)
 
 Scheduled (every 30 min via Nitro scheduledTasks)
   → handleScheduledSync()   find due manga_sources rows, re-enqueue sync-chapters

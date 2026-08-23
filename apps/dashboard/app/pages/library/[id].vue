@@ -250,6 +250,7 @@ definePageMeta({ layout: 'admin', middleware: 'admin' })
 const route = useRoute()
 const router = useRouter()
 const toast = useToast()
+const mangaOps = useMangaOps()
 const mangaId = route.params.id as string
 
 useHead({ title: 'Manga Detail — Skald Scan Dashboard' })
@@ -337,16 +338,13 @@ async function syncSelectedChapters() {
 
   selectedSyncing.value = true
   try {
-    const result = await $fetch<{ queued: number }>(`/api/manga/${mangaId}/sync-range`, {
-      method: 'POST',
-      body: {
-        sourceId: selectedSyncSourceId.value,
-        chapterIds: selectedChapterIds.value
-      }
+    const result = await mangaOps.syncRange(mangaId, {
+      sourceId: selectedSyncSourceId.value,
+      chapterIds: selectedChapterIds.value
     })
     toast.add({
       title: 'Selected chapters queued',
-      description: `${result.queued} chapter${result.queued === 1 ? '' : 's'} queued for re-download.`,
+      description: `${result.queued} marked Pending; ${result.admitted} admitted to the Download wave.`,
       color: 'success',
       icon: 'i-lucide-check-circle'
     })
@@ -392,7 +390,7 @@ watch(rangeSourceOptions, (opts) => {
 async function triggerSync() {
   syncing.value = true
   try {
-    await $fetch(`/api/manga/${mangaId}/sync`, { method: 'POST' })
+    await mangaOps.sync(mangaId)
     toast.add({ title: 'Sync queued', color: 'success' })
     await refresh()
   } catch (err) {
@@ -413,19 +411,13 @@ async function handleSaveMetadata(data: {
   if (!data.title.trim()) return
   saving.value = true
   try {
-    const tagsJson = data.tags.trim()
-      ? JSON.stringify(data.tags.split(',').map(t => t.trim()).filter(Boolean))
-      : null
-    await $fetch(`/api/manga/${mangaId}` as string, {
-      method: 'PUT',
-      body: {
-        title: data.title.trim(),
-        author: data.author.trim() || null,
-        artist: data.artist.trim() || null,
-        description: data.description.trim() || null,
-        tags: tagsJson,
-        status: data.status
-      }
+    await mangaOps.updateMetadata(mangaId, {
+      title: data.title,
+      author: data.author,
+      artist: data.artist,
+      description: data.description,
+      tags: data.tags,
+      status: data.status
     })
     editing.value = false
     await refresh()
@@ -458,7 +450,8 @@ async function handleZipUpload(file: File, chapterNumber: number) {
 async function confirmDelete() {
   deleting.value = true
   try {
-    await $fetch(`/api/manga/${mangaId}` as string, { method: 'DELETE' })
+    await mangaOps.deleteManga(mangaId)
+    clearNuxtData(key => typeof key === 'string' && key.includes('/api/manga'))
     toast.add({ title: 'Manga deleted', color: 'success' })
     await router.push('/library')
   } catch (err) {

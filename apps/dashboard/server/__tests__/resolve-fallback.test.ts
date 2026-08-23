@@ -71,11 +71,13 @@ describe('handleResolveFallback', () => {
       high: [{
         payload: {
           sourceId: 'comick',
+          sourceName: 'ComicK',
           sourceMangaId: 'exact-match',
           title: 'Star-Fostered Swordmaster',
           description: 'A swordmaster reborn into a noble family.',
           descriptionSource: 'search',
           coverUrl: null,
+          chapterCount: null,
           score: 1,
           titleScore: 1,
           descriptionScore: 1,
@@ -86,18 +88,21 @@ describe('handleResolveFallback', () => {
       }],
       mid: [{
         sourceId: 'comick',
+        sourceName: 'ComicK',
         sourceMangaId: 'near-match',
         title: 'Star-Embracing Swordmaster',
         description: null,
         descriptionSource: 'missing',
         coverUrl: null,
+        chapterCount: 88,
         score: 0.5,
         titleScore: 0.5,
         descriptionScore: 0,
         tier: 'mid',
         reason: 'title similarity'
       }],
-      nearMisses: []
+      nearMisses: [],
+      libraryDescription: mangaRow.description
     })
 
     await handleResolveFallback({
@@ -122,6 +127,7 @@ describe('handleResolveFallback', () => {
       'job-1',
       expect.objectContaining({
         mangaId: 'manga-1',
+        libraryDescription: mangaRow.description,
         candidates: expect.arrayContaining([
           expect.objectContaining({
             sourceMangaId: 'near-match',
@@ -136,7 +142,8 @@ describe('handleResolveFallback', () => {
     mockFallback.mockResolvedValue({
       high: [],
       mid: [],
-      nearMisses: []
+      nearMisses: [],
+      libraryDescription: mangaRow.description
     })
 
     await handleResolveFallback({

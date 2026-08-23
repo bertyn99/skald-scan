@@ -1,6 +1,4 @@
-/** Logical IDs for the infra stack — dashboard/reader refs must match these. */
-export const INFRA_STACK = "skald-scan-infra"
-
+/** Logical IDs for resources in the single `skald-scan` stack. */
 export const InfraId = {
   db: "skald-db",
   storage: "skald-manga",

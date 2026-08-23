@@ -79,7 +79,10 @@ export type SyncQueueMessage
     | RecomputeMangaScoresQueueMessage
 
 type QueueBinding = {
-  send: (message: SyncQueueMessage) => Promise<void>
+  send: (
+    message: SyncQueueMessage,
+    options?: { delaySeconds?: number }
+  ) => Promise<void>
 }
 
 export type { QueueBinding }

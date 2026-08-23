@@ -343,6 +343,7 @@ describe('createSources().fallback', () => {
       sourceMangaId: 'ck-1',
       tier: 'high'
     })
+    expect(result.libraryDescription).toBe('A swordmaster reborn into a noble family.')
   })
 
   it('skips Content Sources already linked on the Manga', async () => {
@@ -424,5 +425,16 @@ describe('createSources().directory', () => {
     const sources = createSources()
     expect(sources.describe('japscan').kind).toBe('content')
     expect(sources.describe('anilist').kind).toBe('metadata')
+  })
+
+  it('exposes per-Source default languages on builtins', () => {
+    const sources = createSources()
+    expect(sources.describe('mangadex').defaultLanguages).toEqual(['en', 'fr', 'es', 'pt'])
+    expect(sources.describe('comick').defaultLanguages).toEqual(['en', 'fr', 'es', 'pt'])
+    expect(sources.describe('flamecomics').defaultLanguages).toEqual(['en'])
+    expect(sources.describe('mangahere').defaultLanguages).toEqual(['en'])
+    expect(sources.describe('asurascans').defaultLanguages).toEqual(['en'])
+    expect(sources.describe('olympusxyz').defaultLanguages).toEqual(['es'])
+    expect(sources.describe('japscan').defaultLanguages).toEqual(['fr'])
   })
 })

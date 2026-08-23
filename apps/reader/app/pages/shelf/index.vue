@@ -64,6 +64,10 @@
 </template>
 
 <script setup lang="ts">
+import { dashboardApi } from '~/utils/dashboardApi'
+
+definePageMeta({ memberAccess: 'requireMember' })
+
 useSeoMeta({
   title: 'Continue Reading',
   description: 'Pick up where you left off on Skald Scan.',
@@ -83,7 +87,7 @@ type ProgressItem = {
 }
 
 const { loggedIn } = useAuthSession()
-const { authedFetch } = useAuthedFetch()
+const catalog = useMemberCatalog()
 
 const mangaList = ref<ProgressItem[]>([])
 const chapterCounts = ref<Record<string, number>>({})
@@ -95,14 +99,14 @@ async function loadShelf() {
   pending.value = true
   error.value = false
   try {
-    const data = await authedFetch<{ items: ProgressItem[] }>(dashboardApi('/reading-progress'))
+    const data = await catalog.listProgress<{ items: ProgressItem[] }>()
     mangaList.value = data.items
 
     const counts: Record<string, number> = {}
     await Promise.all(data.items.map(async (item) => {
       try {
         const detail = await $fetch<{ manga: { chapterCount: number } }>(
-          `/api/proxy/manga/${item.mangaId}`
+          dashboardApi(`/manga/${item.mangaId}`)
         )
         counts[item.mangaId] = detail.manga.chapterCount
       } catch {

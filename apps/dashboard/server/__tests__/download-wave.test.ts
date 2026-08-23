@@ -1,0 +1,151 @@
+import { describe, expect, it } from 'vitest'
+
+import {
+  DOWNLOAD_WAVE_SIZE,
+  SOURCE_DOWNLOAD_IN_FLIGHT,
+  pickDownloadWave,
+  sourceAdmitDelaySeconds
+} from '../utils/download-wave'
+
+function chapter(
+  chapterNumber: number,
+  extras?: { id?: string, language?: string, sourceId?: string | null, mangaId?: string }
+) {
+  const language = extras?.language ?? 'en'
+  const mangaId = extras?.mangaId ?? 'manga-a'
+  return {
+    id: extras?.id ?? `ch-${mangaId}-${chapterNumber}-${language}`,
+    mangaId,
+    chapterNumber,
+    language,
+    sourceId: extras?.sourceId === undefined ? 'flamecomics' : extras.sourceId,
+    sourceChapterId: `src-${chapterNumber}-${language}`
+  }
+}
+
+describe('pickDownloadWave', () => {
+  it('fills the first Chapters by number when a Source lists newest-first', () => {
+    const pending = Array.from({ length: 134 }, (_, i) => chapter(134 - i))
+
+    const picked = pickDownloadWave({ pending })
+
+    expect(picked.map(ch => ch.chapterNumber)).toEqual([1, 2, 3])
+    expect(picked).toHaveLength(SOURCE_DOWNLOAD_IN_FLIGHT)
+  })
+
+  it('admits Pending when stale Processing is not counted as a live wave', () => {
+    const pending = Array.from({ length: 10 }, (_, i) => chapter(i + 1))
+
+    const picked = pickDownloadWave({
+      pending,
+      inFlightByManga: new Map([['manga-a', 0]])
+    })
+
+    expect(picked.map(ch => ch.chapterNumber)).toEqual([1, 2, 3])
+  })
+
+  it('does not admit more Chapters while a Manga already holds a full wave', () => {
+    expect(pickDownloadWave({
+      pending: [chapter(11), chapter(12)],
+      inFlightByManga: new Map([['manga-a', DOWNLOAD_WAVE_SIZE]])
+    })).toEqual([])
+  })
+
+  it('admits the next unfinished Chapters after some of the wave complete', () => {
+    const picked = pickDownloadWave({
+      pending: [chapter(20), chapter(9), chapter(10), chapter(11)],
+      inFlightBySource: new Map([['flamecomics', 1]])
+    })
+
+    expect(picked.map(ch => ch.chapterNumber)).toEqual([9, 10])
+  })
+
+  it('orders the same chapterNumber by language so EN and FR chapter 1 fill together', () => {
+    const picked = pickDownloadWave({
+      pending: [
+        chapter(2, { language: 'fr' }),
+        chapter(1, { language: 'fr' }),
+        chapter(1, { language: 'en' })
+      ],
+      sourceInFlightCap: 2
+    })
+
+    expect(picked.map(ch => `${ch.chapterNumber}:${ch.language}`)).toEqual(['1:en', '1:fr'])
+  })
+
+  it('skips rows that cannot be downloaded', () => {
+    const picked = pickDownloadWave({
+      pending: [
+        chapter(1, { sourceId: null }),
+        chapter(2)
+      ]
+    })
+
+    expect(picked.map(ch => ch.chapterNumber)).toEqual([2])
+  })
+
+  it('does not spawn a full Manga wave from one Source when several Manga Import at once', () => {
+    const pending = [
+      chapter(1, { mangaId: 'manga-a' }),
+      chapter(1, { mangaId: 'manga-b' }),
+      chapter(2, { mangaId: 'manga-a' }),
+      chapter(2, { mangaId: 'manga-b' }),
+      chapter(3, { mangaId: 'manga-a' }),
+      chapter(3, { mangaId: 'manga-b' }),
+      chapter(4, { mangaId: 'manga-a' })
+    ]
+
+    const picked = pickDownloadWave({ pending })
+
+    expect(picked.map(ch => `${ch.mangaId}:${ch.chapterNumber}`)).toEqual([
+      'manga-a:1',
+      'manga-b:1',
+      'manga-a:2'
+    ])
+  })
+
+  it('admits admin-priority Chapters ahead of Fill order', () => {
+    const picked = pickDownloadWave({
+      pending: [chapter(1), chapter(50, { id: 'ch-priority' }), chapter(2)],
+      sourceInFlightCap: 2,
+      priorityChapterIds: new Set(['ch-priority'])
+    })
+
+    expect(picked.map(ch => ch.id)).toEqual([
+      'ch-priority',
+      'ch-manga-a-1-en'
+    ])
+  })
+
+  it('lets two Sources proceed in parallel', () => {
+    const picked = pickDownloadWave({
+      pending: [
+        chapter(1, { mangaId: 'manga-a', sourceId: 'flamecomics' }),
+        chapter(1, { mangaId: 'manga-b', sourceId: 'mangadex' }),
+        chapter(2, { mangaId: 'manga-a', sourceId: 'flamecomics' }),
+        chapter(2, { mangaId: 'manga-b', sourceId: 'mangadex' }),
+        chapter(3, { mangaId: 'manga-a', sourceId: 'flamecomics' }),
+        chapter(3, { mangaId: 'manga-b', sourceId: 'mangadex' }),
+        chapter(4, { mangaId: 'manga-a', sourceId: 'flamecomics' })
+      ]
+    })
+
+    expect(picked.map(ch => `${ch.sourceId}:${ch.chapterNumber}`)).toEqual([
+      'flamecomics:1',
+      'mangadex:1',
+      'flamecomics:2',
+      'mangadex:2',
+      'flamecomics:3',
+      'mangadex:3'
+    ])
+  })
+})
+
+describe('sourceAdmitDelaySeconds', () => {
+  it('staggers later admits from a Source that already has work in flight', () => {
+    expect(sourceAdmitDelaySeconds(0, 0)).toBe(0)
+    expect(sourceAdmitDelaySeconds(0, 1)).toBe(10)
+    expect(sourceAdmitDelaySeconds(1, 0)).toBe(10)
+    expect(sourceAdmitDelaySeconds(2, 0)).toBe(20)
+  })
+})

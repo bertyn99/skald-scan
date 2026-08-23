@@ -1,16 +1,16 @@
 import type { OriginFormat } from '@skald-scan/shared'
-import { ChapterStatus, Language, parseLanguageList, suggestedReadingModeFromFormat } from '@skald-scan/shared'
+import { ChapterStatus, Language, isChapterAwaitingPages, parseLanguageList, suggestedReadingModeFromFormat } from '@skald-scan/shared'
 import { createError, defineEventHandler, setResponseHeader } from 'h3'
 
+import { getMangaDetailRow } from '../../queries/catalog'
 import { listChapterSummariesForManga } from '../../queries/chapters'
 import { listCategoriesForManga } from '../../queries/taxonomy'
 import {
-  getMangaDetailRow,
   getMangaTranslation,
   listMangaTranslationLanguages
 } from '../../queries/manga'
 import { getPrimarySourceRow, listMangaSourceSummaries } from '../../queries/sources'
-import { assertMangaReadable, catalogVisibilityFilters } from '../../utils/catalog-visibility'
+import { assertMangaReadable, chapterVisibilityFilters } from '../../utils/catalog-visibility'
 import { isCatalogAdmin, useDrizzle, readEventParam } from '../../utils/storage'
 import { resolveResponseLanguage } from '../../utils/language'
 import { backfillMangaDescription, resolveMangaDescription } from '../../utils/resolve-manga-description'
@@ -37,8 +37,8 @@ export default defineEventHandler(async (event) => {
   const { language: requestedLang } = resolveResponseLanguage(event)
 
   const [item, chapterItems, syncRow, requestedTranslation, availableLangs, sourceRows, categoryRows] = await Promise.all([
-    getMangaDetailRow(db, mangaId, catalogVisibilityFilters(isAdmin)),
-    listChapterSummariesForManga(db, mangaId),
+    getMangaDetailRow(db, mangaId, { audience: isAdmin ? 'admin' : 'reader' }),
+    listChapterSummariesForManga(db, mangaId, chapterVisibilityFilters(isAdmin)),
     getPrimarySourceRow(db, mangaId),
     getMangaTranslation(db, mangaId, requestedLang),
     listMangaTranslationLanguages(db, mangaId),
@@ -51,7 +51,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const imported = chapterItems.filter(c => c.status === ChapterStatus.Available).length
-  const importing = chapterItems.filter(c => c.status === ChapterStatus.Processing).length
+  const importing = chapterItems.filter(c => isChapterAwaitingPages(c.status)).length
   const total = syncRow?.remoteChapterCount ?? chapterItems.length
 
   const resolvedTitle = requestedTranslation?.title ?? item.title

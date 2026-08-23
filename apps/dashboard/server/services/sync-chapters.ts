@@ -3,14 +3,17 @@ import {
   mangaSources,
   normalizeChapterTitle,
   parseLanguageList,
-  ChapterStatus,
-  SyncStatus
+  ChapterStatus
 } from '@skald-scan/shared'
 import { and, eq, inArray } from 'drizzle-orm'
 
 import { getSources } from '../utils/sources'
 import { logger } from '../utils/logger'
-import { dispatchSyncQueueMessage, type SyncQueueRuntimeEnv } from '../utils/sync-queue'
+import { markSourceError, markSourceIdle } from '../utils/source-sync-phase'
+import { type SyncQueueRuntimeEnv } from '../utils/sync-queue'
+import { admitDownloadWave } from '../utils/download-wave'
+import { useDrizzle } from '../utils/drizzle'
+import { chapterSlotKey, decideChapterSlot } from '../utils/chapter-slot'
 import { QueueRetryAfterError } from '../utils/queue-errors'
 import {
   assertSourceRequestAllowed,
@@ -20,15 +23,22 @@ import {
   claimQueueJob,
   completeQueueJob,
   failQueueJob,
-  findProcessingJobsForChapter,
-  isJobClaimStale,
   purgeChapterStorage,
   type SyncChaptersQueueMessage
 } from '../utils/storage'
-import { useDrizzle } from '../utils/drizzle'
 
-function chapterLangKey(chapterNumber: number, language: string | null | undefined): string {
-  return `${chapterNumber}:${(language ?? 'en').toLowerCase()}`
+function occupantOf(row: {
+  id: string
+  status: string | null
+  sourceId: string | null
+  pagesCount: number | null
+}) {
+  return {
+    id: row.id,
+    status: row.status,
+    sourceId: row.sourceId,
+    pagesCount: row.pagesCount
+  }
 }
 
 export async function handleSyncChapters(
@@ -107,20 +117,13 @@ export async function handleSyncChapters(
 
     // Covered = already have a usable row for this number+lang from any source.
     // Secondary source syncs must not clone Available/Processing chapters.
-    const coveredKeys = new Set(
-      existingForManga
-        .filter(c =>
-          c.status === ChapterStatus.Available
-          || c.status === ChapterStatus.Processing
-        )
-        .map(c => chapterLangKey(c.chapterNumber, c.language))
-    )
-
     const newSourceChapters = allChapters.filter((ch) => {
       if (existingIds.has(ch.id)) return false
-      const key = chapterLangKey(ch.chapterNumber, ch.language)
-      if (coveredKeys.has(key)) return false
-      return true
+      const key = chapterSlotKey(ch.chapterNumber, ch.language)
+      const occupants = existingForManga
+        .filter(c => chapterSlotKey(c.chapterNumber, c.language) === key)
+        .map(occupantOf)
+      return decideChapterSlot({ intent: 'cover', occupants, jobs: [] }).action === 'proceed'
     })
 
     const skippedDuplicates = allChapters.length - existingIds.size - newSourceChapters.length
@@ -133,8 +136,15 @@ export async function handleSyncChapters(
     }
 
     // Build chapter records, filtering out invalid chapter numbers.
+    // Fill order is ascending chapterNumber — Source listings are often newest-first.
     const chapterRecords = newSourceChapters
       .filter(ch => Number.isFinite(ch.chapterNumber))
+      .sort((a, b) => {
+        if (a.chapterNumber !== b.chapterNumber) {
+          return a.chapterNumber - b.chapterNumber
+        }
+        return a.language.localeCompare(b.language)
+      })
       .map((ch, index) => ({
         id: crypto.randomUUID(),
         mangaId: message.mangaId,
@@ -142,7 +152,7 @@ export async function handleSyncChapters(
         chapterNumber: ch.chapterNumber,
         language: ch.language,
         pagesCount: ch.pagesCount,
-        status: ch.isUnavailable ? ChapterStatus.Unavailable : ChapterStatus.Processing,
+        status: ch.isUnavailable ? ChapterStatus.Unavailable : ChapterStatus.Pending,
         scanlator: ch.scanlatorId,
         sourceId: message.sourceId,
         sourceChapterId: ch.id,
@@ -161,21 +171,29 @@ export async function handleSyncChapters(
 
     // Prune already-cloned Processing rows from this source when another source
     // already has the same chapter Available (cleans up pre-fix duplicates).
-    const availableKeys = new Set(
-      existingForManga
-        .filter(c =>
-          c.status === ChapterStatus.Available
-          && c.sourceId !== message.sourceId
-        )
-        .map(c => chapterLangKey(c.chapterNumber, c.language))
-    )
-
     const duplicateProcessingIds = existingForManga
-      .filter(c =>
-        c.sourceId === message.sourceId
-        && c.status === ChapterStatus.Processing
-        && availableKeys.has(chapterLangKey(c.chapterNumber, c.language))
-      )
+      .filter((c) => {
+        if (
+          c.sourceId !== message.sourceId
+          || (c.status !== ChapterStatus.Processing && c.status !== ChapterStatus.Pending)
+        ) {
+          return false
+        }
+        const key = chapterSlotKey(c.chapterNumber, c.language)
+        const occupants = existingForManga
+          .filter(other =>
+            other.id !== c.id
+            && other.sourceId !== message.sourceId
+            && chapterSlotKey(other.chapterNumber, other.language) === key
+          )
+          .map(occupantOf)
+        return decideChapterSlot({
+          intent: 'fill',
+          actingChapterId: c.id,
+          occupants,
+          jobs: []
+        }).action === 'supersedeSibling'
+      })
       .map(c => c.id)
 
     if (duplicateProcessingIds.length > 0) {
@@ -193,76 +211,11 @@ export async function handleSyncChapters(
       })
     }
 
-    // Enqueue page downloads for every chapter still awaiting pages.
-    // status=Processing means the chapter row exists but its page images aren't
-    // in R2 yet. True for scrapers (pagesCount=0 on list pages) AND for MangaDex-
-    // like APIs that surface page counts up front (pagesCount>0, no images yet).
-    const pendingDownloads = await db.select({
-      id: chapters.id,
-      sourceChapterId: chapters.sourceChapterId,
-      chapterNumber: chapters.chapterNumber,
-      language: chapters.language
-    })
-      .from(chapters)
-      .where(and(
-        eq(chapters.mangaId, message.mangaId),
-        eq(chapters.sourceId, message.sourceId),
-        eq(chapters.status, ChapterStatus.Processing)
-      ))
-      .all()
-
-    // Re-check coverage after prune: never download a clone of an Available chapter.
-    const stillAvailableKeys = new Set(
-      (await db.select({
-        chapterNumber: chapters.chapterNumber,
-        language: chapters.language
-      })
-        .from(chapters)
-        .where(and(
-          eq(chapters.mangaId, message.mangaId),
-          eq(chapters.status, ChapterStatus.Available)
-        ))
-        .all())
-        .map(c => chapterLangKey(c.chapterNumber, c.language))
+    // Admit a Download wave — do not dump every Pending Chapter onto the queue.
+    const { dispatched, failures: dispatchedFailures } = await admitDownloadWave(
+      env,
+      message.mangaId
     )
-
-    const toDownload = pendingDownloads.filter((ch) => {
-      if (!ch.sourceChapterId) return false
-      return !stillAvailableKeys.has(chapterLangKey(ch.chapterNumber, ch.language))
-    })
-
-    // Coalesce: skip chapters that already have a fresh download-pages job.
-    const dispatchedFailures: Array<{ chapterId: string, error: string }> = []
-    await Promise.all(toDownload
-      .map(async (ch) => {
-        const existingJobs = await findProcessingJobsForChapter(env.DB, ch.id)
-        if (existingJobs.some(job => !isJobClaimStale(job.claimedAt))) {
-          logger.info('Skipping download dispatch; chapter already has active job', {
-            chapterId: ch.id,
-            mangaId: message.mangaId
-          })
-          return
-        }
-
-        try {
-          await dispatchSyncQueueMessage(env, {
-            type: 'download-pages',
-            jobId: crypto.randomUUID(),
-            mangaId: message.mangaId,
-            chapterId: ch.id,
-            sourceId: message.sourceId,
-            sourceChapterId: ch.sourceChapterId!
-          })
-        } catch (error) {
-          const errorText = String(error)
-          dispatchedFailures.push({ chapterId: ch.id, error: errorText })
-          logger.warn('Page download dispatch failed for chapter', {
-            chapterId: ch.id,
-            sourceChapterId: ch.sourceChapterId,
-            error: errorText
-          })
-        }
-      }))
 
     // Soft-delete chapters that no longer exist remotely across ANY language.
     const sourceChapterIds = new Set(allChapters.map(ch => ch.id))
@@ -282,19 +235,15 @@ export async function handleSyncChapters(
       await purgeChapterStorage(env, removedChapterIds)
     }
 
-    if (dispatchedFailures.length > 0) {
-      const summary = `Failed to dispatch ${dispatchedFailures.length}/${toDownload.length} download jobs`
-      await db.update(mangaSources)
-        .set({
-          syncStatus: SyncStatus.Error,
-          lastError: summary,
-          remoteChapterCount: total,
-          lastSyncedAt: new Date()
-        })
-        .where(and(
-          eq(mangaSources.mangaId, message.mangaId),
-          eq(mangaSources.sourceId, message.sourceId)
-        ))
+    if (dispatchedFailures.length > 0 && dispatched === 0) {
+      const summary = `Failed to dispatch ${dispatchedFailures.length} download jobs`
+      await markSourceError(db, {
+        mangaId: message.mangaId,
+        sourceId: message.sourceId
+      }, summary, {
+        lastSyncedAt: new Date(),
+        remoteChapterCount: total
+      })
 
       const failureError = new Error(summary)
       await failQueueJob(env.DB, message.jobId, failureError, {
@@ -306,21 +255,22 @@ export async function handleSyncChapters(
       throw failureError
     }
 
-    await db.update(mangaSources)
-      .set({
-        syncStatus: SyncStatus.Idle,
-        remoteChapterCount: total,
-        lastSyncedAt: new Date()
-      })
-      .where(and(
-        eq(mangaSources.mangaId, message.mangaId),
-        eq(mangaSources.sourceId, message.sourceId)
-      ))
+    await markSourceIdle(db, {
+      mangaId: message.mangaId,
+      sourceId: message.sourceId
+    }, {
+      completion: {
+        lastSyncedAt: new Date(),
+        remoteChapterCount: total
+      }
+    })
 
     await completeQueueJob(env.DB, message.jobId, {
       newChapters: chapterRecords.length,
       skippedDuplicates: Math.max(0, skippedDuplicates),
-      prunedDuplicates: duplicateProcessingIds.length
+      prunedDuplicates: duplicateProcessingIds.length,
+      downloadWaveDispatched: dispatched,
+      downloadWaveFailures: dispatchedFailures.length
     })
   } catch (error) {
     if (error instanceof QueueRetryAfterError) {
@@ -338,12 +288,10 @@ export async function handleSyncChapters(
       throw error
     }
 
-    await db.update(mangaSources)
-      .set({ syncStatus: SyncStatus.Error, lastError: String(error) })
-      .where(and(
-        eq(mangaSources.mangaId, message.mangaId),
-        eq(mangaSources.sourceId, message.sourceId)
-      ))
+    await markSourceError(db, {
+      mangaId: message.mangaId,
+      sourceId: message.sourceId
+    }, String(error))
 
     await failQueueJob(env.DB, message.jobId, error)
     throw error

@@ -59,7 +59,7 @@ describe('my-library API', () => {
 
   it('adds manga to library collection', async () => {
     const db = createMockD1([
-      { firstResult: { id: 'm1', published: true, mergedIntoId: null, deletedAt: null } },
+      { firstResult: { id: 'm1' } },
       { firstResult: null },
       { runResult: { success: true } },
       { runResult: { success: true } }
@@ -72,6 +72,20 @@ describe('my-library API', () => {
     })
 
     await expect(myLibraryPostHandler(event)).resolves.toEqual({ saved: true })
+  })
+
+  it('rejects Library add when the Manga is not Guest-visible', async () => {
+    const db = createMockD1([
+      { firstResult: null }
+    ])
+
+    const event = createReaderEvent({
+      auth: { userId: 'user-1', role: 'reader' },
+      env: { DB: db },
+      params: { mangaId: 'hidden-1' }
+    })
+
+    await expectThrowWithStatus(404)(() => myLibraryPostHandler(event))
   })
 
   it('removes manga from library collection', async () => {

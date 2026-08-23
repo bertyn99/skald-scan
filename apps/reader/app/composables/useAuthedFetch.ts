@@ -1,6 +1,6 @@
 /**
  * Provides reactive auth headers and an authed $fetch wrapper that
- * automatically attach the Bearer token from useState('auth-token').
+ * automatically attach the Bearer token from MemberAccess.
  *
  * Usage with useFetch (reactive — re-sends when token changes):
  *   const { authHeaders } = useAuthedFetch()
@@ -11,11 +11,7 @@
  *   await authedFetch(url, { method: 'PUT', body })
  */
 export function useAuthedFetch() {
-  const token = useState<string | null>('auth-token')
-
-  const authHeaders = computed((): Record<string, string> =>
-    token.value ? { Authorization: `Bearer ${token.value}` } : {}
-  )
+  const { authHeaders } = useMemberAccess()
 
   function authedFetch<T>(url: string, opts: Record<string, unknown> = {}): Promise<T> {
     return $fetch<T>(url, {

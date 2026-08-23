@@ -14,11 +14,9 @@
  */
 
 import { describe, it, expect } from 'vitest'
-import {
-  BUILTIN_SOURCES,
-  createDefaultRegistry,
-  type SourceChapterPage,
-} from '../index'
+import { BUILTIN_SOURCES } from '../builtins'
+import { createDefaultRegistry } from '../registry'
+import type { SourceChapterPage } from '../types'
 
 const RUN_E2E = process.env.RUN_E2E === 'true' || process.env.RUN_E2E === '1'
 

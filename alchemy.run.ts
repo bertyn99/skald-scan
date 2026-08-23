@@ -1,33 +1,46 @@
+import * as Alchemy from "alchemy"
+import * as GitHub from "alchemy/GitHub"
+import * as Output from "alchemy/Output"
 import * as Effect from "effect/Effect"
 
-import { Cache } from "./infra/Cache.ts"
-import { Database } from "./infra/Db.ts"
-import { Infra } from "./infra/Stack.ts"
-import { Queues } from "./infra/Queues.ts"
-import { Storage } from "./infra/Storage.ts"
+import { Dashboard } from "./infra/Dashboard.ts"
+import { GITHUB_OWNER, GITHUB_REPOSITORY } from "./infra/github-repo.ts"
 import { stackOptions } from "./infra/options.ts"
+import { Reader } from "./infra/Reader.ts"
 
 /**
- * Infra composition root (Alchemy v2).
- * Physical `name`/`title` values match v1 (`skald-scan-${stage}-…`) so
- * `alchemy deploy --adopt` takes over live resources instead of creating duplicates.
+ * Composition root — one stack for the monorepo.
+ * Units live in `infra/` (https://alchemy.run/project-structure/file-layout/).
  */
-export default Infra.make(
+export default Alchemy.Stack(
+  "skald-scan",
   stackOptions,
   Effect.gen(function* () {
-    const db = yield* Database
-    const storage = yield* Storage
-    const cache = yield* Cache
-    const queues = yield* Queues
+    const dashboard = yield* Dashboard
+    const reader = yield* Reader
+
+    if (process.env.PULL_REQUEST) {
+      yield* GitHub.Comment("preview-comment", {
+        owner: GITHUB_OWNER,
+        repository: GITHUB_REPOSITORY,
+        issueNumber: Number(process.env.PULL_REQUEST),
+        body: Output.interpolate`
+          ## Preview Deployed
+
+          **Reader:** ${reader.url}
+          **Dashboard:** ${dashboard.url}
+
+          Built from commit ${process.env.GITHUB_SHA?.slice(0, 7)}
+
+          ---
+          _This comment updates automatically with each push._
+        `
+      })
+    }
 
     return {
-      databaseName: db.databaseName,
-      bucketName: storage.bucketName,
-      cacheTitle: cache.title,
-      syncControlQueue: queues.syncControlQueue.queueName,
-      syncControlDlq: queues.syncControlDlq.queueName,
-      syncDownloadQueue: queues.syncDownloadQueue.queueName,
-      syncDownloadDlq: queues.syncDownloadDlq.queueName
+      dashboardUrl: dashboard.url,
+      readerUrl: reader.url
     }
   })
 )

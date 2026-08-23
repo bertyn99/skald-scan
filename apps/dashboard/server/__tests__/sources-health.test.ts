@@ -93,11 +93,34 @@ describe('GET /api/admin/sources/health', () => {
     const mangareader = result.sources.find(s => s.sourceId === 'mangareader')
 
     expect(comick).toMatchObject({
+      kind: 'content',
+      defaultLanguages: ['en', 'fr', 'es', 'pt'],
+      identityTrusted: false,
+      circuit: {
+        failureCount: 0,
+        threshold: 3,
+        cooldownMs: 60_000,
+        isOpen: false,
+        blockedUntil: null,
+        retryAfterMs: null
+      },
       totalManga: 2,
       primaryCount: 1,
       autoSyncCount: 2
     })
     expect(mangareader?.totalManga).toBe(0)
+
+    const anilist = result.sources.find(s => s.sourceId === 'anilist')
+    expect(anilist).toMatchObject({
+      kind: 'metadata',
+      defaultLanguages: ['en']
+    })
+
+    const mangadex = result.sources.find(s => s.sourceId === 'mangadex')
+    expect(mangadex?.identityTrusted).toBe(true)
+
+    expect(result.contentSourceCount).toBe(12)
+    expect(result.metadataSourceCount).toBe(1)
   })
 
   it('returns zero counts when no live manga_sources rows exist', async () => {

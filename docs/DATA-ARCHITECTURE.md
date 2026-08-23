@@ -16,7 +16,7 @@ The catalog centers on a **canonical `manga` row** linked to one or more **`mang
 
 All heavy ingestion work is **queue-driven** (`import-manga` → `sync-chapters` → `download-pages`, plus `extract-zip` and `resolve-fallback`). Workers claim jobs through **`processed_jobs`** via `claimQueueJob` for idempotency and stuck-job recovery.
 
-Search uses **FTS5** virtual tables (`manga_fts`, `manga_translations_fts`) maintained by triggers — not Drizzle-managed. Migrations live in `packages/shared/drizzle/` (`0000`…`0008`) and are applied on `pnpm deploy:infra`.
+Search uses **FTS5** virtual tables (`manga_fts`, `manga_translations_fts`) maintained by triggers — not Drizzle-managed. Kit generate lives in `packages/shared/drizzle/`; Alchemy applies `packages/shared/drizzle-d1/` on `pnpm deploy` / `pnpm dev`.
 
 ---
 
@@ -24,12 +24,12 @@ Search uses **FTS5** virtual tables (`manga_fts`, `manga_translations_fts`) main
 
 | Store | Cloudflare resource | Binding name | Provisioned in | Holds | Used by |
 |-------|---------------------|--------------|----------------|-------|---------|
-| **D1** | `skald-scan-<stage>-db` | `DB` | Root `alchemy.run.ts` | All SQLite tables: auth, catalog, library, `processed_jobs`, FTS5 virtual tables | Dashboard (read/write) |
-| **R2** | `skald-scan-<stage>-manga` | `STORAGE` | Root `alchemy.run.ts` | Page images (`.webp`), cover images, temp upload ZIPs/CBZs, optional resize variants | Dashboard (read/write) |
-| **KV** | `skald-scan-<stage>-cache` | `CACHE` | Root `alchemy.run.ts` | Auth rate limits + catalog list cache | Dashboard |
-| **Control queue** | `skald-scan-<stage>-sync-control-queue` | `SYNC_QUEUE` | Root `alchemy.run.ts` | `import-manga`, `sync-chapters`, `resolve-fallback`, taxonomy jobs | Dashboard consumer (`batchSize: 1`, `maxConcurrency: 3`) |
-| **Download queue** | `skald-scan-<stage>-sync-download-queue` | `SYNC_DOWNLOAD_QUEUE` | Root `alchemy.run.ts` | `download-pages`, `extract-zip` | Dashboard consumer (`batchSize: 5`, `maxConcurrency: 20`) |
-| **Queue DLQs** | `skald-scan-<stage>-sync-*-dlq` | *(consumers on dashboard Worker)* | Root `alchemy.run.ts` | Exhausted retries | Dashboard DLQ consumers (`maxRetries: 0`) |
+| **D1** | `skald-scan-<stage>-db` | `DB` | `infra/Db.ts` | All SQLite tables: auth, catalog, library, `processed_jobs`, FTS5 virtual tables | Dashboard (read/write) |
+| **R2** | `skald-scan-<stage>-manga` | `STORAGE` | `infra/Storage.ts` | Page images (`.webp`), cover images, temp upload ZIPs/CBZs, optional resize variants | Dashboard (read/write) |
+| **KV** | `skald-scan-<stage>-cache` | `CACHE` | `infra/Cache.ts` | Auth rate limits + catalog list cache | Dashboard |
+| **Control queue** | `skald-scan-<stage>-sync-control-queue` | `SYNC_QUEUE` | `infra/Queues.ts` | `import-manga`, `sync-chapters`, `resolve-fallback`, taxonomy jobs | Dashboard consumer (`batchSize: 1`, `maxConcurrency: 3`) |
+| **Download queue** | `skald-scan-<stage>-sync-download-queue` | `SYNC_DOWNLOAD_QUEUE` | `infra/Queues.ts` | `download-pages`, `extract-zip` | Dashboard consumer (`batchSize: 5`, `maxConcurrency: 20`) |
+| **Queue DLQs** | `skald-scan-<stage>-sync-*-dlq` | *(consumers on dashboard Worker)* | `infra/Queues.ts` | Exhausted retries | Dashboard DLQ consumers (`maxRetries: 0`) |
 
 **Access pattern.** Server code never reads `event.context.cloudflare.env` directly. Use typed helpers in `apps/dashboard/server/utils/storage.ts`: `getDatabaseFromEvent`, `getStorageFromEvent`, `getSyncQueueFromEvent`.
 
@@ -459,7 +459,7 @@ normalizeMatchKey(original_title)    → match_key / canonical_match_key
    - **Low** — drop (logged for tuning)
 5. Soft scores never auto-link. UI polls `GET /api/manga/:id/fallback-candidates?jobId=` and confirms via `POST /api/manga/:id/sources/link`.
 
-`defaultLanguagesForSource(sourceId)` sets mirror languages when linking (EN-only for FlameComics / MangaHere / etc.).
+`getSources().describe(sourceId).defaultLanguages` sets mirror languages when linking (EN-only for FlameComics / MangaHere / etc.).
 
 **Partial unique index** `manga_match_key_uniq` prevents duplicate manga with the same non-null `canonical_match_key`.
 
@@ -652,14 +652,13 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     participant W as handleResolveFallback
-    participant ORC as SourceOrchestrator
+    participant S as createSources
     participant D1 as D1
     participant Q as SYNC_QUEUE
 
     W->>D1: load titles + descriptions
-    W->>ORC: searchManga (FULL sources)
-    W->>W: title soft-score + getManga enrich top N
-    alt exact match-key (High)
+    W->>S: fallback(titles, descriptions, alreadyLinked)
+    alt High Content Source listings
         W->>D1: insert manga_sources
         W->>Q: send sync-chapters
     else Mid soft score
@@ -965,7 +964,8 @@ Distilled from Cloudflare docs and current binding usage — not a separate runb
 | [../README.md](../README.md) | Quick start, deploy commands |
 | `packages/shared/src/schema/` | Drizzle table definitions (source of truth) |
 | `packages/shared/drizzle/` | Committed SQL migrations (`0000`…`0008`) |
-| `alchemy.run.ts` | D1, R2, KV, Queue provisioning |
+| `infra/Db.ts`, `Storage.ts`, `Cache.ts`, `Queues.ts` | D1, R2, KV, Queue provisioning |
+| `alchemy.run.ts` | Stack composition root |
 | `apps/dashboard/server/utils/storage.ts` | Binding accessors, R2 keys, `claimQueueJob` |
 | `apps/dashboard/server/utils/sync-queue.ts` | Queue dispatch + dev inline processing |
 

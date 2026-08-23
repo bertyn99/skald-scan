@@ -14,6 +14,9 @@ export type ProcessedJobStatusValue = `${ProcessedJobStatus}`
 export const STUCK_JOB_CUTOFF_MS = 15 * 60 * 1000
 const STUCK_CUTOFF_MS = STUCK_JOB_CUTOFF_MS
 
+/** Processing with no job row may still have a queued message. Count it as in-flight until this grace expires. */
+export const QUEUE_PENDING_GRACE_MS = STUCK_JOB_CUTOFF_MS * 2
+
 export function isJobClaimStale(
   claimedAt: Date | number | null | undefined,
   now = Date.now()

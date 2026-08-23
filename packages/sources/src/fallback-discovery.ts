@@ -52,6 +52,7 @@ export interface DiscoverFallbackResult {
   high: FallbackHighCandidate[]
   mid: FallbackCandidatePayload[]
   nearMisses: FallbackNearMiss[]
+  libraryDescription: string | null
 }
 
 export interface DiscoverFallbackInput {
@@ -67,6 +68,10 @@ export interface FallbackDiscoveryDeps {
     orchOpts: { aggregate: true }
   ) => Promise<AggregatedResult<SourceSearchResult[]>[]>
   getManga: (sourceId: string, sourceMangaId: string) => Promise<SourceManga>
+  getMangaChapters?: (
+    sourceId: string,
+    sourceMangaId: string
+  ) => Promise<{ total: number }>
   isFullSource: (sourceId: string) => boolean
   onEnrichError?: (info: {
     sourceId: string
@@ -178,6 +183,26 @@ function candidateKey(candidate: WorkingCandidate): string {
   return `${candidate.sourceId}:${candidate.sourceMangaId}`
 }
 
+async function resolveChapterCount(
+  candidate: WorkingCandidate,
+  getMangaChapters: FallbackDiscoveryDeps['getMangaChapters'],
+  detailTimeoutMs: number
+): Promise<WorkingCandidate> {
+  if (candidate.chapterCount != null || !getMangaChapters) {
+    return candidate
+  }
+
+  try {
+    const chapters = await withTimeout(
+      getMangaChapters(candidate.sourceId, candidate.sourceMangaId),
+      detailTimeoutMs
+    )
+    return { ...candidate, chapterCount: chapters.total }
+  } catch {
+    return candidate
+  }
+}
+
 /**
  * Discover extra Sources for an existing Manga: aggregate search, score,
  * enrich thin hits, return High (auto-link) / Mid (admin review) / near-miss.
@@ -211,7 +236,7 @@ export async function discoverFallbackCandidates(
         const key = `${result.sourceId}:${hit.id}`
         if (candidateMap.has(key)) continue
         candidateMap.set(key, {
-          ...candidateFromSearch(result.sourceId, hit),
+          ...candidateFromSearch(result.sourceId, hit, result.sourceName),
           searchResult: hit
         })
       }
@@ -271,6 +296,7 @@ export async function discoverFallbackCandidates(
 
   const high: FallbackHighCandidate[] = []
   const mid: FallbackCandidatePayload[] = []
+  const reviewCandidates: WorkingCandidate[] = []
 
   for (const { candidate, score } of scored) {
     switch (score.tier) {
@@ -278,15 +304,49 @@ export async function discoverFallbackCandidates(
         continue
       case 'high': {
         if (high.length >= maxAutoLinks) continue
-        high.push({
-          payload: toCandidatePayload(candidate, score),
-          sourceManga: toSourceManga(candidate)
-        })
+        reviewCandidates.push(candidate)
         continue
       }
       case 'mid':
-        mid.push(toCandidatePayload(candidate, score))
+        reviewCandidates.push(candidate)
         continue
+      default: {
+        const _exhaustive: never = score.tier
+        throw new Error(`Unhandled fallback tier: ${String(_exhaustive)}`)
+      }
+    }
+  }
+
+  const resolvedByKey = new Map<string, WorkingCandidate>()
+  if (reviewCandidates.length > 0) {
+    const resolved = await mapPool(
+      reviewCandidates,
+      enrichConcurrency,
+      candidate => resolveChapterCount(candidate, deps.getMangaChapters, detailTimeoutMs)
+    )
+    for (const candidate of resolved) {
+      resolvedByKey.set(candidateKey(candidate), candidate)
+    }
+  }
+
+  for (const { candidate, score } of scored) {
+    switch (score.tier) {
+      case 'low':
+        continue
+      case 'high': {
+        if (high.length >= maxAutoLinks) continue
+        const resolved = resolvedByKey.get(candidateKey(candidate)) ?? candidate
+        high.push({
+          payload: toCandidatePayload(resolved, score),
+          sourceManga: toSourceManga(resolved)
+        })
+        continue
+      }
+      case 'mid': {
+        const resolved = resolvedByKey.get(candidateKey(candidate)) ?? candidate
+        mid.push(toCandidatePayload(resolved, score))
+        continue
+      }
       default: {
         const _exhaustive: never = score.tier
         throw new Error(`Unhandled fallback tier: ${String(_exhaustive)}`)
@@ -304,7 +364,12 @@ export async function discoverFallbackCandidates(
       reason: score.reason
     }))
 
-  return { high, mid, nearMisses }
+  return {
+    high,
+    mid,
+    nearMisses,
+    libraryDescription: input.local.displayDescription
+  }
 }
 
 /** Convenience: getManga from a MangaSource lookup. */

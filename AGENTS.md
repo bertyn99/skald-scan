@@ -11,33 +11,37 @@ pnpm + Turborepo monorepo for a self-hosted manga reader. Two Nuxt 4 apps deploy
 ```
 apps/dashboard     Admin ops app (port 3000). Nuxt 4 + Better Auth + Drizzle. Owns all API routes.
 apps/reader        End-user reader (port 3001). Client auth via Bearer; proxies `/api/proxy/*` → dashboard `/api/*`.
+                   Keep two apps / two Workers (ADR 0003). Do not merge. Later peel a media Worker off dashboard.
 packages/shared    @skald-scan/shared: Drizzle schema, enums, types. Source-of-truth for the DB.
 packages/sources   @skald-scan/sources: Multi-source manga provider library (13 providers + fallback orchestrator). Standalone.
 packages/tmp       Gitignored reference clones (consumet.ts). Not tracked, not imported by app code.
-infra/             Alchemy v2 resource units + typed `Infra` stack handle. Composition root is alchemy.run.ts.
-stacks/            One-shot Alchemy stacks (GitHub CI credentials). Not part of turbo deploy.
-alchemy.run.ts     Infra Stack (`Infra.make`). Dashboard `yield* Infra` then `Resource.ref` for bindings; reader `yield* Dashboard` for the admin URL.
+infra/             Alchemy units (D1, R2, KV, queues, dashboard, reader) + one-shot `infra/stacks/github.ts` CI credentials.
+alchemy.run.ts     Composition root for the single `skald-scan` stack.
 ```
 
 Both shared packages are consumed as `workspace:*` and their `main`/`exports` point **directly at `src/`** (no build step for local dev). `packages/sources` is fully standalone — it does NOT depend on `packages/shared` at runtime. MangaDex HTTP lives only in sources (`MangaDexClient` + adapter).
 
 ## Commands
 
-All run from repo root via Turborepo:
+All run from repo root. `dev` / `deploy` / `destroy` are Alchemy (one stack). `build` / `lint` / `test` / `typecheck` are Turborepo:
 
 ```bash
 pnpm install          # also runs `nuxt prepare` in each app (postinstall)
-pnpm dev              # turbo dev → dashboard :3000, reader :3001 (persistent)
+pnpm dev              # alchemy dev → local D1/R2/KV/queues + dashboard :3000 + reader :3001
 pnpm build            # turbo build (depends on ^build)
 pnpm typecheck        # turbo typecheck (depends on ^build) — run before lint
 pnpm lint             # turbo lint (depends on ^build)
 pnpm test             # turbo test (depends on ^build) — vitest run, non-watch
-pnpm deploy:infra     # alchemy.run.ts → D1, R2, KV, Queues (stack skald-scan-infra, --stage ${STAGE:-prod})
-pnpm deploy:apps      # turbo deploy → `alchemy deploy alchemy.run.ts` in dashboard then reader
-pnpm deploy           # deploy:infra then deploy:apps (--stage prod)
+pnpm deploy           # alchemy deploy alchemy.run.ts (--stage ${STAGE:-prod})
 pnpm deploy:github    # one-shot: mint CF API token + push GitHub Actions secrets (laptop, --profile admin)
-pnpm destroy          # turbo destroy --ui=stream → apps first, then infra
-# First cutover from Alchemy v1: append `-- --adopt` (do not run v1 destroy afterwards)
+pnpm destroy          # alchemy destroy — deletes D1/R2/KV/queues AND both Workers
+# First cutover from the old 3-stack layout: append `-- --adopt`.
+# After that succeeds, drop leftover state (does not delete Cloudflare resources):
+#   alchemy state clear --stack dashboard --stage prod --yes
+#   alchemy state clear --stack reader --stage prod --yes
+#   alchemy state clear --stack skald-scan-infra --stage prod --yes
+# Repeat for `--stage preview` / `--stage bertyn` if those stages exist.
+# Never `alchemy destroy` those old stack names.
 ```
 
 Run a single package or test:
@@ -50,17 +54,15 @@ pnpm exec turbo run test --filter=dashboard
 pnpm exec turbo run build --filter=reader
 ```
 
-CI (`.github/workflows/ci.yml`) runs `lint`, `typecheck`, and `test`. Node 22, pnpm cached. Deploy is `.github/workflows/deploy.yml`: `main` → `--stage prod`, PRs into `main` → `--stage preview` (one shared worker, last PR wins; not destroyed on close). Cloudflare API credentials are provisioned by `stacks/github.ts`.
+CI (`.github/workflows/ci.yml`) runs `lint`, `typecheck`, and `test`. Node 22, pnpm cached. Deploy is `.github/workflows/deploy.yml`: `main` → `--stage prod`, PRs into `main` → `--stage preview` (one shared worker, last PR wins; not destroyed on close). Cloudflare API credentials are provisioned by `infra/stacks/github.ts`.
 
 ## Turborepo task graph
 
-`build`, `lint`, `test`, `typecheck` all `dependsOn: ["^build"]` — i.e. they build dependencies first. `dev`/`deploy`/`destroy` are not cached. Deploy/destroy are `cache: false` and ordered `^deploy` / `^destroy`. `destroy` runs reader before dashboard.
-
-If you add a task, wire it in `turbo.json` AND each package's `package.json` scripts — Turborepo only discovers tasks that exist in both.
+`build`, `lint`, `test`, `typecheck` all `dependsOn: ["^build"]` — i.e. they build dependencies first. `dev` is Alchemy at the repo root (not a turbo task). If you add a turbo task, wire it in `turbo.json` AND each package's `package.json` scripts — Turborepo only discovers tasks that exist in both.
 
 ## Alchemy / Cloudflare bindings — READ THIS
 
-Bindings are defined in `infra/` (`Infra.make` in `alchemy.run.ts`). Dashboard `yield* Infra` (typed stack outputs) then `Resource.ref` for D1/R2/KV/Queue bindings. Reader `yield* Dashboard` for the admin URL (no data bindings):
+One stack. `alchemy.run.ts` is the composition root; resource units live in `infra/` (`Db`, `Storage`, `Cache`, `Queues`, `Dashboard`, `Reader`). Bind D1/R2/KV/queues on the dashboard Worker. Reader has no data bindings — it only needs the dashboard URL. Do not `.ref()` live resources and do not `Alchemy.remote()` D1/R2/KV/queues; `alchemy dev` emulates them locally.
 
 | Binding name (alchemy) | Resource | Used by |
 |---|---|---|
@@ -72,22 +74,22 @@ Bindings are defined in `infra/` (`Infra.make` in `alchemy.run.ts`). Dashboard `
 | `SYNC_DOWNLOAD_QUEUE` | Queue (`skald-scan-<stage>-sync-download-queue`) | dashboard |
 | DLQs | `skald-scan-<stage>-sync-control-dlq` / `sync-download-dlq` | dashboard consumers |
 
-v2 CLI has no `--app`. Pass the stack file, and **always** set `--stage` explicitly (`prod` for production, `preview` for PR deploys). v2's default stage is `dev_$USER`, which would create new resources. Local deploys: `STAGE=prod pnpm deploy` (Alchemy profile via `ALCHEMY_PROFILE`, default login profile). First adopt of existing `skald-scan-bertyn-*` resources is a separate cutover — production CI now targets `skald-scan-prod-*`.
+v2 CLI has no `--app`. Pass the stack file, and **always** set `--stage` explicitly (`prod` for production, `preview` for PR deploys). v2's default stage is `dev_$USER`, which would create new resources. Local: `pnpm dev` (simulators under `.alchemy/local`). Production-shaped deploy: `STAGE=prod pnpm deploy` (Alchemy profile via `ALCHEMY_PROFILE`). Production CI targets `skald-scan-prod-*`.
 
 One-time CI credentials (from a laptop, not Actions):
 
 ```bash
 alchemy login --profile admin
-pnpm deploy:github    # stacks/github.ts → CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID
+pnpm deploy:github    # infra/stacks/github.ts → CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID
 ```
 
 Deploy secrets for dashboard: `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `READER_URL`, `SEED_ADMIN_*` (see `.env.example`).
 
-**Queue binding**: production code uses `SYNC_QUEUE` via `getSyncQueueFromEvent` / `dispatchSyncQueueMessage`.
+**Queue binding**: production code uses `SYNC_QUEUE` via `getSyncQueueFromEvent` / `dispatchSyncQueueMessage`. Local queues are the Alchemy simulators from the same stack.
 
 **Queue handler**: `server/plugins/queue-handler.ts` handles `import-manga`, `sync-chapters`, `download-pages`, `extract-zip`, and `resolve-fallback`. Dev inline processing is in `server/utils/sync-queue.ts` via `dispatchSyncQueueMessage`.
 
-**Scheduled sync**: Nitro `scheduledTasks` in `apps/dashboard/nuxt.config.ts` runs `server/tasks/sync-chapters.ts` every 30 minutes (not an HTTP cron route).
+**Scheduled sync**: Nitro `scheduledTasks` in `apps/dashboard/nuxt.config.ts` runs `server/tasks/sync-chapters.ts` every 30 minutes and `server/tasks/admit-download-wave.ts` every 5 minutes (not HTTP cron routes).
 
 ## Runtime access pattern (dashboard server)
 
@@ -120,23 +122,24 @@ Guests (no account) can browse, search, read, and download freely. Only **server
 
 | Reader feature | Guest | Authenticated |
 |---|---|---|
-| Browse `/library`, `/browse`, `/manga/:id` | ✅ Public | ✅ Public |
+| Browse `/browse`, `/manga/:id` | ✅ Public | ✅ Public |
+| Library `/library`, Shelf `/shelf`, `/downloads`, `/profile` | Sign-in CTA | ✅ Member data |
 | Read `/read/:mangaId/:chapterId` | ✅ Starts page 1 | ✅ Resumes saved position |
 | Download/offline (`useOfflineCache`) | Sign-in CTA | ✅ Device-local cache + `/downloads` |
 | Progress sync (`useProgressSync`) | ❌ Skips (no token) | ✅ Debounced PUT |
-| Bookshelf (`/shelf`) | Sign-in CTA | ✅ Progress list |
 
-`useProgressSync` and the shelf page both check `useState('auth-token')` and skip API calls when no token exists. No 401s for guests.
+`useProgressSync` and Member pages (`/library`, `/shelf`, `/downloads`, `/profile`) go through `useMemberAccess()` (`requireMember | guestOk`). Middleware hydrates policy only — no redirect-away. Guests see a sign-in CTA.
 
-Reader proxy: `/api/proxy/<path>` → `dashboardUrl/api/<path>` (proxy normalizes missing `/api` prefix, forwards HTTP status codes).
+Reader proxy: `/api/proxy/<path>` → `dashboardUrl/api/<path>`. Catch-all is allowlisted to Catalog/Member/Auth (`apps/reader/server/utils/bff-allowlist.ts`); unknown paths 404. Pages stay on `/api/pages`. Proxy normalizes missing `/api` prefix and forwards HTTP status codes.
+
+Admin UI Catalog mutations (Sync, Fallback, range, languages, Import) go through `useMangaOps()` — see `apps/dashboard/AGENTS.md`.
 
 ## Drizzle / migrations
 
 - Schema lives in `packages/shared/src/schema/` — single source of truth.
 - Dialect: `sqlite` (D1). Enums are string literals from `packages/shared/src/constants.ts`.
-- Generate migrations: `pnpm --filter @skald-scan/shared generate` (runs `drizzle-kit generate`). Kit output lives in `packages/shared/drizzle/`. **Alchemy applies** from `packages/shared/drizzle-d1/` (flat filenames for `d1_migrations` continuity — see ADR 0002 / YGG-17). Kit RC5 may require `drizzle-kit up` before generate; do not point D1 `migrationsDir` at kit-v3 folders or at `Drizzle.Schema` `out`.
-- Infra stack registers `Drizzle.providers()` and `Drizzle.Schema` (`infra/Db.ts`, `out` → `infra/drizzle`). That generate tree is **not** applied to D1. Copy new SQL into `drizzle-d1/` as the next unused `NNNN_*.sql` name.
-- Alchemy applies migrations on `pnpm deploy:infra` via `migrationsDir` → `packages/shared/drizzle-d1` in `infra/Db.ts`. Keep the default `d1_migrations` table (do not switch to `drizzle_migrations`).
+- Generate migrations: `pnpm --filter @skald-scan/shared generate` (runs `drizzle-kit generate`). Kit output lives in `packages/shared/drizzle/`. **Alchemy applies** from `packages/shared/drizzle-d1/` (flat filenames for `d1_migrations` continuity — see ADR 0002 / YGG-17). Copy new SQL into `drizzle-d1/` as the next unused `NNNN_*.sql` name. Do not point D1 `migrationsDir` at the kit folder.
+- Alchemy applies migrations on `pnpm deploy` / `pnpm dev` via `migrationsDir` → `packages/shared/drizzle-d1` in `infra/Db.ts`. Keep the default `d1_migrations` table (do not switch to `drizzle_migrations`).
 - `manga_fts` / `manga_translations_fts` are **manual FTS5 virtual tables** with triggers — NOT managed by drizzle-kit. Apply those raw statements separately if you set up a fresh DB.
 - `processedJobs` table is the idempotency store for queue workers — every worker must check it before doing work (see `handleImportManga`).
 
@@ -147,9 +150,12 @@ POST /api/sources/import
   → queue(import-manga)
     → handleImportManga()       fetch listing via getSources().listing().manga(), insert manga + manga_sources + translations
     → queue(sync-chapters)
-      → handleSyncChapters()    diff remote chapters; skip chapterNumber+lang already Available/Processing
-      → queue(download-pages)   only for unfinished chapters from this source
+      → handleSyncChapters()    diff remote chapters; skip chapterNumber+lang already Available/Processing/Pending
+      → admit Download wave     Fill order, at most 10 Processing per Manga, at most 3 in-flight per Source with stagger
         → handleDownloadPages() download page images to R2 (skips if sibling Available)
+        → three failures on the assigned Source: Slot failover live-lists the next ranked
+          Content Source for that Chapter slot, replaces provenance (oneshot), resets attempts;
+          no candidate → Unavailable. Same-Source retries stay Pending with backoff until then.
 
 POST /api/storage/upload-zip
   → queue(extract-zip)          unzip CBZ from temp R2 key into chapter pages
@@ -162,11 +168,43 @@ POST /api/manga/:id/fallback
 POST /api/manga/:id/sync-range
   → redownload chapter range from a linked Content Source
   → if target chapter is Processing from another source: cancel stale/incomplete download jobs,
-    replace provenance with the new source, then enqueue download-pages
+    replace provenance with the new source, set Pending, admitDownloadWave
+  → HTTP never dispatches download-pages; courtesy (10/manga, 3/source) applies
+  → returns { queued, admitted }. Jobs UI lists processed_jobs (created when download-pages
+    claims), not Pending. In-flight for the wave is live Processing only
+    (updatedAt within QUEUE_PENDING_GRACE_MS); stale Processing must not fill the cap.
+
+Chapter-slot rules (`decideChapterSlot` in `server/utils/chapter-slot.ts`): fill / cover / replace
+→ proceed | skipConcurrent | supersedeSibling | defer. download-pages, extract-zip, sync-chapters,
+and sync-range call this — do not copy sibling-Available or takeover checks.
+Available-sibling SQL is `findAvailableSibling` in `server/queries/chapters.ts`.
+
+Catalog queries (`server/queries/catalog.ts`): list/search/detail take audience + status/genre/search.
+Handlers must not assemble `catalogLayerFilters` / `chapterLayerFilters` / genre SQL. Layers: `guestCatalog` · `memberEngage` · `admin`
+(`catalog-visibility.ts`). Guest/Member chapter lists, page GET, and CBZ use `chapterVisibilityFilters` /
+`assertChapterReadable` — Available only. Admin / sync-status stay unfiltered. Do not filter on `chapters.published`.
+Discover uses `catalogConfidenceFilter()` — do not inline `likeCount + libraryCount >= 3`.
+Like/Library writes use `assertEngageableManga` (memberEngage). `listDiscoverManga` applies Guest Catalog inside.
+Import-resolution lookups live in `queries/sources` and `queries/manga`.
+
+Source sync status (`sourceSyncPhasePatch` / `markSourceSyncing` / `markSourceIdle` / `markSourceError`
+in `server/utils/source-sync-phase.ts`): Idle = no Sync Job in flight; Syncing = Sync Job in flight
+(Page downloads may continue after Idle); Error = last Sync Job failed. Do not set
+`mangaSources.syncStatus` in handlers.
+
+Media CDN (`pageUrl` / `coverUrl` / `externalPreviewUrl` in `@skald-scan/shared`; SSRF in
+`server/utils/media-ssrf.ts`; ingest+serve in `media-image.ts`; public GETs via `serveMediaOrThrow`;
+cache headers via `mediaCachePolicy(kind)`). Do not 302 page GETs to upstream `imageUrl`.
+Do not assemble `?w=` query strings in Vue. Covers must call `serveMediaOrThrow` (mirror/proxy
+fallback stays in the cover route after a 404).
 
 Scheduled (every 30 min via Nitro scheduledTasks)
   → server/tasks/sync-chapters.ts → handleScheduledSync()
-    finds up to 5 due manga_sources rows, enqueues sync-chapters
+    reclaim stuck Processing → Pending, admit Download wave,
+    find up to 5 due manga_sources rows, enqueue sync-chapters
+
+Scheduled (every 5 min)
+  → server/tasks/admit-download-wave.ts → reclaim leaked Processing, then admitDownloadWave()
 ```
 
 Routine sync uses `getSources()` (dashboard isolate singleton around `createSources()`). Call `listing().manga()` / `listing().chapters()` / `pages()`. Fallback is `getSources().fallback()`. Import search is `getSources().search()` (groups Content Source listings; identity-trusted hits enrich in-process). Admin MangaDex search (`GET /api/mangadex/search`) is `getSources().search(q, { sourceIds: ['mangadex'] })`. Worker handlers must call `getSources()` — do not `createSources()` in a route.
@@ -179,7 +217,7 @@ Routine sync uses `getSources()` (dashboard isolate singleton around `createSour
 
 ## Reader → Dashboard proxy
 
-Reader has no DB/auth of its own. `apps/reader/server/api/proxy/[...].ts` forwards `/api/proxy/*` to `runtimeConfig.public.dashboardUrl` (default `http://localhost:3000`). CORS is applied **per-request** in the proxy (reflects allowed origins — not global `*`). Auth is handled by the proxied dashboard endpoints, not the reader.
+Reader has no DB/auth of its own. `apps/reader/server/api/proxy/[...].ts` forwards `/api/proxy/*` to `runtimeConfig.public.dashboardUrl` (default `http://localhost:3000`) **only for allowlisted Catalog, Member, and Auth paths** (`isAllowedBffRequest` in `server/utils/bff-allowlist.ts`). Unknown paths 404 — do not proxy `/api/admin`, `/api/sources`, `/api/storage`. Pages stay on `/api/pages` (separate allowlisted media route). CORS is applied **per-request** in the proxy (reflects allowed origins — not global `*`). Auth is handled by the proxied dashboard endpoints, not the reader. Client URLs go through `dashboardApi()`; do not hardcode `/api/proxy/...`.
 
 ## Testing
 
@@ -203,6 +241,8 @@ Reader has no DB/auth of its own. `apps/reader/server/api/proxy/[...].ts` forwar
 - `apps/reader/.nuxtrc` pins `@nuxt/test-utils` setup — leave it unless you know why.
 - Crypto: handlers use global `crypto.randomUUID()` (available in Workers + Node 22). Don't import `node:crypto`.
 - Deploy scripts take `--stage ${STAGE:-prod}`. CI: `main` → `prod`, PRs into `main` → `preview`. Do not omit `--stage` (v2 default is `dev_$USER`). Local profile: `ALCHEMY_PROFILE`. CI credentials: `pnpm deploy:github` once.
+- Local D1 lives under `.alchemy/local/d1/` (repo root). `pnpm --filter dashboard dev` is Nuxt-only — no Cloudflare bindings. Use root `pnpm dev`.
+- `pnpm destroy` deletes the catalog D1. There is no separate infra stack to keep data alive.
 
 ## Documentation
 

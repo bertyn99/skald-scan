@@ -1,8 +1,8 @@
 import { ChapterStatus, chapters, manga, pages, buildVariantR2Key } from '@skald-scan/shared'
 import { and, eq, inArray, isNotNull, ne } from 'drizzle-orm'
 import { type D1Binding, useDrizzle } from './drizzle'
+import { DEFAULT_PAGE_VARIANT_WIDTHS } from './media-image'
 import type { StorageBucketBinding } from './storage'
-import { DEFAULT_PAGE_VARIANT_WIDTHS } from './image-transform'
 
 const R2_DELETE_CONCURRENCY = 5
 const CHAPTER_ID_CHUNK = 90

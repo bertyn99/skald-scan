@@ -10,32 +10,26 @@ import {
   type InsertCollection,
   type Manga
 } from '@skald-scan/shared'
-import { and, asc, count, desc, eq, isNull, or, sql, type SQL } from 'drizzle-orm'
+import { and, asc, count, desc, eq, isNull, sql, type SQL } from 'drizzle-orm'
 
+import { resolvedCatalogTitle, type CatalogListRow } from './catalog'
 import type { CatalogListSort } from '../utils/catalog-list'
+import { catalogChapterJoin } from '../utils/catalog-visibility'
 import type { DrizzleD1Database } from '../utils/drizzle'
 
 export type UserCollectionRow = Pick<Collection, 'id' | 'name' | 'description' | 'createdAt'>
 
 export type CollectionMangaRow = Pick<Manga, 'id' | 'title' | 'coverUrl' | 'status'>
 
-export type LibraryListRow = {
-  id: string
-  title: string
-  coverUrl: string | null
-  status: string
-  updatedAt: Date | number | null
-  chapterCount: number
-  total: number | null
-}
+export type LibraryListRow = CatalogListRow
 
-function resolvedTitle() {
-  return sql<string>`coalesce(${mangaTranslations.title}, ${manga.title})`.as('resolved_title')
+export function libraryCollectionFilter(): SQL {
+  return sql`(${collections.kind} = ${CollectionKind.Library} OR lower(${collections.name}) = ${LIBRARY_COLLECTION_NAME.toLowerCase()})`
 }
 
 function myLibraryOrderBy(
   sort: CatalogListSort,
-  title: ReturnType<typeof resolvedTitle>
+  title: ReturnType<typeof resolvedCatalogTitle>
 ): SQL[] {
   switch (sort) {
     case 'title_asc':
@@ -63,10 +57,7 @@ export async function ensureUserLibraryCollection(
     .from(collections)
     .where(and(
       eq(collections.userId, userId),
-      or(
-        eq(collections.kind, CollectionKind.Library),
-        eq(collections.name, LIBRARY_COLLECTION_NAME)
-      )
+      libraryCollectionFilter()
     ))
     .get()
 
@@ -130,7 +121,7 @@ export async function listUserLibraryManga(
   lang: string,
   sort: CatalogListSort
 ): Promise<LibraryListRow[]> {
-  const title = resolvedTitle()
+  const title = resolvedCatalogTitle()
   const rows = await db.select({
     id: manga.id,
     title,
@@ -146,7 +137,7 @@ export async function listUserLibraryManga(
       eq(mangaTranslations.mangaId, manga.id),
       eq(mangaTranslations.language, lang)
     ))
-    .leftJoin(chapters, eq(chapters.mangaId, manga.id))
+    .leftJoin(chapters, catalogChapterJoin('memberEngage'))
     .where(and(
       eq(collectionManga.collectionId, collectionId),
       isNull(manga.deletedAt)

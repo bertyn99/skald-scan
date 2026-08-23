@@ -8,6 +8,8 @@ Admin + auth app. Owns every write path and the entire multi-source sync pipelin
 server/api/
   auth/[...].ts                 Better Auth catch-all handler. Bypassed by middleware.
   admin/                        requireAdminRole gated. stats/, users/, jobs/, sources/health.
+                                seed-admin.post.ts runs Nitro task `seed-admin` (unauthenticated in
+                                local dev; production allows bootstrap only while no enabled admin exists).
   manga/                        CRUD + chapters + pages + cover + sources + fallback. Writes gated.
   mangadex/                     search.get.ts (public MangaDex search only).
   sources/                      search.get.ts, import.post.ts (multi-source import).
@@ -25,7 +27,8 @@ server/queries/                 All Drizzle access. Handlers/services call these
   library.ts / progress.ts / preferences.ts
   popularity.ts / taxonomy.ts / engagement.ts
 server/services/                Queue worker implementations. Each checks processed_jobs for idempotency.
-server/tasks/                   Nitro tasks: sync-chapters (scheduled cron), seed-admin.
+server/tasks/                   Nitro tasks: sync-chapters (scheduled cron), seed-admin
+                                (invoked only by POST /api/admin/seed-admin — not scheduled).
 server/utils/storage.ts         Binding accessors + auth gates + readEventBody/Query/Param. USE THESE.
 server/utils/sources.ts         getSources() singleton (`createSources()`). sourceDescriptor / isContentSource / requireRegisteredSource.
                                 Worker routes must use these — never createSources() in a handler.
@@ -37,7 +40,7 @@ lib/auth.ts                     Browser Better Auth client (basePath: '/api/auth
 
 ## Contracts an agent dropped here must follow
 
-**Query layer**: Drizzle lives in `server/queries/`. Catalog/library stay SQL-builder (ADR 0002). Auth **reads** use v1 RQB: `db.query.users.findFirst({ where: { email } })` — not `where: eq(users.email, …)` on `db.query`. SQLite selects still terminate with `.get()` / `.all()`; inserts that need a row use `.returning()`.
+**Query layer**: Drizzle lives in `server/queries/`. Catalog/library stay SQL-builder (ADR 0002). Catalog visibility layers (`guestCatalog` / `memberEngage` / `admin`) live in `server/utils/catalog-visibility.ts` — Like/Library must not use a weaker gate than Guest Catalog. Guest/Member chapter reads are Available-only (`chapterLayerFilters` / `assertChapterReadable`); Admin lists stay unfiltered. Auth **reads** use v1 RQB: `db.query.users.findFirst({ where: { email } })` — not `where: eq(users.email, …)` on `db.query`. SQLite selects still terminate with `.get()` / `.all()`; inserts that need a row use `.returning()`.
 
 **Never reach into `event.context.cloudflare.env.X` directly.** Go through `server/utils/storage.ts`:
 
@@ -78,7 +81,7 @@ Two routes serve covers; do not conflate them.
 
 Library proxy fallback uses shorter TTLs (1h edge / 1h browser + SWR). Durable storage remains R2 via `mirrorCoverToR2` on import — do **not** store preview URLs in KV or R2.
 
-**Validation** — `normalizeExternalCoverUrl`, `isAllowedExternalCoverUrl` block localhost/private hosts before any fetch.
+**Validation** — `normalizeExternalMediaUrl` / `isAllowedExternalMediaUrl` in `server/utils/media-ssrf.ts` block localhost/private hosts before any fetch.
 
 ## Testing pattern (do not boot Nuxt)
 
@@ -94,8 +97,10 @@ const event = createAdminEvent({
 
 - Mock at top of file: `vi.mock('h3', ...)` to stub `readBody`, `vi.mock('drizzle-orm/d1', ...)` to stub the query builder.
 - Import `describe/it/expect/beforeEach` from `vitest` explicitly — `globals: true` is NOT set here (unlike reader).
-- 43 test files in `server/__tests__/`. `nitro-test-utils` is installed but not wired yet.
+- Server tests: `server/__tests__/**/*.test.ts`. Client MangaOps: `app/__tests__/manga-ops.test.ts`. `nitro-test-utils` is installed but not wired yet.
 
 ## App-side
 
 `app/pages/` (library, import, sources, jobs, settings, users) and `app/components/admin/` are the admin UI. Browser auth goes through `lib/auth.ts` (`authClient`) which hits `/api/auth/*`. Tailwind v4 + Nuxt UI v4, entry `~/assets/css/main.css`. Custom domain: `admin.skaldscan.com` (no `/admin` UI path prefix).
+
+**MangaOps** (`app/utils/manga-ops.ts` + `useMangaOps()`): Admin Catalog mutations for a Manga — sync, Fallback (start + poll), link Source, prune duplicates, range sync, languages, metadata, delete, Import search/import + Job poll, Job cancel. Library detail / import / sources / jobs cancel call this module, not raw `$fetch` paths. Tests: `app/__tests__/manga-ops.test.ts`.

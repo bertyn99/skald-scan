@@ -1,77 +1,66 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { DEFAULT_LANGUAGES, Language } from '@skald-scan/shared'
+import type { SourceMangaTranslations } from '@skald-scan/sources'
 
-import { buildTranslationRows, refreshMangaTranslations } from '../utils/translations'
+import { buildTranslationRowsFromSource, refreshTranslationsFromSource } from '../utils/translations'
 import { claimQueueJob } from '../utils/storage'
 
 import { createMockD1 } from './fixtures'
 
-// Minimal MangaDex manga shape sufficient for the translation builder.
-function buildMdManga(languages: Record<string, string>) {
+function buildTranslations(
+  titles: Record<string, string>,
+  extras?: Partial<SourceMangaTranslations>
+): SourceMangaTranslations {
   return {
-    id: 'md-1',
-    type: 'manga' as const,
-    attributes: {
-      title: languages,
-      description: Object.fromEntries(Object.entries(languages).map(([k]) => [k, `${k} desc`])),
-      altTitles: [],
-      tags: [],
-      status: 'ongoing'
-    },
-    relationships: []
+    titles,
+    descriptions: Object.fromEntries(Object.entries(titles).map(([lang]) => [lang, `${lang} desc`])),
+    altTitles: {},
+    tags: {},
+    ...extras
   }
 }
 
-describe('buildTranslationRows', () => {
+describe('buildTranslationRowsFromSource', () => {
   it('emits one row per language present in the manga title', () => {
-    const rows = buildTranslationRows(
+    const rows = buildTranslationRowsFromSource(
       'm-1',
-      buildMdManga({ en: 'Title EN', fr: 'Titre FR', ja: 'タイトル' }) as never,
+      buildTranslations({ en: 'Title EN', fr: 'Titre FR', ja: 'タイトル' }),
       [Language.En, Language.Fr, Language.Es]
     )
-    // ES is absent from the source → skipped.
     expect(rows.map(r => r.language)).toEqual([Language.En, Language.Fr])
     expect(rows[0]).toMatchObject({ mangaId: 'm-1', title: 'Title EN', description: 'en desc' })
     expect(rows[1]).toMatchObject({ language: Language.Fr, title: 'Titre FR' })
   })
 
   it('flattens alt_titles to a JSON string array per language (not the raw object array)', () => {
-    const mdManga = {
-      id: 'md-1',
-      type: 'manga' as const,
-      attributes: {
-        title: { en: 'Main', fr: 'Principal' },
-        description: {},
-        // MangaDex shape: array of single-key objects.
-        altTitles: [
-          { en: 'Alt EN One' },
-          { fr: 'Alt FR Un' },
-          { en: 'Alt EN Two', fr: 'Alt FR Deux' }
-        ],
-        tags: [],
-        status: 'ongoing'
-      },
-      relationships: []
-    }
-    const rows = buildTranslationRows('m-1', mdManga as never, [Language.En, Language.Fr])
+    const rows = buildTranslationRowsFromSource(
+      'm-1',
+      buildTranslations(
+        { en: 'Main', fr: 'Principal' },
+        {
+          descriptions: {},
+          altTitles: {
+            en: ['Alt EN One', 'Alt EN Two'],
+            fr: ['Alt FR Un', 'Alt FR Deux']
+          }
+        }
+      ),
+      [Language.En, Language.Fr]
+    )
 
     const enAlt = JSON.parse(rows[0]!.altTitles)
     const frAlt = JSON.parse(rows[1]!.altTitles)
 
     expect(enAlt).toEqual(['Alt EN One', 'Alt EN Two'])
     expect(frAlt).toEqual(['Alt FR Un', 'Alt FR Deux'])
-    // Contract: must be a flat string array, never an array of objects.
     expect(typeof enAlt[0]).toBe('string')
   })
 })
 
-describe('refreshMangaTranslations', () => {
+describe('refreshTranslationsFromSource', () => {
   beforeEach(() => vi.clearAllMocks())
 
-  // The helper drives Drizzle's db.insert().values().onConflictDoUpdate()
-  // chain and db.delete().where() chain, then submits all builders to
-  // db.batch(). We build a stub db that records builders and exposes .batch.
   function buildStubDb() {
     const builders: unknown[] = []
     const chainable = () => {
@@ -93,7 +82,6 @@ describe('refreshMangaTranslations', () => {
         return c
       }),
       batch: vi.fn(async (items: unknown[]) => {
-        // Helper passes an array of builders; we recorded the same count.
         expect(Array.isArray(items)).toBe(true)
         expect(items.length).toBe(builders.length)
         return []
@@ -106,26 +94,24 @@ describe('refreshMangaTranslations', () => {
   it('issues an atomic db.batch with upserts + cleanup delete', async () => {
     const db = buildStubDb()
 
-    await refreshMangaTranslations(
+    await refreshTranslationsFromSource(
       db as never,
       'm-1',
-      buildMdManga({ en: 'T', fr: 'TFR' }) as never,
+      buildTranslations({ en: 'T', fr: 'TFR' }),
       [Language.En, Language.Fr]
     )
 
-    // Exactly ONE batch call — that's the atomicity contract.
     expect(db.batch).toHaveBeenCalledTimes(1)
-    // The batch receives at least: 1 upsert chunk + 1 cleanup delete.
     expect(db._builders.length).toBeGreaterThanOrEqual(2)
   })
 
   it('skips entirely when no languages are configured', async () => {
     const db = buildStubDb()
 
-    const result = await refreshMangaTranslations(
+    const result = await refreshTranslationsFromSource(
       db as never,
       'm-1',
-      buildMdManga({ en: 'T' }) as never,
+      buildTranslations({ en: 'T' }),
       []
     )
 

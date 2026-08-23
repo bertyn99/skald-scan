@@ -10,15 +10,9 @@ Operational and architectural reference for Cloudflare D1 usage in skald-scan. C
 
 ### Infrastructure and bindings
 
-Root IaC (`infra/Db.ts`, composed from `alchemy.run.ts`) provisions one D1 database per stage. `Drizzle.Schema` is registered on the same unit (`dialect: "sqlite"`); its `out` (`infra/drizzle`) is **not** the D1 apply dir.
+Root IaC (`infra/Db.ts`, composed from `alchemy.run.ts`) provisions one D1 database per stage. Alchemy applies SQL from `packages/shared/drizzle-d1`.
 
 ```ts
-yield* Drizzle.Schema("skald-schema", {
-  schema: resolve(repoRoot, "packages/shared/src/schema/index.ts"),
-  out: resolve(repoRoot, "infra/drizzle"),
-  dialect: "sqlite",
-})
-
 const db = yield* Cloudflare.D1.Database("skald-db", {
   name: `skald-scan-${stage}-db`,
   migrationsDir: resolve(repoRoot, "packages/shared/drizzle-d1"),
@@ -63,7 +57,7 @@ Per [Alchemy D1 Database](https://alchemy.run/providers/cloudflare/d1/database),
 |---|---|
 | Generate | `pnpm --filter @skald-scan/shared generate` |
 | Output | `packages/shared/drizzle/NNNN_*.sql` |
-| Apply | `pnpm deploy:infra` (`--stage bertyn --profile bertyn`) → Alchemy `applyMigrations()` |
+| Apply | `pnpm deploy` / `pnpm dev` → Alchemy `applyMigrations()` |
 | Drizzle journal | `packages/shared/drizzle/meta/_journal.json` |
 | Remote journal | D1 table `d1_migrations` (`id`, `name`, `applied_at`) |
 
@@ -73,7 +67,7 @@ Do **not** use `importFiles` for schema migrations — that runs the D1 import A
 
 ### Migration journal out of sync
 
-Symptom: `pnpm deploy:infra` fails with `table sessions already exists` on `0000_initial.sql`.
+Symptom: `pnpm deploy` fails with `table sessions already exists` on `0000_initial.sql`.
 
 Cause: the remote schema was created outside Alchemy’s journal (or `d1_migrations.name` holds legacy values like `00001` instead of `0000_initial.sql`), so Alchemy thinks `0000_initial.sql` is pending.
 
@@ -100,7 +94,7 @@ Cause: the remote schema was created outside Alchemy’s journal (or `d1_migrati
    Include rows through `0007_dedup_and_recovery.sql` if that schema is present; add `0008_sync_priority.sql` only if `sync_priority` already exists. Prefer targeted `INSERT`s over wiping the table.
 4. Apply any remaining migrations via Alchemy (not wrangler):
    ```bash
-   pnpm deploy:infra
+   pnpm deploy
    ```
    If the journal stops at `0007`, this step applies `0008_sync_priority.sql` only.
 
@@ -246,7 +240,7 @@ total_bytes ≈
 ```bash
 pnpm --filter @skald-scan/shared generate
 # Review packages/shared/drizzle/NNNN_*.sql
-pnpm deploy:infra --profile <name>
+pnpm deploy --profile <name>
 ```
 
 ---

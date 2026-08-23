@@ -8,14 +8,12 @@
 import { describe, expect, it } from 'vitest'
 import { normalizeMatchKey, pickOriginalTitle } from '@skald-scan/shared'
 
-import {
-  BUILTIN_SOURCES,
-  createDefaultRegistry,
-  finalizeSearchResults,
-  AsuraScansSource,
-  OlympusXYZSource,
-  type SourceSearchResult
-} from '../index'
+import { BUILTIN_SOURCES } from '../builtins'
+import { AsuraScansSource } from '../providers/asurascans/index'
+import { OlympusXYZSource } from '../providers/olympusxyz/index'
+import { createDefaultRegistry } from '../registry'
+import type { SourceSearchResult } from '../types'
+import { finalizeSearchResults } from '../utils/search'
 
 const RUN_E2E = process.env.RUN_E2E === 'true' || process.env.RUN_E2E === '1'
 

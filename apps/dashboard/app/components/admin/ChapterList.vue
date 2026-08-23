@@ -132,9 +132,10 @@ const columns: TableColumn<ChapterSummary>[] = [
 
 function chapterStatusColor(status: string): 'success' | 'primary' | 'error' | 'neutral' | 'warning' {
   switch (status) {
-    case 'available': return 'success'
-    case 'processing': return 'primary'
-    case 'unavailable': return 'error'
+    case ChapterStatus.Available: return 'success'
+    case ChapterStatus.Pending: return 'warning'
+    case ChapterStatus.Processing: return 'primary'
+    case ChapterStatus.Unavailable: return 'error'
     default: return 'neutral'
   }
 }

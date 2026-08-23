@@ -1,12 +1,16 @@
 import { createReaderAuthClient } from '../../lib/auth'
+import { dashboardApi } from '~/utils/dashboardApi'
 
 export function useAuthSession() {
   const config = useRuntimeConfig()
-  const token = useState<string | null>('auth-token', () => null)
-
-  if (import.meta.client && !token.value) {
-    token.value = localStorage.getItem('skald-auth-token')
-  }
+  const {
+    token,
+    isMember,
+    authHeaders,
+    rememberMember,
+    forgetMember,
+    requireMember
+  } = useMemberAccess()
 
   const authClient = createReaderAuthClient(config.public.dashboardUrl)
   const user = ref<{ email: string, name?: string | null, role?: string, preferredLanguage?: string } | null>(null)
@@ -20,8 +24,7 @@ export function useAuthSession() {
     if (!bearerToken) {
       return { error: 'Sign in succeeded but no session token was returned' }
     }
-    token.value = bearerToken
-    localStorage.setItem('skald-auth-token', bearerToken)
+    rememberMember(bearerToken)
     await hydrateUser()
     return { error: null }
   }
@@ -39,39 +42,44 @@ export function useAuthSession() {
     if (!bearerToken) {
       return { error: 'Sign up succeeded but no session token was returned' }
     }
-    token.value = bearerToken
-    localStorage.setItem('skald-auth-token', bearerToken)
+    rememberMember(bearerToken)
     await hydrateUser()
     return { error: null }
   }
 
   async function signOut() {
     await authClient.signOut()
-    token.value = null
+    forgetMember()
     user.value = null
-    localStorage.removeItem('skald-auth-token')
   }
 
   async function hydrateUser() {
-    if (!token.value) {
+    if (!requireMember()) {
       user.value = null
       return
     }
     try {
       user.value = await $fetch<{ email: string, name: string | null, role: string, preferredLanguage: string } | { email: string }>(
         dashboardApi('/users/me'),
-        { headers: { Authorization: `Bearer ${token.value}` } }
+        { headers: authHeaders.value }
       )
     } catch {
       user.value = null
     }
   }
 
-  // Hydrate user on client-side load if token already exists
-  if (import.meta.client && token.value) {
+  if (import.meta.client && requireMember()) {
     hydrateUser()
   }
 
-  const loggedIn = computed(() => !!token.value)
-  return { loggedIn, user, signIn, signUp, signOut, hydrateUser, token }
+  return {
+    loggedIn: isMember,
+    isMember,
+    user,
+    signIn,
+    signUp,
+    signOut,
+    hydrateUser,
+    token
+  }
 }

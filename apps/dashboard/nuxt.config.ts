@@ -6,6 +6,12 @@ export default defineNuxtConfig({
     enabled: true
   },
 
+  // Public origin for `nuxt dev` / `dev:local`. Alchemy still proxies 3000.
+  devServer: {
+    host: 'localhost',
+    port: 3000
+  },
+
   css: ['~/assets/css/main.css'],
 
   colorMode: {
@@ -37,8 +43,13 @@ export default defineNuxtConfig({
 
   compatibilityDate: '2026-04-24',
 
+  // Do not set nitro.preset — Cloudflare.Website.Nuxt owns cloudflare_module.
   nitro: {
-    preset: 'cloudflare_module',
+    typescript: {
+      tsConfig: {
+        exclude: ['../server/__tests__/**']
+      }
+    },
     experimental: {
       tasks: true,
       wasm: true
@@ -58,6 +69,7 @@ export default defineNuxtConfig({
       }
     },
     scheduledTasks: {
+      '*/5 * * * *': ['admit-download-wave'],
       '*/30 * * * *': ['sync-chapters'],
       '15,45 * * * *': ['maintain-popularity'],
       '0 3 * * *': ['prune-processed-jobs']
@@ -72,12 +84,6 @@ export default defineNuxtConfig({
         '@jsquash/resize',
         '@jsquash/webp'
       ]
-    }
-  },
-
-  typescript: {
-    tsConfig: {
-      include: ['server/types/wasm.d.ts']
     }
   },
 

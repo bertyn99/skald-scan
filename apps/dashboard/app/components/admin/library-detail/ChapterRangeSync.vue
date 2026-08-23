@@ -58,7 +58,7 @@
           variant="subtle"
           icon="i-lucide-check-circle"
           title="Range sync started"
-          :description="`${rangeSyncResult.queued} chapters queued for re-download.`"
+          :description="`${rangeSyncResult.queued} marked Pending; ${rangeSyncResult.admitted} admitted to the Download wave.`"
         />
 
         <UAlert
@@ -85,12 +85,13 @@ const emit = defineEmits<{
 }>()
 
 const toast = useToast()
+const mangaOps = useMangaOps()
 
 const rangeSourceId = ref('')
 const rangeFromChapter = ref(1)
 const rangeToChapter = ref(10)
 const rangeSyncing = ref(false)
-const rangeSyncResult = ref<{ queued: number } | null>(null)
+const rangeSyncResult = ref<{ queued: number, admitted: number } | null>(null)
 const rangeSyncError = ref<string | null>(null)
 
 async function syncRange() {
@@ -99,18 +100,15 @@ async function syncRange() {
   rangeSyncResult.value = null
   rangeSyncError.value = null
   try {
-    const result = await $fetch<{ queued: number }>(`/api/manga/${props.mangaId}/sync-range`, {
-      method: 'POST',
-      body: {
-        sourceId: rangeSourceId.value,
-        fromChapter: rangeFromChapter.value,
-        toChapter: rangeToChapter.value
-      }
+    const result = await mangaOps.syncRange(props.mangaId, {
+      sourceId: rangeSourceId.value,
+      fromChapter: rangeFromChapter.value,
+      toChapter: rangeToChapter.value
     })
     rangeSyncResult.value = result
     toast.add({
       title: 'Range sync started',
-      description: `${result.queued} chapters queued for re-download.`,
+      description: `${result.queued} marked Pending; ${result.admitted} admitted to the Download wave.`,
       color: 'success',
       icon: 'i-lucide-check-circle'
     })

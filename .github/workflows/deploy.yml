@@ -7,7 +7,7 @@
 # Do not use pr-{number} stages — that mints a full Worker + D1/R2/KV/queues
 # per PR. Preview is overwritten in place; it is not destroyed on PR close.
 #
-# Cloudflare credentials are minted by `stacks/github.ts` (laptop, --profile admin)
+# Cloudflare credentials are minted by `infra/stacks/github.ts` (laptop, --profile admin)
 # and stored as repository Actions secrets. App secrets (Better Auth URLs)
 # live on the GitHub Environment `prod` — the deploy job selects `prod` or
 # `preview` so PR deploys never read production URLs.
@@ -15,6 +15,10 @@
 # One-time setup:
 #   alchemy login --profile admin
 #   pnpm deploy:github
+#
+# `--adopt` takes over Cloudflare resources from the retired 3-stack layout
+# (`skald-scan-infra` + `dashboard` + `reader`). Safe to leave on: already-owned
+# resources update normally. Do not `alchemy destroy` those old stack names.
 
 name: Deploy
 
@@ -58,19 +62,8 @@ jobs:
       - name: Install dependencies
         run: pnpm install
 
-      - name: Deploy infra
-        run: pnpm exec alchemy deploy alchemy.run.ts --stage ${{ env.STAGE }} --yes
-        env:
-          CI: true
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          PULL_REQUEST: ${{ github.event.number }}
-          GITHUB_SHA: ${{ github.sha }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Deploy dashboard
-        working-directory: apps/dashboard
-        run: pnpm exec alchemy deploy alchemy.run.ts --stage ${{ env.STAGE }} --yes
+      - name: Deploy
+        run: pnpm exec alchemy deploy alchemy.run.ts --stage ${{ env.STAGE }} --yes --adopt
         env:
           CI: true
           NODE_OPTIONS: --max-old-space-size=8192
@@ -82,19 +75,6 @@ jobs:
           SEED_ADMIN_EMAIL: ${{ secrets.SEED_ADMIN_EMAIL }}
           SEED_ADMIN_PASSWORD: ${{ secrets.SEED_ADMIN_PASSWORD }}
           SEED_ADMIN_NAME: ${{ secrets.SEED_ADMIN_NAME }}
-          PULL_REQUEST: ${{ github.event.number }}
-          GITHUB_SHA: ${{ github.sha }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Deploy reader
-        working-directory: apps/reader
-        run: pnpm exec alchemy deploy alchemy.run.ts --stage ${{ env.STAGE }} --yes
-        env:
-          CI: true
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          BETTER_AUTH_URL: ${{ env.STAGE == 'prod' && secrets.BETTER_AUTH_URL || '' }}
-          READER_URL: ${{ env.STAGE == 'prod' && secrets.READER_URL || '' }}
           PULL_REQUEST: ${{ github.event.number }}
           GITHUB_SHA: ${{ github.sha }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

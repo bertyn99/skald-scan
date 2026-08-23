@@ -1,7 +1,7 @@
 -- Repair journal when remote schema matches 0000_initial but d1_migrations
 -- still lists legacy drizzle-kit names (e.g. 0000_silly_professor_monster.sql).
 -- Adds missing 0000 tables, then records 0000_initial.sql only.
--- Next: pnpm deploy:infra --profile bertyn  (applies 0001–0008)
+-- Next: pnpm deploy --profile bertyn  (applies 0001–0008)
 
 CREATE TABLE IF NOT EXISTS `accounts` (
 	`id` text PRIMARY KEY NOT NULL,

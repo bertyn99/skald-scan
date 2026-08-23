@@ -1,0 +1,241 @@
+import { ChapterStatus } from '@skald-scan/shared'
+
+import {
+  claimChapterForDownloadWave,
+  findAvailableSibling,
+  listInFlightDownloadCounts,
+  listPendingDownloads,
+  markChapterUnavailable,
+  releaseChapterToPending
+} from '../queries/chapters'
+import { decideChapterSlot } from './chapter-slot'
+import { useDrizzle } from './drizzle'
+import { logger } from './logger'
+import { findProcessingJobsForChapter } from './queue-jobs'
+import { reclaimStuckProcessingChapters } from '../services/reclaim-stuck-chapters'
+import { dispatchSyncQueueMessage, type SyncQueueRuntimeEnv } from './sync-queue'
+
+/** Fill-order window: max Processing Chapters per Manga. */
+export const DOWNLOAD_WAVE_SIZE = 10
+
+/** Max Page download Jobs in flight for one Source across the Catalog. */
+export const SOURCE_DOWNLOAD_IN_FLIGHT = 3
+
+/** Seconds between admits to the same Source in one wave. */
+export const SOURCE_ADMIT_STAGGER_SECONDS = 10
+
+export type DownloadWaveCandidate = {
+  id: string
+  mangaId: string
+  chapterNumber: number
+  language: string
+  sourceId: string | null
+  sourceChapterId: string | null
+}
+
+export function pickDownloadWave<T extends DownloadWaveCandidate>(
+  input: {
+    pending: T[]
+    inFlightByManga?: ReadonlyMap<string, number>
+    inFlightBySource?: ReadonlyMap<string, number>
+    mangaWaveSize?: number
+    sourceInFlightCap?: number
+    priorityChapterIds?: ReadonlySet<string>
+  }
+): T[] {
+  const mangaWaveSize = input.mangaWaveSize ?? DOWNLOAD_WAVE_SIZE
+  const sourceCap = input.sourceInFlightCap ?? SOURCE_DOWNLOAD_IN_FLIGHT
+  const mangaCounts = new Map(input.inFlightByManga ?? [])
+  const sourceCounts = new Map(input.inFlightBySource ?? [])
+  const picked: T[] = []
+  const priority = input.priorityChapterIds
+
+  const ordered = [...input.pending]
+    .filter(ch => Boolean(ch.sourceChapterId) && Boolean(ch.sourceId))
+    .sort((a, b) => {
+      const aPriority = priority?.has(a.id) ? 0 : 1
+      const bPriority = priority?.has(b.id) ? 0 : 1
+      if (aPriority !== bPriority) {
+        return aPriority - bPriority
+      }
+      if (a.chapterNumber !== b.chapterNumber) {
+        return a.chapterNumber - b.chapterNumber
+      }
+      const languageOrder = a.language.localeCompare(b.language)
+      if (languageOrder !== 0) {
+        return languageOrder
+      }
+      return a.mangaId.localeCompare(b.mangaId)
+    })
+
+  for (const ch of ordered) {
+    const sourceId = ch.sourceId
+    if (!sourceId) {
+      continue
+    }
+    const mangaCount = mangaCounts.get(ch.mangaId) ?? 0
+    const sourceCount = sourceCounts.get(sourceId) ?? 0
+    if (mangaCount >= mangaWaveSize) {
+      continue
+    }
+    if (sourceCount >= sourceCap) {
+      continue
+    }
+    picked.push(ch)
+    mangaCounts.set(ch.mangaId, mangaCount + 1)
+    sourceCounts.set(sourceId, sourceCount + 1)
+  }
+
+  return picked
+}
+
+export function sourceAdmitDelaySeconds(
+  alreadyInFlight: number,
+  admittedThisRound: number,
+  staggerSeconds = SOURCE_ADMIT_STAGGER_SECONDS
+): number {
+  return (alreadyInFlight + admittedThisRound) * staggerSeconds
+}
+
+export type AdmitDownloadWaveResult = {
+  dispatched: number
+  failures: Array<{ chapterId: string, error: string }>
+}
+
+function hasDownloadQueue(
+  env: Partial<SyncQueueRuntimeEnv>
+): env is SyncQueueRuntimeEnv {
+  return Boolean(env.DB && (env.SYNC_DOWNLOAD_QUEUE || env.SYNC_QUEUE))
+}
+
+/**
+ * Admit Pending Chapters onto the Download queue in Fill order, respecting
+ * the per-Manga Download wave and per-Source courtesy cap.
+ */
+export async function admitDownloadWave(
+  env: Partial<SyncQueueRuntimeEnv>,
+  mangaId?: string,
+  options: { priorityChapterIds?: readonly string[] } = {}
+): Promise<AdmitDownloadWaveResult> {
+  if (!hasDownloadQueue(env)) {
+    return { dispatched: 0, failures: [] }
+  }
+
+  // Processing with no live Job is a leaked slot. Heal before counting in-flight.
+  await reclaimStuckProcessingChapters({
+    DB: env.DB,
+    ...(env.STORAGE ? { STORAGE: env.STORAGE } : {})
+  })
+
+  const db = useDrizzle(env.DB)
+  const failures: Array<{ chapterId: string, error: string }> = []
+  let dispatched = 0
+  const now = new Date()
+  const priorityChapterIds = options.priorityChapterIds ?? []
+
+  const [{ byManga, bySource }, pending] = await Promise.all([
+    // Only Processing updated within QUEUE_PENDING_GRACE_MS counts. Older
+    // Processing with no live job must not fill the wave (leaked slots).
+    listInFlightDownloadCounts(db),
+    listPendingDownloads(db, {
+      ...(mangaId ? { mangaId, limit: 200 } : {}),
+      now,
+      extraChapterIds: priorityChapterIds
+    })
+  ])
+
+  const picked = pickDownloadWave({
+    pending,
+    inFlightByManga: byManga,
+    inFlightBySource: bySource,
+    ...(priorityChapterIds.length > 0
+      ? { priorityChapterIds: new Set(priorityChapterIds) }
+      : {})
+  })
+
+  const admittedThisSource = new Map<string, number>()
+  const initialBySource = new Map(bySource)
+
+  for (const ch of picked) {
+    if (!ch.sourceChapterId || !ch.sourceId) {
+      continue
+    }
+
+    const claimed = await claimChapterForDownloadWave(db, ch.id, now)
+    if (!claimed) {
+      continue
+    }
+
+    const [existingJobs, sibling] = await Promise.all([
+      findProcessingJobsForChapter(env.DB, ch.id),
+      findAvailableSibling(db, {
+        mangaId: ch.mangaId,
+        chapterNumber: ch.chapterNumber,
+        language: ch.language,
+        excludeChapterId: ch.id
+      })
+    ])
+
+    const decision = decideChapterSlot({
+      intent: 'fill',
+      actingChapterId: ch.id,
+      occupants: sibling
+        ? [{
+            id: sibling.id,
+            status: ChapterStatus.Available,
+            sourceId: null,
+            pagesCount: null
+          }]
+        : [],
+      jobs: existingJobs
+    })
+
+    switch (decision.action) {
+      case 'skipConcurrent':
+        await releaseChapterToPending(db, ch.id)
+        logger.info('Skipping download wave admit; chapter already has active job', {
+          chapterId: ch.id,
+          mangaId: ch.mangaId
+        })
+        continue
+      case 'supersedeSibling':
+      case 'defer':
+        await markChapterUnavailable(db, ch.id)
+        continue
+      case 'proceed':
+        break
+      default: {
+        const _exhaustive: never = decision
+        throw new Error(`Unhandled chapter-slot decision: ${String(_exhaustive)}`)
+      }
+    }
+
+    const alreadyInFlight = initialBySource.get(ch.sourceId) ?? 0
+    const admitted = admittedThisSource.get(ch.sourceId) ?? 0
+    const delaySeconds = sourceAdmitDelaySeconds(alreadyInFlight, admitted)
+    admittedThisSource.set(ch.sourceId, admitted + 1)
+
+    try {
+      await dispatchSyncQueueMessage(env, {
+        type: 'download-pages',
+        jobId: crypto.randomUUID(),
+        mangaId: ch.mangaId,
+        chapterId: ch.id,
+        sourceId: ch.sourceId,
+        sourceChapterId: ch.sourceChapterId
+      }, delaySeconds > 0 ? { delaySeconds } : undefined)
+      dispatched++
+    } catch (error) {
+      const errorText = String(error)
+      failures.push({ chapterId: ch.id, error: errorText })
+      await releaseChapterToPending(db, ch.id)
+      logger.warn('Page download dispatch failed for chapter', {
+        chapterId: ch.id,
+        sourceChapterId: ch.sourceChapterId,
+        error: errorText
+      })
+    }
+  }
+
+  return { dispatched, failures }
+}

@@ -88,7 +88,18 @@ export const createAuth = (env?: AuthCloudflareEnv, requestOrigin?: string) => {
   return betterAuth({
     secret: secret ?? 'dev-only-secret-change-me',
     baseURL: dashboardUrl,
-    trustedOrigins: [dashboardUrl, readerUrl],
+    trustedOrigins: [
+      dashboardUrl,
+      readerUrl,
+      ...(dashboardUrl.includes('localhost') || dashboardUrl.includes('127.0.0.1')
+        ? [
+            'http://localhost:3000',
+            'http://127.0.0.1:3000',
+            'http://localhost:3001',
+            'http://127.0.0.1:3001'
+          ]
+        : [])
+    ],
     database: createDatabaseAdapter(env),
     emailAndPassword: {
       enabled: true
@@ -209,7 +220,7 @@ function getRequestOrigin(event: H3Event): string | undefined {
   }
 
   try {
-    return getRequestURL(event).origin
+    return getRequestURL(event, { xForwardedHost: true, xForwardedProto: true }).origin
   } catch {
     return undefined
   }

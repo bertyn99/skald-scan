@@ -89,6 +89,7 @@ const emit = defineEmits<{
 }>()
 
 const toast = useToast()
+const mangaOps = useMangaOps()
 
 type LanguageItem = { label: string, value: string }
 const selectedLanguages = ref<string[]>([])
@@ -129,10 +130,7 @@ async function doSaveLanguages() {
   savingLanguages.value = true
   showLanguageRemovalConfirm.value = false
   try {
-    await $fetch(`/api/manga/${props.mangaId}/languages`, {
-      method: 'PUT',
-      body: { languages: selectedLanguages.value }
-    })
+    await mangaOps.updateLanguages(props.mangaId, selectedLanguages.value)
     savedLanguages.value = [...selectedLanguages.value]
     toast.add({ title: 'Languages updated; sync queued', color: 'success' })
     emit('saved')

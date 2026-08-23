@@ -97,6 +97,7 @@ describe('discoverFallbackCandidates', () => {
     expect(result.high).toHaveLength(1)
     expect(result.high[0]!.payload.sourceMangaId).toBe('exact-match')
     expect(result.high[0]!.payload.tier).toBe('high')
+    expect(result.high[0]!.payload.sourceName).toBe('ComicK')
     expect(result.mid.some((row) => row.sourceMangaId === 'near-match' && row.tier === 'mid')).toBe(true)
     expect(getManga).toHaveBeenCalled()
   })
@@ -141,5 +142,41 @@ describe('discoverFallbackCandidates', () => {
     expect(result.high).toEqual([])
     expect(result.mid).toEqual([])
     expect(getManga).not.toHaveBeenCalled()
+  })
+
+  it('resolves chapter counts for review candidates when search omits them', async () => {
+    const near = hit({
+      id: 'near-match',
+      title: 'Star-Embracing Swordmaster',
+      description: 'A swordmaster reborn into a noble family and trains hard.'
+    })
+
+    const getMangaChapters = vi.fn(async () => ({ total: 142 }))
+
+    const result = await discoverFallbackCandidates(
+      {
+        local,
+        searchQueries: ['Star-Embracing Swordmaster'],
+        existingSourceIds: []
+      },
+      {
+        searchManga: async () => [{
+          sourceId: 'mangahere',
+          sourceName: 'MangaHere',
+          durationMs: 1,
+          data: [near]
+        }],
+        getManga: vi.fn(),
+        getMangaChapters,
+        isFullSource: () => true
+      }
+    )
+
+    expect(result.mid).toHaveLength(1)
+    expect(result.mid[0]).toMatchObject({
+      sourceName: 'MangaHere',
+      chapterCount: 142
+    })
+    expect(getMangaChapters).toHaveBeenCalledWith('mangahere', 'near-match')
   })
 })

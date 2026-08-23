@@ -1,14 +1,17 @@
+import { coverUrl } from '@skald-scan/shared'
+
 /**
  * Absolute dashboard cover URL for Open Graph / social crawlers.
  * Prefer the dashboard origin — covers are public there and avoid the reader proxy.
  */
-export function absoluteMangaCoverUrl(mangaId: string, coverUrl?: string | null): string | null {
-  if (!coverUrl) {
+export function absoluteMangaCoverUrl(mangaId: string, storedCoverUrl?: string | null): string | null {
+  const path = coverUrl(mangaId, storedCoverUrl)
+  if (!path) {
     return null
   }
   const config = useRuntimeConfig()
   const dashboardUrl = String(config.public.dashboardUrl).replace(/\/$/, '')
-  return `${dashboardUrl}/api/manga/${mangaId}/cover`
+  return `${dashboardUrl}${path}`
 }
 
 /** Truncate description for meta tags (≈155–160 chars). */

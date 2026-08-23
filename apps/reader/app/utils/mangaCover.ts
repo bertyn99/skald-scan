@@ -1,8 +1,8 @@
+import { coverUrl } from '@skald-scan/shared'
+
 import { dashboardApi } from './dashboardApi'
 
-export function mangaCoverUrl(mangaId: string, coverUrl?: string | null): string | null {
-  if (!coverUrl) {
-    return null
-  }
-  return dashboardApi(`/manga/${mangaId}/cover`)
+export function mangaCoverUrl(mangaId: string, storedCoverUrl?: string | null): string | null {
+  const path = coverUrl(mangaId, storedCoverUrl)
+  return path ? dashboardApi(path) : null
 }

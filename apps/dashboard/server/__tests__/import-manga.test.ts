@@ -58,8 +58,11 @@ vi.mock('../utils/translations', () => ({
 
 vi.mock('../utils/cover', () => ({
   canonicalCoverApiPath: vi.fn((id: string) => `/api/manga/${id}/cover`),
-  isExternalCoverUrl: vi.fn(() => false),
   mirrorCoverToR2: mockMirrorCoverToR2
+}))
+
+vi.mock('../utils/media-ssrf', () => ({
+  isExternalCoverUrl: vi.fn(() => false)
 }))
 
 vi.mock('../utils/nitro-cache', () => ({
@@ -69,11 +72,16 @@ vi.mock('../utils/nitro-cache', () => ({
 
 vi.mock('../services/resolve-manga-import', () => ({
   ensureMangaReadyForImport: mockEnsureMangaReadyForImport,
-  findMangaIdByCanonicalMatchKey: mockFindMangaIdByCanonicalMatchKey,
-  findSourceRowByProviderId: vi.fn(),
-  findSourceRowOnManga: mockFindSourceRowOnManga,
   mergeImportStubIntoOwner: mockMergeImportStubIntoOwner,
   resolveImportMangaId: mockResolveImportMangaId
+}))
+
+vi.mock('../queries/manga', () => ({
+  findMangaIdByCanonicalMatchKey: mockFindMangaIdByCanonicalMatchKey
+}))
+
+vi.mock('../queries/sources', () => ({
+  findSourceRowOnManga: mockFindSourceRowOnManga
 }))
 
 vi.mock('../services/popularity/taxonomy-write', () => ({
@@ -149,5 +157,27 @@ describe('handleImportManga', () => {
       'job-1',
       { mangaId: 'owner-manga' }
     )
+  })
+
+  it('does not overwrite canonical identity when linking a new source onto existing manga', async () => {
+    mockResolveImportMangaId.mockResolvedValue('lib-1')
+    mockFindSourceRowOnManga.mockResolvedValue(null)
+    const set = vi.fn().mockReturnValue({
+      where: vi.fn().mockResolvedValue(undefined)
+    })
+    mockUpdate.mockReturnValue({ set })
+
+    await handleImportManga({
+      type: 'import-manga',
+      jobId: 'job-2',
+      sourceId: 'mangahere',
+      sourceMangaId: 'pandora_hearts'
+    }, env)
+
+    expect(set).toHaveBeenCalled()
+    const patch = set.mock.calls[0]?.[0] as Record<string, unknown>
+    expect(patch).not.toHaveProperty('canonicalOriginalTitle')
+    expect(patch).not.toHaveProperty('canonicalOriginalLang')
+    expect(patch).not.toHaveProperty('canonicalMatchKey')
   })
 })

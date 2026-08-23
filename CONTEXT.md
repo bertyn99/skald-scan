@@ -87,20 +87,24 @@ End-to-end refresh of an already-linked Source: reconcile Chapter slots from rem
 _Avoid_: import, update (too vague), crawl, Sync Job (that is only the list-reconcile step)
 
 **Sync Job**:
-The Job that reconciles the remote chapter list for a linked Source (`sync-chapters`) and enqueues Page download Jobs. Part of a Sync, not the whole Sync.
-_Avoid_: Sync (the full pipeline), download
+The Job that reconciles the remote chapter list for a linked Source (`sync-chapters`) and admits a Download wave of Page download Jobs. Part of a Sync, not the whole Sync. It creates every missing Chapter slot as Pending (the Download backlog); it does not enqueue a Job per unfinished Chapter, and it is not a resume cursor. Relaunching it after a Page download crash does not “continue from chapter N.”
+_Avoid_: Sync (the full pipeline), download, cursor, checkpoint, resume-from-N
 
 **Sync config**:
 Admin settings that govern Sync for a Manga / Source link (languages, cadence, and related knobs). Distinct from Source sync status (runtime) and from Job status.
 _Avoid_: sync settings (vague), mangaDexSync (legacy implementation name)
 
+**Link rank**:
+Order of linked Content Sources on a Manga (first, second, third — Admin `#1` / `#2` / `#3`). First is the default origin for new Chapter slots and Scheduled Sync. A linked Source with no rank (Fallback auto-link today) is not in Slot assignment or Scheduled Sync. Metadata Sources are not ranked for pages.
+_Avoid_: weight (that is derived from rank), primary (overloaded), charge
+
 **Fallback**:
 Discovering and linking additional Content Sources for an existing Manga by matching Source listings (auto-link or admin review). Recovers a DMCA'd or empty linked listing: link another Content Source, then Sync. Metadata Sources are not candidates.
-_Avoid_: search (alone), resolve (alone), match, first-hit (that is the content walk), Enrichment (identity fill)
+_Avoid_: search (alone), resolve (alone), match, first-hit (that is the content walk), Enrichment (identity fill), Slot failover (that retargets an already-linked Source onto one Chapter)
 
 **First-hit**:
-Trying Content Sources in priority order until one returns usable chapters or pages. Does not create links or decide Catalog identity. Does not recover an empty linked listing by walking unlinked Sources — that is Fallback then Sync.
-_Avoid_: fallback (that is Fallback), failover, retry (too generic)
+Trying Content Sources in priority order until one returns usable chapters or pages. Does not create links or decide Catalog identity. Does not recover an empty linked listing by walking unlinked Sources — that is Fallback then Sync. Not used on Page download Jobs today (`pages()` is one Source, one remote chapter id).
+_Avoid_: fallback (that is Fallback), Slot failover, retry (too generic)
 
 **Enrichment**:
 At Import, filling identity fields on a Manga from identity-trusted Sources in the search group when the chosen Content Source listing lacks them for that locale. The group may be MangaDex only, or empty — then fields stay as that Content Source listing has them. Copy, do not link. Later Franchise or identity updates come from linked Content Sources when they expose that info.
@@ -113,12 +117,32 @@ _Avoid_: combine, dedupe (as the product noun)
 ### Chapters and pages
 
 **Chapter slot**:
-The reader-facing unit of a Manga identified by `(chapterNumber, language)` — e.g. “Chapter 12 in EN.” At most one Available Chapter should fill a slot for guests.
-_Avoid_: chapter alone when you mean the logical identity across Sources
+The reader-facing unit of a Manga identified by `(chapterNumber, language)` — e.g. “Chapter 12 in EN.” At most one Available Chapter should fill a slot for guests. A slot is occupied when any Chapter for that pair is Available, Processing, or Pending; a Sync Job does not clone an occupied slot.
+_Avoid_: chapter alone when you mean the logical identity across Sources; treating Unavailable as occupying the slot
+
+**Slot candidate**:
+A linked Content Source’s own remote chapter id for a Chapter slot — recorded even when that Source is not the one filling the slot. Page download needs this id; a MangaDex ticket cannot fetch FlameComics pages. Not yet stored: today a Sync Job on the second Source throws the id away when the slot is already occupied (cover / defer).
+_Avoid_: Source listing (that is the whole title on that Source), First-hit, treating “Source is linked” as “we can download this Chapter from it”
+
+**Slot assignment**:
+Which linked Content Source is responsible for filling a given Chapter slot (the Chapter carries that Source’s provenance). Distinct from Slot failover (assignment is up front; failover is oneshot after retries exhaust). Not built as a split: today every new slot is stamped by whichever Sync Job created it, usually the first Link rank.
+_Avoid_: Download wave (how many at once), Source courtesy (in-flight cap), charge
 
 **Chapter**:
 One sourced installment that fills a Chapter slot: belongs to one Manga, carries Source provenance, and holds Pages. A Sync or sync-range from another Source may replace provenance on the same Chapter (e.g. MangaDex Ch.12 incomplete → Comick) without creating a second slot.
-_Avoid_: episode, issue
+_Avoid_: episode, issue, scan (scanlation slang for the installment)
+
+**Slot failover**:
+After **three** Page download failures on the assigned Source, replace that Chapter’s provenance with the next Slot candidate (by Link rank). Do not wait for five. Oneshot: that Chapter stays on the new Source; a later Sync Job on the old Source does not take it back. Three failures on every remaining Slot candidate mark the slot Unavailable. Same family of move as admin sync-range — one Chapter, not a sibling row. Metadata Sources are never candidates. Until a Sync Job records Slot candidates, failover live-lists the next ranked Content Source for that slot.
+_Avoid_: Fallback, First-hit, failover (ambiguous), treating five same-Source retries as the product number, covering a slot
+
+**Download attempt**:
+One finished Page download Job that failed on the Chapter’s assigned Source. Rate-limit / 429 redelivery is not an attempt. Three attempts trigger Slot failover, not “give up on the slot.”
+_Avoid_: queue retry, Reclaim, courtesy cooldown
+
+**Fill order**:
+Among Chapters that still need Pages, Page download proceeds by ascending chapterNumber, then language. Independent of Source listing order (many Sources return newest-first) and of Queue delivery order (not FIFO). A first Import of 134 Chapters therefore fills 1, then 2, … — not 134 first. A later Sync with 1–100 already Available fills 101 before 105. Newly seen higher-numbered slots join the Download backlog; they do not jump lower unfinished slots or a full Download wave.
+_Avoid_: listing order, newest-first, queue arrival order, sortOrder-as-listing-index, newest-chapters-first
 
 **Page**:
 One ordered image belonging to a Chapter (the file we store and serve).
@@ -130,13 +154,14 @@ _Avoid_: Page (the image entity), bookmark
 
 **Chapter status** (pipeline):
 - **Available** — Pages are ready to read
-- **Processing** — download or extract in flight
+- **Pending** — Chapter slot exists; Pages not stored; waiting for a Download wave slot (including after a retryable download failure, once `nextAttemptAt` is due)
+- **Processing** — download or extract in flight (admitted to a Download wave)
 - **Unavailable** — failed, pruned, superseded, or gone remotely
-_Avoid_: conflating these with Published
+_Avoid_: conflating these with Published; calling waiting Chapters Processing
 
-**Published** (Chapter flag):
-Admin visibility for a Chapter; orthogonal to Chapter status (an Available Chapter can be unpublished).
-_Avoid_: Available (pipeline), live
+**Published** (Chapter column):
+`chapters.published` exists (default true) and is unused. Guest/Member visibility is Chapter status = Available. Manga `published` already gates the title. Do not filter on `chapters.published` until product needs a per-chapter hide.
+_Avoid_: Available (pipeline); treating the unused column as live
 
 ### Pipeline and jobs
 
@@ -146,7 +171,23 @@ _Avoid_: task (except Nitro scheduled tasks), message (transport only), worker (
 
 **Queue**:
 Transport that carries Jobs to workers. Ops name two Queues (plus DLQs): the **Sync queue** (Import, Sync Job, Fallback, ZIP extract, maintenance) and the **Download queue** (Page download). Guests never see Queues.
-_Avoid_: bus, topic; treating Sync queue vs Download queue as separate product concepts
+_Avoid_: bus, topic; treating Sync queue vs Download queue as separate product concepts; calling consumer grouping a Download wave
+
+**Download wave**:
+At most ten Chapter slots per Manga that may be Processing at once (the Fill-order window — so a 134-Chapter Import does not dump every Chapter onto the Download queue). Completing a Job admits the next Pending Chapter in Fill order. Distinct from Cloudflare consumer grouping and from D1 insert chunking. The in-flight count is **live** Processing only (`updatedAt` within `QUEUE_PENDING_GRACE_MS`); older Processing with no live Job is a leaked slot and must not block admit (Reclaim returns it to Pending). A one-Source Import is usually bound by Source courtesy (three), not this ten.
+_Avoid_: batch, batching, queue batch, consumer batchSize; treating this 10 as 10 parallel fetches from one Source; calling 21 unfinished Chapters “Processing”
+
+**Download backlog**:
+The Pending Chapters of a Manga still waiting for a Download wave slot, in Fill order. There is no stored watermark of “we are on chapter N.” Import of 130 Chapters puts all 130 in the Backlog; the wave then admits a few at a time. Completing, retrying, or Reclaiming a Processing Chapter admits the next Backlog Chapter.
+_Avoid_: cursor, checkpoint, offset, watermark, remaining batch, trap; treating a Sync Job as resume-from-N
+
+**Source courtesy**:
+At most three Page download Jobs in flight for one Source across the whole Catalog — even when several Manga Import from that Source at once. Admits from the same Source are staggered with a delay so we do not burst 10–40 Page fetches per Chapter on the same origin. Reactive HTTP 429 cooldown remains a backstop, not the first line of defense.
+_Avoid_: a catalog-global cap (FlameComics and MangaDex do not share a budget); firing ten delayed Jobs that all start together; Source weight (that picks who fills which slot, not the in-flight cap)
+
+**Source weight**:
+Not built. Share of Slot assignment a ranked Content Source is asked to take, derived from Link rank: one Source 100%; two 60/40; three 40/30/30 (first rank gets the largest share). Distinct from Source courtesy (the cap) and from Slot failover (oneshot after failure). Evening load on providers only works if each assigned Chapter already has a Slot candidate on that Source.
+_Avoid_: charge, split, load balancing as the product noun; treating weight as extra courtesy budget
 
 **Source sync status** (per linked Source on a Manga):
 - **Idle** — no Sync Job in flight; ready for the next Sync Job
@@ -166,5 +207,5 @@ Periodic Admin-side run that finds Idle, due Source links and enqueues Sync Jobs
 _Avoid_: cron route (it is a Nitro scheduled task, not an HTTP endpoint)
 
 **Reclaim**:
-Recovering stuck Processing Chapters or stuck Syncing Source links so work can be retried.
-_Avoid_: reset (too vague), garbage collect, cancel (Cancel is intentional stop; Reclaim recovers abandoned work)
+Recovering stuck Processing Chapters (back to Pending) or stuck Syncing Source links so work can be retried. Processing with no live Job — or only completed / failed / cancelled Jobs — is a leaked slot and is reclaimed. Runs at the start of each Download wave admit and on Scheduled Sync. Transient download failures also return to Pending with backoff; Unavailable is terminal (source-gone, DMCA, superseded, or retries exhausted). A crashed Page download Job resumes here (then the next wave), not by launching a new Sync Job. A crashed Sync Job mid-insert leaves already-written slots in the Download backlog; the next Sync Job inserts only still-missing remote chapters.
+_Avoid_: reset (too vague), garbage collect, cancel (Cancel is intentional stop; Reclaim recovers abandoned work), relaunch Sync (that is list reconcile, not download resume)

@@ -27,7 +27,13 @@ export enum UserRole {
 export enum ChapterStatus {
   Available = 'available',
   Unavailable = 'unavailable',
+  Pending = 'pending',
   Processing = 'processing',
+}
+
+/** Pages not stored yet — waiting for a Download wave or already in flight. */
+export function isChapterAwaitingPages(status: string | null | undefined): boolean {
+  return status === ChapterStatus.Pending || status === ChapterStatus.Processing
 }
 
 export enum Language {
@@ -110,51 +116,6 @@ export enum SourceId {
   Comix = 'comix',
   AniList = 'anilist',
   JapScan = 'japscan'
-}
-
-// Sources that can serve chapters+pages (vs metadata-only like AniList/JapScan).
-// Mirrors the priority bands in packages/sources/src/builtins.ts.
-export const FULL_SOURCE_IDS: ReadonlySet<string> = new Set([
-  SourceId.MangaDex,
-  SourceId.AsuraScans,
-  SourceId.WeebCentral,
-  SourceId.FlameComics,
-  SourceId.OlympusXyz,
-  SourceId.MangaHere,
-  SourceId.MangaPill,
-  SourceId.MangaKakalot,
-  SourceId.MangaReader,
-  SourceId.ComicK,
-  SourceId.Comix
-])
-
-/**
- * Default mirror languages when linking a source without an explicit language list.
- * Multi-locale catalogs keep DEFAULT_LANGUAGES; single-locale scrapers stay honest
- * so the Sources UI does not claim FR/ES/PT for EN-only providers like FlameComics.
- */
-export function defaultLanguagesForSource(sourceId: string): string[] {
-  switch (sourceId) {
-    case SourceId.MangaDex:
-    case SourceId.ComicK:
-    case SourceId.Comix:
-      return [...DEFAULT_LANGUAGES]
-    case SourceId.OlympusXyz:
-      return [Language.Es]
-    case SourceId.JapScan:
-      return [Language.Fr]
-    case SourceId.AsuraScans:
-    case SourceId.WeebCentral:
-    case SourceId.FlameComics:
-    case SourceId.MangaHere:
-    case SourceId.MangaPill:
-    case SourceId.MangaKakalot:
-    case SourceId.MangaReader:
-    case SourceId.AniList:
-      return [Language.En]
-    default:
-      return [Language.En]
-  }
 }
 
 export enum ReadingMode {

@@ -7,7 +7,7 @@ import {
   insertUserLike,
   listUserLikesForMangaIds
 } from '../../queries/engagement'
-import { assertEngageableManga } from '../../utils/engageable-manga'
+import { assertEngageableManga } from '../../utils/catalog-visibility'
 import type { DrizzleD1Database } from '../../utils/drizzle'
 import { recomputeMangaPopularity } from '../popularity/recompute-manga'
 

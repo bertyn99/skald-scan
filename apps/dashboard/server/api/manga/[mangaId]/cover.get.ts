@@ -2,24 +2,30 @@ import { createError, defineEventHandler, getQuery } from 'h3'
 
 import { getMangaCoverUrl, updateMangaCoverUrl } from '../../../queries/manga'
 
+import { assertMangaReadable } from '../../../utils/catalog-visibility'
 import {
   canonicalCoverApiPath,
   externalCoverResponseHeaders,
   fetchExternalCover,
-  isAllowedExternalCoverUrl,
   mirrorCoverToR2
 } from '../../../utils/cover'
-import { assertMangaReadable } from '../../../utils/catalog-visibility'
-import { MediaCdnQueryError } from '../../../utils/image-optimization'
-import { serveMediaImageFromR2 } from '../../../utils/media-image'
-import { mediaCdnServeOptions } from '../../../utils/media-cdn'
-import { withMediaEdgeCache } from '../../../utils/media-cdn-edge-cache'
+import { serveMediaOrThrow } from '../../../utils/media-cdn'
+import { isAllowedExternalCoverUrl } from '../../../utils/media-ssrf'
 import {
   buildCoverR2Key,
   getStorageFromEvent,
   readEventParam,
   useDrizzle
 } from '../../../utils/storage'
+
+function isNotFoundError(error: unknown): boolean {
+  return Boolean(
+    error
+    && typeof error === 'object'
+    && 'statusCode' in error
+    && (error as { statusCode: number }).statusCode === 404
+  )
+}
 
 export default defineEventHandler(async (event) => {
   const mangaId = readEventParam(event, 'mangaId')
@@ -32,33 +38,19 @@ export default defineEventHandler(async (event) => {
   const query = getQuery(event)
   const storage = getStorageFromEvent(event)
   const coverKey = buildCoverR2Key(mangaId)
-  const serveOpts = mediaCdnServeOptions(event)
 
-  const tryServe = async (): Promise<Response | null> => {
-    try {
-      return await serveMediaImageFromR2(storage, coverKey, query, serveOpts)
-    } catch (error) {
-      if (error instanceof MediaCdnQueryError) {
-        throw createError({ statusCode: error.statusCode, statusMessage: error.message })
-      }
-      if (
-        error
-        && typeof error === 'object'
-        && 'statusCode' in error
-        && (error as { statusCode: number }).statusCode === 429
-      ) {
-        throw createError({
-          statusCode: 429,
-          statusMessage: (error as { statusMessage?: string }).statusMessage ?? 'Too many requests'
-        })
-      }
+  try {
+    return await serveMediaOrThrow(
+      storage,
+      coverKey,
+      query,
+      event,
+      'Cover image not found'
+    )
+  } catch (error) {
+    if (!isNotFoundError(error)) {
       throw error
     }
-  }
-
-  let served = await withMediaEdgeCache(event, () => tryServe())
-  if (served) {
-    return served
   }
 
   const db = useDrizzle(event)
@@ -68,25 +60,28 @@ export default defineEventHandler(async (event) => {
     const mirrored = await mirrorCoverToR2(storage, mangaId, coverUrl)
     if (mirrored) {
       await updateMangaCoverUrl(db, mangaId, canonicalCoverApiPath(mangaId))
-      served = await withMediaEdgeCache(event, () => tryServe())
-      if (served) {
-        return served
-      }
-    } else {
-      const proxied = await fetchExternalCover(coverUrl, 'library')
-      if (!proxied.ok) {
-        throw createError({ statusCode: 404, statusMessage: 'Cover image not found' })
-      }
-
-      return new Response(proxied.body, {
-        status: 200,
-        headers: externalCoverResponseHeaders(
-          proxied.headers.get('content-type') ?? 'image/jpeg',
-          coverUrl,
-          'library'
-        )
-      })
+      return serveMediaOrThrow(
+        storage,
+        coverKey,
+        query,
+        event,
+        'Cover image not found'
+      )
     }
+
+    const proxied = await fetchExternalCover(coverUrl, 'library')
+    if (!proxied.ok) {
+      throw createError({ statusCode: 404, statusMessage: 'Cover image not found' })
+    }
+
+    return new Response(proxied.body, {
+      status: 200,
+      headers: externalCoverResponseHeaders(
+        proxied.headers.get('content-type') ?? 'image/jpeg',
+        coverUrl,
+        'library'
+      )
+    })
   }
 
   throw createError({ statusCode: 404, statusMessage: 'Cover image not found' })

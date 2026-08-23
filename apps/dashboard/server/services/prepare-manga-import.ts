@@ -5,19 +5,23 @@ import {
   MangaStatus,
   normalizeMatchKey,
   parseLanguageList,
-  SourceId,
-  SyncStatus
+  SourceId
 } from '@skald-scan/shared'
 import { and, eq } from 'drizzle-orm'
 
 import { invalidateCatalogListCache } from '../utils/nitro-cache'
 import { formatJobError } from '../utils/format-job-error'
+import { markSourceError, sourceSyncPhasePatch } from '../utils/source-sync-phase'
+import {
+  findMangaIdByCanonicalMatchKey,
+  findMangaIdByMangaDexId
+} from '../queries/manga'
+import {
+  findSourceRowByProviderId,
+  findSourceRowOnManga
+} from '../queries/sources'
 import {
   ensureMangaReadyForImport,
-  findMangaIdByCanonicalMatchKey,
-  findMangaIdByMangaDexId,
-  findSourceRowByProviderId,
-  findSourceRowOnManga,
   type DrizzleDb
 } from './resolve-manga-import'
 
@@ -67,8 +71,7 @@ export async function prepareMangaImport(
 
     await db.update(mangaSources)
       .set({
-        syncStatus: SyncStatus.Syncing,
-        lastError: null,
+        ...sourceSyncPhasePatch({ phase: 'syncing' }),
         languages: languagesJson
       })
       .where(and(
@@ -99,8 +102,7 @@ export async function prepareMangaImport(
       await db.update(mangaSources)
         .set({
           sourceMangaId: input.sourceMangaId,
-          syncStatus: SyncStatus.Syncing,
-          lastError: null,
+          ...sourceSyncPhasePatch({ phase: 'syncing' }),
           languages: languagesJson
         })
         .where(eq(mangaSources.id, existingMangaSource.id))
@@ -149,7 +151,7 @@ export async function prepareMangaImport(
     perLocaleTitles: JSON.stringify({}),
     syncPriority: isNewManga ? 0 : null,
     autoSyncEnabled: true,
-    syncStatus: SyncStatus.Syncing,
+    ...sourceSyncPhasePatch({ phase: 'syncing' }),
     languages: languagesJson
   })
 
@@ -163,13 +165,5 @@ export async function markMangaSourceImportError(
   sourceId: string,
   error: unknown
 ): Promise<void> {
-  await db.update(mangaSources)
-    .set({
-      syncStatus: SyncStatus.Error,
-      lastError: formatJobError(error)
-    })
-    .where(and(
-      eq(mangaSources.mangaId, mangaId),
-      eq(mangaSources.sourceId, sourceId)
-    ))
+  await markSourceError(db, { mangaId, sourceId }, formatJobError(error))
 }

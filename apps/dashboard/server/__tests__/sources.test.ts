@@ -92,6 +92,9 @@ describe('GET /api/manga/:mangaId/sources', () => {
       id: 'src-1',
       sourceId: 'mangadex',
       sourceName: 'MangaDex',
+      kind: 'content',
+      defaultLanguages: ['en', 'fr', 'es', 'pt'],
+      identityTrusted: true,
       sourceMangaId: 'md-123',
       syncPriority: 0,
       syncStatus: 'idle',
@@ -99,6 +102,7 @@ describe('GET /api/manga/:mangaId/sources', () => {
       lastError: null,
       remoteChapterCount: 42,
       languages: ['en', 'fr'],
+      languagesOverride: true,
       lastMetadataRefreshAt: 2000
     })
     expect(result.sources[1].sourceName).toBe('ComicK')

@@ -9,6 +9,7 @@ import {
   softDeleteMangaChapters,
   useDrizzle
 } from '../../utils/storage'
+import { invalidateCatalogListCache, invalidateEngagementCaches } from '../../utils/nitro-cache'
 
 export default defineEventHandler(async (event) => {
   requireAdminRole(event)
@@ -29,6 +30,8 @@ export default defineEventHandler(async (event) => {
   }
 
   const { chapterIds } = await softDeleteMangaChapters({ STORAGE: storage, DB: dbBinding }, [mangaId])
+  await invalidateCatalogListCache()
+  await invalidateEngagementCaches()
 
   return { deleted: true, mangaId, chaptersRemoved: chapterIds.length }
 })

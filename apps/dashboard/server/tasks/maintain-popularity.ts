@@ -20,6 +20,8 @@ export default defineTask({
     const db = useDrizzle(dbBinding as Parameters<typeof useDrizzle>[0])
     const result = await maintainPopularity(db)
     logger.info('maintain-popularity complete', result)
-    return { result }
+    return {
+      result: `trending ${result.trendingUpdated}, cooled ${result.cooled}, decay ${result.decayUpdated}${result.truncated ? ', truncated' : ''}`
+    }
   }
 })

@@ -10,7 +10,7 @@ How skald-scan uses Cloudflare Queues for the manga sync pipeline. Complements [
 
 ### Provisioning (root IaC)
 
-`alchemy.run.ts` provisions four queues per stage (control + download, each with a DLQ):
+`infra/Queues.ts` provisions four queues per stage (control + download, each with a DLQ):
 
 | Logical ID | Cloudflare name | Role |
 |---|---|---|
@@ -30,7 +30,7 @@ const syncControlQueue = yield* Cloudflare.Queues.Queue("skald-sync-control-queu
 
 ### Dashboard consumer config
 
-`apps/dashboard/alchemy.run.ts` registers `Cloudflare.Queues.Consumer` resources on the Nuxt Worker (`deadLetterQueue` is the DLQ name):
+`infra/Dashboard.ts` registers `Cloudflare.Queues.Consumer` resources on the dashboard Nuxt Worker (`deadLetterQueue` is the DLQ name):
 
 ```ts
 yield* Cloudflare.Queues.Consumer("sync-control-consumer", {
@@ -93,7 +93,7 @@ All shapes defined in `apps/dashboard/server/utils/storage.ts` (`SyncQueueMessag
 | **Producers** | Chained from import/fallback/link; manual sync endpoints; scheduled cron |
 | **D1** | Insert new `chapters` only when `chapterNumber+language` is not already Available/Processing; soft-delete removed; prune Processing clones when another source is Available; update `manga_sources` |
 | **R2** | `purgeChapterStorage` for removed / pruned chapters |
-| **Chains to** | N × `download-pages` (Processing + `pagesCount=0` for this source, not covered by another Available sibling) |
+| **Chains to** | `admitDownloadWave` (Pending → limited `download-pages`) |
 
 ### 3. `download-pages`
 
@@ -104,8 +104,8 @@ All shapes defined in `apps/dashboard/server/utils/storage.ts` (`SyncQueueMessag
 | | |
 |---|---|
 | **Handler** | `server/services/download-pages.ts` |
-| **Producers** | Chained from `sync-chapters`; `POST .../redownload`; `POST .../sync-range` |
-| **D1** | Insert `pages`; update chapter `status`, `pagesCount`; may mark Unavailable if sibling already Available |
+| **Producers** | `admitDownloadWave` only (sync-chapters, redownload, sync-range, scheduled admit, download-pages `finally`) |
+| **D1** | Insert `pages`; update chapter `status`, `pagesCount`; transient fail → Pending + `next_attempt_at`; Unavailable only when retries exhaust, source-gone, or slot superseded |
 | **R2** | One `put` per page: `manga/<id>/chapters/<chId>/pages/<n>.webp` |
 | **HTTP** | Provider Referer headers via `coverFetchHeaders` (MangaPill CDN requires `https://mangapill.com/`) |
 | **Chains to** | Terminal |
@@ -144,8 +144,9 @@ All shapes defined in `apps/dashboard/server/utils/storage.ts` (`SyncQueueMessag
 When a chapter in range is **Processing from another source**:
 
 1. Find linked `download-pages` jobs (`processed_jobs.metadata.chapterId`)
-2. If pages incomplete **or** job missing/stale (≥15 min) → `cancelQueueJob`, purge pages, retarget chapter to the new source, enqueue new `download-pages`
-3. Response `action: 'replaced'` includes `cancelledJobs[]`
+2. If pages incomplete **or** job missing/stale (≥15 min) → `cancelQueueJob`, purge pages, retarget chapter to the new source, set **Pending**, `admitDownloadWave`
+3. Response `action: 'replaced'` includes `cancelledJobs[]`. HTTP does not enqueue `download-pages`.
+4. Response is `{ queued, admitted, chapters, skipped }`. `queued` is chapters set Pending; `admitted` is how many the Download wave dispatched this request. Jobs appear in the Admin Jobs UI when `download-pages` claims (`processed_jobs`), not at click.
 
 ### Pipeline diagram
 
@@ -153,9 +154,10 @@ When a chapter in range is **Processing from another source**:
 flowchart TD
   A[HTTP: import] --> B[import-manga]
   B --> C[sync-chapters]
-  C --> D1[download-pages]
-  C --> D2[download-pages]
-  C --> DN[download-pages × N]
+  C --> W[admitDownloadWave]
+  W --> D1[download-pages]
+  W --> D2[download-pages]
+  W --> DN[download-pages × wave]
 
   E[HTTP: fallback] --> F[resolve-fallback]
   F --> C
@@ -164,8 +166,10 @@ flowchart TD
   G[HTTP: upload-zip] --> H[extract-zip]
 
   I[Cron: */30 sync-chapters] --> C
+  I --> W
+  I2[Cron: */5 admit-download-wave] --> W
   J[HTTP: manual sync] --> C
-  K[HTTP: sync-range] --> D1
+  K[HTTP: sync-range] --> W
   K -->|cancel stale jobs| PJ[processed_jobs failed]
 ```
 
@@ -348,7 +352,7 @@ Fallback sources (`sync_priority = null`) are **excluded** from cron.
 1. **Raise `maxConcurrency`** to 15–25 unless source 429s prove problematic
 2. **Throttle fan-out** — batched `send` instead of unbounded `Promise.all` in `sync-chapters`
 3. **Parallel page fetch** within `download-pages` (cap 3–5 per source)
-4. **Increase Worker `cpuMs`** to 300,000 for dashboard consumer (already set in `apps/dashboard/alchemy.run.ts`)
+4. **Increase Worker `cpuMs`** to 300,000 for dashboard consumer (already set in `infra/Dashboard.ts`)
 5. **Split `download-pages`** — per-page or 5-page batch messages for better retry granularity
 6. **Per-source rate limits** — KV or DO backoff per `sourceId`
 7. **Fix DLQ behavior** before raising retries — stop acking terminal failures
@@ -418,8 +422,8 @@ Control vs download is already provisioned (`sync-control-queue` + `sync-downloa
 
 | Concern | Path |
 |---|---|
-| Queue provisioning | `alchemy.run.ts` |
-| Consumer binding | `apps/dashboard/alchemy.run.ts` |
+| Queue provisioning | `infra/Queues.ts` |
+| Consumer binding | `infra/Dashboard.ts` |
 | Consumer hook | `server/plugins/queue-handler.ts` |
 | Message types + idempotency | `server/utils/storage.ts` |
 | Dev inline dispatch | `server/utils/sync-queue.ts` |

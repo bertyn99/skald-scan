@@ -63,6 +63,7 @@ Reader routes (`/api/pages/...`) **always proxy** to the dashboard and forward o
 | **Do not `put` non-immutable responses** | Only `public` + `immutable` responses are stored in `caches.default`. |
 | **Storage preview: admin + path sanitization** | Blocks `..` / absolute paths on arbitrary R2 keys. |
 | **Public catalog images stay public** | Same as today (guests can read). Auth is not a substitute for allowlists. |
+| **No client redirect to upstream `imageUrl`** | A poisoned page row would bypass CDN/transform and send the browser to the attacker URL. R2 miss is 404. |
 
 ### Optional next hardening (not required for v1)
 
@@ -89,11 +90,13 @@ Reader routes (`/api/pages/...`) **always proxy** to the dashboard and forward o
 |--------|------|
 | `server/utils/image-optimization.ts` | Allowlisted query parsing (`parseMediaCdnQuery`), variant R2 keys |
 | `server/utils/image-sharp.ts` | Sharp-style API over jSquash (ingest + on-demand) |
-| `server/utils/media-image.ts` | `serveMediaImageFromR2` — cache lookup, transform, R2 write-back |
-| `server/utils/media-cdn.ts` | H3 helpers: client IP, KV rate limit, error mapping |
+| `packages/shared/src/utils/media-urls.ts` | `pageUrl` / `coverUrl` / `externalPreviewUrl` + allowlisted `?w=` builders |
+| `server/utils/media-ssrf.ts` | Outbound cover/page URL allowlist (SSRF). Referer stays on sources `assetHeaders`. |
+| `server/utils/media-image.ts` | Ingest `storePageVariants` + serve `serveMediaImageFromR2` |
+| `server/utils/media-cdn.ts` | `serveMediaOrThrow` — edge cache, rate limit, error mapping. Covers use this. |
+| `server/utils/media-cache-policy.ts` | `mediaCachePolicy(kind)` — Cache-Control + `cf.cacheTtlByStatus` |
 | `server/utils/media-cdn-edge-cache.ts` | Workers Cache API `match` / `put` for public media GETs |
 | `server/utils/media-cdn-rate-limit.ts` | Per-IP transform budget (CACHE KV) |
-| `server/utils/image-transform.ts` | Ingest: originals + pre-baked `400` / `800` WebP variants |
 
 Ingest (`download-pages`, `extract-zip`) uses `storePageVariants` so hot widths are usually cache hits before any on-demand encode runs.
 

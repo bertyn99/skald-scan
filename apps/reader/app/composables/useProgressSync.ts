@@ -1,3 +1,5 @@
+import { dashboardApi } from '~/utils/dashboardApi'
+
 interface ProgressConflictData {
   chapterId: string
   lastPageRead: number
@@ -18,7 +20,7 @@ interface ProgressConflictData {
  */
 export function useProgressSync(mangaId: () => string, chapterId: () => string, totalPages: () => number) {
   const { authedFetch } = useAuthedFetch()
-  const token = useState<string | null>('auth-token')
+  const { requireMember } = useMemberAccess()
   let lastSyncedPage = 0
   let timer: ReturnType<typeof setTimeout> | null = null
   let lastUpdatedAt: number | null = null
@@ -48,7 +50,7 @@ export function useProgressSync(mangaId: () => string, chapterId: () => string, 
     const updatedAtMs = lastUpdatedAt ?? Date.now()
 
     // Guest mode — localStorage fallback
-    if (!token.value) {
+    if (!requireMember()) {
       try {
         localStorage.setItem(guestKey(mId, cId), JSON.stringify({
           mangaId: mId,
@@ -120,7 +122,7 @@ export function useProgressSync(mangaId: () => string, chapterId: () => string, 
     conflictData.value = null
 
     // Guest mode — restore from localStorage
-    if (!token.value) {
+    if (!requireMember()) {
       try {
         const stored = localStorage.getItem(guestKey(mId, cId))
         if (stored) {

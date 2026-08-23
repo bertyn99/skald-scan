@@ -1,9 +1,10 @@
 import type { SetMangaLanguagesRequest } from '@skald-scan/shared'
-import { parseLanguageList, SyncStatus } from '@skald-scan/shared'
+import { parseLanguageList } from '@skald-scan/shared'
 import { createError, defineEventHandler } from 'h3'
 
 import { findLiveMangaId } from '../../../queries/manga'
 import { updateSourceRowById } from '../../../queries/sources'
+import { sourceSyncPhasePatch } from '../../../utils/source-sync-phase'
 
 import { getPrimarySourceRow, useDrizzle, readEventParam, readEventBody, requireAdminRole } from '../../../utils/storage'
 import { logger } from '../../../utils/logger'
@@ -45,8 +46,7 @@ export default defineEventHandler(async (event) => {
 
   await updateSourceRowById(db, sourceRow.id, {
     languages: languagesJson,
-    syncStatus: SyncStatus.Syncing,
-    lastError: null
+    ...sourceSyncPhasePatch({ phase: 'syncing' })
   })
 
   try {
@@ -68,7 +68,7 @@ export default defineEventHandler(async (event) => {
     })
     await updateSourceRowById(db, sourceRow.id, {
       languages: oldLanguages,
-      syncStatus: oldSyncStatus
+      ...sourceSyncPhasePatch({ phase: 'restore', previousStatus: oldSyncStatus })
     })
     throw createError({ statusCode: 500, statusMessage: 'Failed to queue sync job' })
   }

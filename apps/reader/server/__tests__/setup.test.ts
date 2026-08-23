@@ -12,7 +12,11 @@ vi.mock('h3', () => {
     getHeaders: vi.fn(() => ({ 'host': 'localhost', 'user-agent': 'test' })),
     readRawBody: vi.fn(),
     setResponseHeaders: vi.fn(),
-    setResponseHeader: vi.fn()
+    setResponseHeader: vi.fn(),
+    appendResponseHeader: vi.fn(),
+    createError: vi.fn((input: { statusCode: number, statusMessage: string }) =>
+      Object.assign(new Error(input.statusMessage), input)
+    )
   }
 })
 

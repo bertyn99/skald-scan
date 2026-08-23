@@ -14,9 +14,9 @@ skald-scan/
 │   ├── sources/            @skald-scan/sources: 13-provider manga source library with orchestrator.
 │   └── tmp/                Gitignored reference clones (consumet.ts). Not tracked, not imported.
 ├── docs/                   This file.
-├── infra/                  Alchemy v2 resource units + typed `Infra` handle.
-├── alchemy.run.ts          `Infra.make` composition root.
-├── turbo.json              Task pipeline (build, lint, test, typecheck, deploy, destroy).
+├── infra/                  Alchemy units + one-shot `infra/stacks/github.ts` (CI credentials).
+├── alchemy.run.ts          Composition root for the single `skald-scan` stack.
+├── turbo.json              Task pipeline (build, lint, test, typecheck).
 └── package.json            pnpm workspaces + catalog versions.
 ```
 
@@ -38,7 +38,7 @@ Auth is opt-in per handler via `requireAuthenticatedSession` / `requireAdminRole
 
 | Tier | Auth gate | Routes |
 |------|-----------|--------|
-| **Public** | None | `GET /api/manga/**`, covers, `GET /api/cover/external`, page images, CBZ download, `GET /api/health`, `GET /api/mangadex/search` |
+| **Public** | None | `GET /api/manga/**`, covers, `GET /api/cover/external`, page images, CBZ download, `GET /api/health`, `GET /api/mangadex/search`. Non-admin chapter lists / page GET / CBZ are Available-only (`assertChapterReadable`). |
 | **User** | `requireAuthenticatedSession` | reading-progress, collections, profile, manga sources, sync-status |
 | **Admin** | `requireAdminRole` | manga CRUD, MangaDex/sources import, storage uploads, user management, stats, jobs |
 | **Auth infra** | Bypass middleware | `ALL /api/auth/**` (Better Auth catch-all) |
@@ -80,9 +80,10 @@ POST /api/sources/import
   → queue("import-manga")
     → handleImportManga()       enrich metadata via getSources().listing().manga(), update manga + translations
     → queue("sync-chapters")
-      → handleSyncChapters()    diff remote chapters, insert new ones
-      → queue("download-pages") per new chapter
-        → handleDownloadPages() download page images to R2
+      → handleSyncChapters()    diff remote chapters, insert new ones as Pending
+      → admitDownloadWave()     at most 10 Processing per Manga / 3 per Source
+        → queue("download-pages")
+        → handleDownloadPages() download page images to R2; transient fail → Pending + backoff
 
 POST /api/storage/upload-zip
   → queue("extract-zip")
@@ -98,11 +99,17 @@ POST /api/manga/:id/fallback
 POST /api/manga/:id/sync-range
   → redownload chapters [from,to] from a linked FULL source (max 50)
   → Processing chapters from another source: cancel stale/incomplete download jobs,
-    replace source provenance, enqueue download-pages
+    replace source provenance, set Pending, admitDownloadWave (not a queue fast path)
+  → `{ queued, admitted }` — Jobs UI is processed_jobs (claim time), not Pending
 
 Scheduled (every 30 min)
   → server/tasks/sync-chapters.ts
-    → handleScheduledSync()     find up to 5 due manga_sources rows, enqueue sync-chapters
+    → handleScheduledSync()     reclaim stuck Processing → Pending, admit wave,
+                                find up to 5 due manga_sources, enqueue sync-chapters
+
+Scheduled (every 5 min)
+  → server/tasks/admit-download-wave.ts
+    → admitDownloadWave()       reclaim leaked Processing, then pick due Pending
 ```
 
 **Queue message types**: `import-manga`, `sync-chapters`, `download-pages`, `extract-zip`, `resolve-fallback`.
@@ -129,7 +136,7 @@ Every worker checks `processedJobs` table for idempotency via `claimQueueJob` / 
 1. **Middleware** (`server/middleware/auth.ts`) runs on every request except `/api/auth/**`. Creates Better Auth instance via `getAuthFromEvent`, resolves session from headers/cookies.
 2. **Better Auth** (`server/utils/auth.ts`) uses Drizzle adapter against shared `users/sessions/accounts/verifications` tables when `env.DB` is present; falls back to in-memory adapter for tests. Supports email/password + Bearer token plugin. Custom fields: `role` (admin/reader), `preferredLanguage`.
 3. **Client** (`lib/auth.ts`) builds Better Auth browser client with `basePath: '/api/auth'`.
-4. **Seed admin** (`server/seed/seed-admin.ts`): Nitro task `seed-admin` bootstraps admin from `SEED_ADMIN_*` env vars.
+4. **Seed admin** (`server/seed/seed-admin.ts`): `POST /api/admin/seed-admin` runs Nitro task `seed-admin` (`SEED_ADMIN_*` or JSON body). Unauthenticated bootstrap only while no enabled admin exists.
 
 #### UI structure
 
@@ -235,7 +242,7 @@ Split into 4 modules in `src/schema/`:
 
 **FTS5**: `manga_fts` and `manga_translations_fts` are manual virtual tables with triggers. NOT managed by drizzle-kit.
 
-**Migrations**: `pnpm --filter @skald-scan/shared generate`. Output in `packages/shared/drizzle/`. Committed `0000`…`0008`. Alchemy applies on `deploy:infra`.
+**Migrations**: `pnpm --filter @skald-scan/shared generate`. Output in `packages/shared/drizzle/`. Alchemy applies `packages/shared/drizzle-d1/` on `pnpm deploy` / `pnpm dev`.
 
 #### Constants & enums
 
@@ -244,9 +251,9 @@ Split into 4 modules in `src/schema/`:
 | `MangaStatus` | `Ongoing`, `Completed`, `Hiatus`, `Cancelled` |
 | `SyncStatus` | `Idle`, `Syncing`, `Error` |
 | `UserRole` | `Admin`, `Reader` |
-| `ChapterStatus` | `Available`, `Unavailable`, `Processing` |
+| `ChapterStatus` | `Available`, `Pending`, `Processing`, `Unavailable` |
 | `Language` | `En`, `Ja`, `Ko`, `Zh`, `Fr`, `Es`, `EsLa`, `Pt`, `PtBr` |
-| `SourceId` / `FULL_SOURCE_IDS` | Provider IDs matching `@skald-scan/sources` |
+| `SourceId` | Provider IDs matching `@skald-scan/sources` (`describe()` for kind + default languages) |
 
 ---
 
@@ -273,9 +280,9 @@ See [`packages/sources/README.md`](../packages/sources/README.md) for full provi
 
 ## Alchemy / Cloudflare infrastructure
 
-### `infra/` + `alchemy.run.ts` — resource provisioning
+### `infra/` + `alchemy.run.ts` — one stack
 
-Stack: `skald-scan-infra` (Alchemy v2 typed handle `Infra`). `alchemy.run.ts` is `Infra.make`; resources live in `infra/`. Dashboard `yield* Infra` then `Resource.ref`. Reader `yield* Dashboard` for the admin URL.
+Stack: `skald-scan`. `alchemy.run.ts` is the composition root; `infra/` holds D1, R2, KV, queues, the dashboard Worker (bindings + queue consumers), and the reader Worker (URL only). `alchemy dev` emulates D1/R2/KV/queues locally — do not `.ref()` live resources.
 
 | Binding | Resource | Name pattern | Used by |
 |---------|----------|--------------|---------|
@@ -304,26 +311,21 @@ D1 migrations applied automatically from `packages/shared/drizzle-d1` on deploy 
 | Task | dependsOn | Cached | Persistent | Outputs |
 |------|-----------|--------|------------|---------|
 | `build` | `^build` | yes | — | `.nuxt/**`, `.output/**`, `dist/**` |
-| `dev` | — | no | yes | — |
 | `lint` | `^build` | yes | — | — |
 | `test` | `^build` | yes | — | — |
 | `typecheck` | `^build` | yes | — | — |
-| `deploy` | `^deploy` | no | — | — |
-| `destroy` | `reader#destroy` → `dashboard#destroy` | no | — | — |
 
 ### Commands
 
 ```bash
 pnpm install          # also runs nuxt prepare in each app (postinstall)
-pnpm dev              # turbo dev → dashboard :3000, reader :3001
+pnpm dev              # alchemy dev → local D1/R2/KV/queues + dashboard :3000 + reader :3001
 pnpm build            # turbo build
 pnpm typecheck        # turbo typecheck — run before lint
 pnpm lint             # turbo lint (apps only; shared/sources have no lint script)
 pnpm test             # turbo test — vitest run, non-watch
-pnpm deploy:infra     # alchemy.run.ts → D1, R2, KV, Queues + migrations (--stage bertyn)
-pnpm deploy:apps      # turbo deploy → alchemy deploy alchemy.run.ts in each app
-pnpm deploy           # deploy:infra then deploy:apps
-pnpm destroy          # apps first (reader → dashboard), then infra
+pnpm deploy           # one stack (--stage prod by default)
+pnpm destroy          # deletes D1/R2/KV/queues and both Workers
 ```
 
 CI (`.github/workflows/ci.yml`) runs `lint`, `typecheck`, and `test`. Node 22, pnpm cached. Deploy is `.github/workflows/deploy.yml`: `main` → `--stage prod`, PRs into `main` → `--stage preview`.

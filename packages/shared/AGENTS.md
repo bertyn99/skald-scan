@@ -31,7 +31,7 @@ src/
 
 - Generate: `pnpm --filter @skald-scan/shared generate` → `drizzle-kit generate` → writes `drizzle/NNNN_*.sql`. Migrations are committed (`0000`…`0008`).
 - Dialect: `sqlite` (D1). Config in `drizzle.config.ts`.
-- **Apply on deploy**: Alchemy applies pending migrations from `packages/shared/drizzle` on `pnpm deploy:infra` (no separate wrangler step).
+- **Apply on deploy**: Alchemy applies pending migrations from `packages/shared/drizzle-d1` on `pnpm deploy` / `pnpm dev` (no separate wrangler step).
 - **Application order is significant**: `0000` → `0001` → … → `0008`. Manual entries (`0001`, `0003`, `0004`, `0006b`, `0007`, `0008`) are hand-appended with `"manual": true` in `_journal.json`.
 - **`manga_fts` and `manga_translations_fts` are NOT drizzle-managed.** They are manual FTS5 virtual tables + triggers exported as `mangaFtsSql` / `mangaFtsStatements` and `mangaTranslationsFtsSql` / `mangaTranslationsFtsStatements` in `schema/catalog.ts`. drizzle-kit won't create or update them — apply those `sql.raw(...)` statements separately when bootstrapping a fresh DB.
 - **`_journal.json` is drizzle-kit-owned** for drizzle-managed migrations. Manual entries are hand-appended with `"manual": true`. After every future `drizzle-kit generate`, verify the journal still contains all entries in order before committing.

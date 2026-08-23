@@ -4,20 +4,16 @@
   "type": "module",
   "scripts": {
     "build": "turbo run build",
-    "dev": "turbo run dev",
+    "dev": "alchemy dev alchemy.run.ts --stage ${STAGE:-bertyn} --profile ${ALCHEMY_PROFILE:-bertyn}",
     "lint": "turbo run lint",
     "test": "turbo run test",
     "typecheck": "turbo run typecheck",
     "db:reset:local": "bash packages/shared/scripts/reset-local-db.sh",
     "db:repair:fts": "bash packages/shared/scripts/repair-d1-fts.sh",
     "db:reset:remote": "wrangler d1 execute skald-scan-bertyn-db --remote --file=packages/shared/scripts/reset-d1-remote.sql",
-    "deploy:infra": "alchemy deploy alchemy.run.ts --stage ${STAGE:-prod}",
-    "deploy:apps": "turbo run deploy --ui=stream",
-    "deploy": "pnpm deploy:infra && pnpm deploy:apps",
-    "deploy:github": "alchemy deploy stacks/github.ts --stage prod --profile ${ALCHEMY_PROFILE_ADMIN:-admin}",
-    "destroy:apps": "turbo run destroy --ui=stream",
-    "destroy:infra": "alchemy destroy alchemy.run.ts --stage ${STAGE:-prod}",
-    "destroy": "pnpm destroy:apps && pnpm destroy:infra"
+    "deploy": "NODE_OPTIONS='--max-old-space-size=8192' alchemy deploy alchemy.run.ts --stage ${STAGE:-prod}",
+    "deploy:github": "alchemy deploy infra/stacks/github.ts --stage prod --profile ${ALCHEMY_PROFILE_ADMIN:-admin}",
+    "destroy": "alchemy destroy alchemy.run.ts --stage ${STAGE:-prod}"
   },
   "devDependencies": {
     "@alchemy.run/cloudflare-frameworks": "2.0.0-beta.72",
@@ -40,7 +36,8 @@
       "vue-demi"
     ],
     "catalog": {
-      "nuxt": "^3.17.5",
+      "nuxt": "4.5.2",
+      "vue": "3.5.41",
       "@nuxt/ui": "4.8.2",
       "tailwindcss": "^4.2.2",
       "typescript": "^5.8.3",
@@ -51,5 +48,8 @@
       "@iconify-json/lucide": "^1.2.100",
       "@iconify-json/simple-icons": "^1.2.75"
     }
+  },
+  "dependencies": {
+    "nuxt": "4.5.2"
   }
 }

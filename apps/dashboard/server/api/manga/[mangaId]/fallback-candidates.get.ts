@@ -4,12 +4,40 @@ import { findProcessedJobById } from '../../../queries/jobs'
 import { findLiveMangaId } from '../../../queries/manga'
 import { parseJobErrorFromMetadata } from '../../../utils/format-job-error'
 import type { FallbackCandidatePayload } from '@skald-scan/sources'
+import { sourceDescriptor } from '../../../utils/sources'
 import {
   readEventParam,
   readEventQuery,
   requireAdminRole,
   useDrizzle
 } from '../../../utils/storage'
+
+function normalizeCandidate(raw: Record<string, unknown>): FallbackCandidatePayload {
+  const sourceId = String(raw.sourceId ?? '')
+  return {
+    sourceId,
+    sourceName: typeof raw.sourceName === 'string' && raw.sourceName.trim()
+      ? raw.sourceName
+      : (sourceDescriptor(sourceId)?.name ?? sourceId),
+    sourceMangaId: String(raw.sourceMangaId ?? ''),
+    title: String(raw.title ?? ''),
+    description: typeof raw.description === 'string' ? raw.description : null,
+    descriptionSource: raw.descriptionSource === 'search'
+      || raw.descriptionSource === 'detail'
+      || raw.descriptionSource === 'missing'
+      ? raw.descriptionSource
+      : 'missing',
+    coverUrl: typeof raw.coverUrl === 'string' ? raw.coverUrl : null,
+    chapterCount: typeof raw.chapterCount === 'number' ? raw.chapterCount : null,
+    score: Number(raw.score ?? 0),
+    titleScore: Number(raw.titleScore ?? 0),
+    descriptionScore: Number(raw.descriptionScore ?? 0),
+    tier: raw.tier === 'high' || raw.tier === 'mid' || raw.tier === 'low'
+      ? raw.tier
+      : 'mid',
+    reason: String(raw.reason ?? '')
+  }
+}
 
 function parseCandidates(metadata: string | null): {
   autoLinked: FallbackCandidatePayload[]
@@ -23,10 +51,10 @@ function parseCandidates(metadata: string | null): {
   try {
     const parsed = JSON.parse(metadata) as Record<string, unknown>
     const autoLinked = Array.isArray(parsed.autoLinked)
-      ? parsed.autoLinked as FallbackCandidatePayload[]
+      ? parsed.autoLinked.map(row => normalizeCandidate(row as Record<string, unknown>))
       : []
     const candidates = Array.isArray(parsed.candidates)
-      ? parsed.candidates as FallbackCandidatePayload[]
+      ? parsed.candidates.map(row => normalizeCandidate(row as Record<string, unknown>))
       : []
     const libraryDescription = typeof parsed.libraryDescription === 'string'
       ? parsed.libraryDescription

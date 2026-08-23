@@ -163,7 +163,7 @@
 </template>
 
 <script setup lang="ts">
-import { ReadingMode } from '@skald-scan/shared'
+import { ImageQuality, pageUrl as mediaPageUrl, MEDIA_QUALITY_WIDTHS, ReadingMode } from '@skald-scan/shared'
 import type { MangaFull, ChapterSummary } from '@skald-scan/shared'
 import type { ChapterCacheMeta } from '~/utils/offline-cache-db'
 
@@ -334,11 +334,16 @@ const readerBlocked = computed(() => {
 })
 
 function pageUrl(page: number): string {
-  const qualityWidth: Record<string, number> = { low: 400, standard: 800, high: 1200 }
   const w = usingOfflineMeta.value
-    ? 800
-    : (qualityWidth[currentPrefs.value.quality] ?? 800)
-  return `/api/pages/${mangaId.value}/${chapterId.value}/${page}?w=${w}`
+    ? MEDIA_QUALITY_WIDTHS[ImageQuality.Standard]
+    : (MEDIA_QUALITY_WIDTHS[currentPrefs.value.quality] ?? MEDIA_QUALITY_WIDTHS[ImageQuality.Standard])
+  return mediaPageUrl({
+    mangaId: mangaId.value,
+    chapterId: chapterId.value,
+    page,
+    via: 'reader',
+    w
+  })
 }
 
 function onPageVisible(page: number) {

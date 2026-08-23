@@ -4,7 +4,7 @@ import {
   type InsertMangaSourceEntry,
   type MangaSourceEntry
 } from '@skald-scan/shared'
-import { and, asc, desc, eq, isNotNull, isNull } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNotNull, isNull } from 'drizzle-orm'
 
 import type { DrizzleD1Database } from '../utils/drizzle'
 
@@ -84,6 +84,30 @@ export async function findLinkedSourceRow(
   })
     .from(mangaSources)
     .where(and(eq(mangaSources.mangaId, mangaId), eq(mangaSources.sourceId, sourceId)))
+    .get()
+  return row ?? null
+}
+
+export async function findSourceRowOnManga(
+  db: DrizzleD1Database,
+  mangaId: string,
+  sourceId: string
+): Promise<{ id: string } | null> {
+  const row = await findLinkedSourceRow(db, mangaId, sourceId)
+  return row ? { id: row.id } : null
+}
+
+export async function findSourceRowByProviderId(
+  db: DrizzleD1Database,
+  sourceId: string,
+  sourceMangaId: string
+): Promise<{ mangaId: string } | null> {
+  const row = await db.select({ mangaId: mangaSources.mangaId })
+    .from(mangaSources)
+    .where(and(
+      eq(mangaSources.sourceId, sourceId),
+      eq(mangaSources.sourceMangaId, sourceMangaId)
+    ))
     .get()
   return row ?? null
 }
@@ -182,6 +206,43 @@ export async function updateSourceRowById(
     ? and(eq(mangaSources.id, sourceRowId), eq(mangaSources.mangaId, mangaId))
     : eq(mangaSources.id, sourceRowId)
   await db.update(mangaSources).set(patch).where(whereClause)
+}
+
+export type MangaSourceRef =
+  | { sourceRowId: string }
+  | { sourceRowIds: string[] }
+  | { mangaId: string, sourceId: string }
+
+export async function applyMangaSourcePatch(
+  db: DrizzleD1Database,
+  ref: MangaSourceRef,
+  patch: MangaSourceFieldPatch
+): Promise<void> {
+  if ('sourceRowIds' in ref) {
+    if (ref.sourceRowIds.length === 0) return
+    await db.update(mangaSources)
+      .set(patch)
+      .where(inArray(mangaSources.id, ref.sourceRowIds))
+    return
+  }
+
+  if ('sourceRowId' in ref) {
+    await updateSourceRowById(db, ref.sourceRowId, patch)
+    return
+  }
+
+  if ('mangaId' in ref) {
+    await db.update(mangaSources)
+      .set(patch)
+      .where(and(
+        eq(mangaSources.mangaId, ref.mangaId),
+        eq(mangaSources.sourceId, ref.sourceId)
+      ))
+    return
+  }
+
+  const _exhaustive: never = ref
+  throw new Error(`Unhandled manga source ref: ${JSON.stringify(_exhaustive)}`)
 }
 
 export async function findHighestPrioritySourceId(

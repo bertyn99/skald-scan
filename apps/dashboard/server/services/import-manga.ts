@@ -5,14 +5,14 @@ import {
   normalizeMatchKey,
   parseLanguageList,
   pickOriginalTitle,
-  SourceId,
-  SyncStatus
+  SourceId
 } from '@skald-scan/shared'
 import { and, eq, isNotNull } from 'drizzle-orm'
 
 import { claimQueueJob, completeQueueJob, failQueueJob } from '../utils/storage'
 import type { ImportMangaQueueMessage } from '../utils/storage'
-import { canonicalCoverApiPath, isExternalCoverUrl, mirrorCoverToR2 } from '../utils/cover'
+import { canonicalCoverApiPath, mirrorCoverToR2 } from '../utils/cover'
+import { isExternalCoverUrl } from '../utils/media-ssrf'
 import { logger } from '../utils/logger'
 import { dispatchSyncQueueMessage, type SyncQueueRuntimeEnv } from '../utils/sync-queue'
 import { useDrizzle } from '../utils/drizzle'
@@ -22,12 +22,15 @@ import { markMangaSourceImportError } from './prepare-manga-import'
 import { invalidateCatalogListCache, invalidateEngagementCaches } from '../utils/nitro-cache'
 import { applyTaxonomyFromImport } from './popularity/taxonomy-write'
 import {
+  findMangaIdByCanonicalMatchKey
+} from '../queries/manga'
+import { findSourceRowOnManga } from '../queries/sources'
+import {
   ensureMangaReadyForImport,
-  findMangaIdByCanonicalMatchKey,
-  findSourceRowOnManga,
   mergeImportStubIntoOwner,
   resolveImportMangaId
 } from './resolve-manga-import'
+import { sourceSyncPhasePatch } from '../utils/source-sync-phase'
 
 export async function handleImportManga(
   message: ImportMangaQueueMessage,
@@ -127,7 +130,7 @@ export async function handleImportManga(
       }
     } else if (!didMerge) {
       const finalSourceRow = await findSourceRowOnManga(db, mangaId, message.sourceId)
-      const isPrimarySource = finalSourceRow !== undefined || isPreparedImport
+      const isPrimarySource = Boolean(finalSourceRow) || isPreparedImport
 
       await db.update(manga)
         .set({
@@ -182,7 +185,7 @@ export async function handleImportManga(
         perLocaleTitles: JSON.stringify(sourceManga.translations.titles),
         syncPriority: isNewManga && !didMerge ? 0 : null,
         autoSyncEnabled: true,
-        syncStatus: SyncStatus.Syncing,
+        ...sourceSyncPhasePatch({ phase: 'syncing' }),
         languages: languagesJson
       })
     } else {
@@ -194,8 +197,7 @@ export async function handleImportManga(
           originalLang,
           matchKey,
           perLocaleTitles: JSON.stringify(sourceManga.translations.titles),
-          syncStatus: SyncStatus.Syncing,
-          lastError: null,
+          ...sourceSyncPhasePatch({ phase: 'syncing' }),
           languages: languagesJson
         })
         .where(and(

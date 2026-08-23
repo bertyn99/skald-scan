@@ -1,8 +1,10 @@
-import { SyncStatus } from '@skald-scan/shared'
 import { createError, defineEventHandler } from 'h3'
 
 import { softDeleteMangaIds } from '../../../queries/manga'
-import { updateSourceRowById } from '../../../queries/sources'
+import {
+  markSourceSyncing,
+  restoreSourceSyncPhase
+} from '../../../utils/source-sync-phase'
 import {
   getDatabaseFromEvent,
   getPrimarySourceRow,
@@ -14,6 +16,7 @@ import {
 } from '../../../utils/storage'
 import { logger } from '../../../utils/logger'
 import { dispatchSyncQueueMessage, getSyncQueueRuntimeEnvFromEvent } from '../../../utils/sync-queue'
+import { invalidateCatalogListCache, invalidateEngagementCaches } from '../../../utils/nitro-cache'
 
 type BulkBody = {
   action?: 'delete' | 'sync'
@@ -41,6 +44,8 @@ export default defineEventHandler(async (event) => {
     const storage = getStorageFromEvent(event)
     const dbBinding = getDatabaseFromEvent(event)
     const { chapterIds } = await softDeleteMangaChapters({ STORAGE: storage, DB: dbBinding }, mangaIds)
+    await invalidateCatalogListCache()
+    await invalidateEngagementCaches()
 
     return { action, count: mangaIds.length, chaptersRemoved: chapterIds.length }
   }
@@ -55,7 +60,7 @@ export default defineEventHandler(async (event) => {
 
       const jobId = crypto.randomUUID()
       const oldSyncStatus = sourceRow.syncStatus
-      await updateSourceRowById(db, sourceRow.id, { syncStatus: SyncStatus.Syncing })
+      await markSourceSyncing(db, { sourceRowId: sourceRow.id })
       try {
         await dispatchSyncQueueMessage(
           getSyncQueueRuntimeEnvFromEvent(event),
@@ -72,7 +77,7 @@ export default defineEventHandler(async (event) => {
           mangaId,
           error: error instanceof Error ? error.message : String(error)
         })
-        await updateSourceRowById(db, sourceRow.id, { syncStatus: oldSyncStatus })
+        await restoreSourceSyncPhase(db, { sourceRowId: sourceRow.id }, oldSyncStatus)
         throw createError({ statusCode: 500, statusMessage: `Failed to queue sync for ${mangaId}` })
       }
       queued++

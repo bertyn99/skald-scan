@@ -1,27 +1,11 @@
-function isAbsoluteCoverUrl(coverUrl: string): boolean {
-  return coverUrl.startsWith('http://')
-    || coverUrl.startsWith('https://')
-    || coverUrl.startsWith('//')
+import { coverUrl, externalPreviewUrl } from '@skald-scan/shared'
+
+export function externalCoverProxyUrl(coverUrlValue?: string | null): string | null {
+  return externalPreviewUrl(coverUrlValue)
 }
 
-export function externalCoverProxyUrl(coverUrl?: string | null): string | null {
-  if (!coverUrl) {
-    return null
-  }
-
-  const trimmed = coverUrl.trim()
-  if (!trimmed || !isAbsoluteCoverUrl(trimmed)) {
-    return null
-  }
-
-  return `/api/cover/external?url=${encodeURIComponent(trimmed)}`
-}
-
-export function mangaCoverUrl(mangaId: string, coverUrl?: string | null): string | null {
-  if (!coverUrl) {
-    return null
-  }
-  return `/api/manga/${mangaId}/cover`
+export function mangaCoverUrl(mangaId: string, storedCoverUrl?: string | null): string | null {
+  return coverUrl(mangaId, storedCoverUrl)
 }
 
 export async function uploadMangaCover(mangaId: string, file: File): Promise<string> {

@@ -137,6 +137,7 @@ definePageMeta({ layout: 'admin', middleware: 'admin' })
 useHead({ title: 'Import — Skald Scan Dashboard' })
 
 const toast = useToast()
+const mangaOps = useMangaOps()
 
 const query = ref('')
 const importLanguages = ref<string[]>([])
@@ -174,11 +175,7 @@ async function doSearch() {
   resetPagination()
 
   try {
-    const response = await $fetch<SourceSearchResponse>('/api/sources/search', {
-      params: { q },
-      // Server budgets ~8s search + ~12s enrichment; keep headroom for slow networks.
-      timeout: 45_000
-    })
+    const response = await mangaOps.searchSources<SourceSearchResponse>(q)
     results.value = response.batches
     groups.value = response.groups
   } catch (err) {
@@ -222,32 +219,44 @@ onUnmounted(() => {
 })
 
 async function pollImportStatus(jobId: string, title: string, libraryMangaId: string) {
-  const maxAttempts = 120
   let resolvedMangaId = libraryMangaId
-  for (let attempt = 0; attempt < maxAttempts; attempt++) {
-    await new Promise(resolve => setTimeout(resolve, 2000))
-    if (pollingCancelled) return
-    const status = await $fetch<{
-      status: string
-      mangaId?: string
-      error?: string
-    }>(`/api/import/status/${jobId}`)
 
-    resolvedMangaId = status.mangaId ?? libraryMangaId
-    const libraryLink = `/library/${resolvedMangaId}`
-
-    if (status.status === 'queued' || status.status === 'processing') {
-      importStatus.value = {
-        title,
-        message: `Syncing chapters and pages… (${status.status})`,
-        error: false,
-        progress: true,
-        libraryLink
+  const { snapshot, timedOut } = await mangaOps.waitForImport(jobId, {
+    shouldContinue: () => !pollingCancelled,
+    onSnapshot: (status) => {
+      resolvedMangaId = status.mangaId ?? resolvedMangaId
+      const libraryLink = `/library/${resolvedMangaId}`
+      if (status.status === 'queued' || status.status === 'processing') {
+        importStatus.value = {
+          title,
+          message: `Syncing chapters and pages… (${status.status})`,
+          error: false,
+          progress: true,
+          libraryLink
+        }
       }
-      continue
     }
+  })
 
-    if (status.status === 'completed') {
+  if (pollingCancelled) return
+
+  const libraryLink = `/library/${resolvedMangaId}`
+
+  if (timedOut) {
+    importStatus.value = {
+      title: `${title} — Still syncing`,
+      message: 'Chapter downloads are still running. Open the manga to check progress.',
+      error: false,
+      progress: false,
+      libraryLink
+    }
+    return
+  }
+
+  if (!snapshot) return
+
+  switch (snapshot.status) {
+    case 'completed':
       importStatus.value = {
         title,
         message: 'Metadata sync complete. Chapter downloads may still be running.',
@@ -262,30 +271,28 @@ async function pollImportStatus(jobId: string, title: string, libraryMangaId: st
         icon: 'i-lucide-check-circle'
       })
       return
+    case 'failed':
+      importStatus.value = {
+        title: `${title} — Sync failed`,
+        message: snapshot.error ?? 'Background sync failed',
+        error: true,
+        progress: false,
+        libraryLink
+      }
+      toast.add({
+        title: 'Background sync failed',
+        description: snapshot.error ?? 'The manga is in your library, but chapter sync failed.',
+        color: 'error',
+        icon: 'i-lucide-alert-circle'
+      })
+      return
+    case 'queued':
+    case 'processing':
+      return
+    default: {
+      const _exhaustive: never = snapshot.status
+      throw new Error(`Unhandled import status: ${String(_exhaustive)}`)
     }
-
-    importStatus.value = {
-      title: `${title} — Sync failed`,
-      message: status.error ?? 'Background sync failed',
-      error: true,
-      progress: false,
-      libraryLink
-    }
-    toast.add({
-      title: 'Background sync failed',
-      description: status.error ?? 'The manga is in your library, but chapter sync failed.',
-      color: 'error',
-      icon: 'i-lucide-alert-circle'
-    })
-    return
-  }
-
-  importStatus.value = {
-    title: `${title} — Still syncing`,
-    message: 'Chapter downloads are still running. Open the manga to check progress.',
-    error: false,
-    progress: false,
-    libraryLink: `/library/${resolvedMangaId}`
   }
 }
 
@@ -297,16 +304,13 @@ async function triggerImport(
   importStatus.value = { title: manga.title, message: 'Adding to library...', error: false, progress: true }
 
   try {
-    const response = await $fetch<SourceImportResponse>('/api/sources/import', {
-      method: 'POST',
-      body: {
-        sourceId,
-        sourceMangaId: manga.id,
-        title: manga.title,
-        coverUrl: manga.coverUrl,
-        status: manga.status,
-        ...(importLanguages.value.length > 0 ? { languages: importLanguages.value } : {})
-      }
+    const response = await mangaOps.importFromSource<SourceImportResponse>({
+      sourceId,
+      sourceMangaId: manga.id,
+      title: manga.title,
+      coverUrl: manga.coverUrl,
+      status: manga.status,
+      languages: importLanguages.value
     })
 
     importStatus.value = {

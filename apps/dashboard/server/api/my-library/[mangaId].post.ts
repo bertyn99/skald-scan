@@ -3,7 +3,7 @@ import { createError, defineEventHandler } from 'h3'
 import { addMangaToCollection, ensureUserLibraryCollection } from '../../queries/library'
 import { invalidateEngagementCaches } from '../../utils/nitro-cache'
 import { recomputeMangaPopularity } from '../../services/popularity/recompute-manga'
-import { assertEngageableManga } from '../../utils/engageable-manga'
+import { assertEngageableManga } from '../../utils/catalog-visibility'
 import { useDrizzle, readEventParam, requireAuthenticatedSession } from '../../utils/storage'
 
 export default defineEventHandler(async (event) => {

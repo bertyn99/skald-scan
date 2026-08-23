@@ -1,3 +1,4 @@
+import { pageUrl } from '@skald-scan/shared'
 import {
   createError,
   defineEventHandler,
@@ -29,7 +30,6 @@ export default defineEventHandler(async (event) => {
   const dashboardUrl = config.public.dashboardUrl as string
   const query = getQuery(event)
 
-  // Forward only allowlisted media CDN params (IPX-style).
   const searchParams = new URLSearchParams()
   for (const key of ['w', 'q', 'f', 'fit'] as const) {
     const value = query[key]
@@ -37,7 +37,13 @@ export default defineEventHandler(async (event) => {
     searchParams.set(key, Array.isArray(value) ? String(value[0]) : String(value))
   }
   const qs = searchParams.toString()
-  const target = `${dashboardUrl}/api/manga/${mangaId}/chapters/${chapterId}/pages/${pageNumber}${qs ? `?${qs}` : ''}`
+  const path = pageUrl({
+    mangaId,
+    chapterId,
+    page: pageNumber,
+    via: 'dashboard'
+  })
+  const target = `${dashboardUrl}${path}${qs ? `?${qs}` : ''}`
 
   return proxyRequest(event, target)
 })
