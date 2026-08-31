@@ -33,7 +33,7 @@
     "tailwindcss": "^4.2.2",
     "vue": "3.5.41",
     "wasm-feature-detect": "^1.9.0",
-    "zod": "^4.3.6"
+    "zod": "^4.5.4"
   },
   "devDependencies": {
     "@alchemy.run/cloudflare-frameworks": "2.0.0-beta.72",
