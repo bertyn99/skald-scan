@@ -71,21 +71,17 @@ export async function replaceHomepageLayout(
     }))
   )
 
-  const deleteItems = db.delete(homepageSectionItems)
-  const deleteSections = db.delete(homepageSections)
-  const insertSections = db.insert(homepageSections).values(sectionRows)
-
+  // Alchemy local D1 (Miniflare fork) crashes on batch: #txn does
+  // query.sql.replace without the Zod parse upstream Miniflare uses, so a
+  // missing `sql` field 500s. Sequential writes work locally; D1 batch is
+  // still the right API on production Cloudflare. See Alchemy D1.worker.ts
+  // and Drizzle sqlite batch docs.
+  await db.delete(homepageSectionItems)
+  await db.delete(homepageSections)
+  await db.insert(homepageSections).values(sectionRows)
   if (itemRows.length > 0) {
-    await db.batch([
-      deleteItems,
-      deleteSections,
-      insertSections,
-      db.insert(homepageSectionItems).values(itemRows)
-    ])
-    return
+    await db.insert(homepageSectionItems).values(itemRows)
   }
-
-  await db.batch([deleteItems, deleteSections, insertSections])
 }
 
 export async function listHomepageItemsForSection(
