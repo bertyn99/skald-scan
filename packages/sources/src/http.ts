@@ -18,6 +18,18 @@
 import { ofetch, type $Fetch, type FetchResponse as OfetchResponse } from 'ofetch'
 import { SourceError } from './types'
 
+/**
+ * Invoke `fetch` as a free function.
+ *
+ * Cloudflare Workers host `fetch` throws `Illegal invocation` when called as a
+ * method on an unrelated object (`this.fetchFn(url)`). Wrapping keeps `this`
+ * from leaking into the runtime fetch, including injected test doubles that
+ * mimic that host check.
+ */
+export function asFreeFetch(fetchImpl: typeof fetch): typeof fetch {
+  return ((input: RequestInfo | URL, init?: RequestInit) => fetchImpl(input, init)) as typeof fetch
+}
+
 // ─── Internal helpers ────────────────────────────────────────────────────
 
 function sleep(ms: number): Promise<void> {
@@ -119,7 +131,7 @@ export class HttpClient {
   private readonly rateLimiters: Map<string, RateLimiter> = new Map()
 
   constructor(options: HttpClientOptions = {}) {
-    this.fetchFn = options.fetch ?? fetch
+    this.fetchFn = asFreeFetch(options.fetch ?? globalThis.fetch)
     this.timeoutMs = options.timeoutMs ?? 15_000
     this.defaultHeaders = options.headers ?? {}
     this.maxRetries = options.retry ?? 2

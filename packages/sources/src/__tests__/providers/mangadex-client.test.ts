@@ -268,4 +268,19 @@ describe('MangaDexClient', () => {
     )
     expect(parsed.searchParams.get('includeUnavailable')).toBe('1')
   })
+
+  it('does not call fetch as a method (Workers Illegal invocation)', async () => {
+    async function workersFetch(this: unknown, _input: RequestInfo | URL, _init?: RequestInit) {
+      if (this !== undefined && this !== null && this !== globalThis) {
+        throw new TypeError(
+          'Illegal invocation: function called with incorrect `this` reference. See https://developers.cloudflare.com/workers/observability/errors/#illegal-invocation-errors for details.'
+        )
+      }
+      return jsonResponse({ ...okCollection })
+    }
+
+    const client = new MangaDexClient({ fetch: workersFetch as unknown as typeof fetch })
+    const result = await client.searchManga('psyren')
+    expect(result.result).toBe('ok')
+  })
 })

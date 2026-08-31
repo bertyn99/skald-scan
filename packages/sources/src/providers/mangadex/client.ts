@@ -1,4 +1,6 @@
 import { safeParse } from 'valibot'
+
+import { asFreeFetch } from '../../http'
 import { SearchResponseSchema, EntityResponseSchema, AtHomeResponseSchema } from './schema'
 
 import type {
@@ -93,7 +95,7 @@ export class MangaDexClient {
       '',
     )
     this.userAgent = options.userAgent ?? DEFAULT_MANGADEX_USER_AGENT
-    this.fetchFn = options.fetch ?? fetch
+    this.fetchFn = asFreeFetch(options.fetch ?? globalThis.fetch)
     this.maxRetries = options.maxRetries ?? 3
     this.timeoutMs = options.timeoutMs ?? 30_000
     this.baseBackoffMs = options.baseBackoffMs ?? 500

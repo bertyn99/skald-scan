@@ -28,6 +28,21 @@ function createFailingFetch(): typeof fetch {
   }) as unknown as typeof fetch
 }
 
+/**
+ * Cloudflare Workers host `fetch` throws if invoked as a method on an
+ * unrelated object (`this.fetchFn(url)` → Illegal invocation).
+ */
+function createWorkersHostFetch(handler: typeof fetch): typeof fetch {
+  return function workersFetch(this: unknown, input: RequestInfo | URL, init?: RequestInit) {
+    if (this !== undefined && this !== null && this !== globalThis) {
+      throw new TypeError(
+        'Illegal invocation: function called with incorrect `this` reference. See https://developers.cloudflare.com/workers/observability/errors/#illegal-invocation-errors for details.'
+      )
+    }
+    return handler(input, init)
+  } as typeof fetch
+}
+
 // ─── HttpClient constructor ───────────────────────────────────────────────
 
 describe('HttpClient', () => {
@@ -94,6 +109,20 @@ describe('HttpClient', () => {
         code: 'UPSTREAM_ERROR',
       })
     })
+
+    it('does not call fetch as a method (Workers Illegal invocation)', async () => {
+      const mockFetch = createWorkersHostFetch(createMockFetch({
+        'https://www.mangahere.cc/manga/psyren/v03/c019/chapterfun.ashx': {
+          body: 'ok',
+          status: 200
+        }
+      }))
+      const client = new HttpClient({ fetch: mockFetch })
+      const url = 'https://www.mangahere.cc/manga/psyren/v03/c019/chapterfun.ashx'
+      const response = await client.request(url)
+      expect(response.ok).toBe(true)
+      expect(await response.text()).toBe('ok')
+    })
   })
 
   // ─── get() ─────────────────────────────────────────────────────────────
@@ -125,6 +154,15 @@ describe('HttpClient', () => {
     it('wraps network errors in SourceError', async () => {
       const client = new HttpClient({ fetch: createFailingFetch() })
       await expect(client.get('https://example.com')).rejects.toThrow(SourceError)
+    })
+
+    it('does not call fetch as a method (Workers Illegal invocation)', async () => {
+      const mockFetch = createWorkersHostFetch(createMockFetch({
+        'https://example.com/page': { body: 'plain text', status: 200 }
+      }))
+      const client = new HttpClient({ fetch: mockFetch })
+      const response = await client.get('https://example.com/page', { responseType: 'text' })
+      expect(response._data).toBe('plain text')
     })
   })
 })
