@@ -49,8 +49,20 @@ export enum Language {
 }
 
 // Languages mirrored by default when none are configured per-manga.
-// Used by sync-chapters and import-manga. Persisted as JSON on mangaDexSync.
+// Used by sync-chapters when `manga_sources.languages` is NULL.
 export const DEFAULT_LANGUAGES: string[] = [Language.En, Language.Fr, Language.Es, Language.Pt]
+
+/**
+ * First import: English, unless the source only publishes one locale
+ * (JapScan → fr, Olympus → es). Extra languages are added later on the title.
+ */
+export function firstImportLanguages(sourceDefaultLanguages: readonly string[]): string[] {
+  if (sourceDefaultLanguages.length === 1) {
+    const only = sourceDefaultLanguages[0]
+    if (only && isLanguageCode(only)) return [only]
+  }
+  return [Language.En]
+}
 
 export function isLanguageCode(value: unknown): value is string {
   return typeof value === 'string' && (Object.values(Language) as string[]).includes(value)
@@ -180,3 +192,35 @@ export const DISCOVER_GENRE_RAIL_ORDER = [
 
 /** Per-user collection auto-created for Library (starred) manga in the reader. */
 export const LIBRARY_COLLECTION_NAME = 'Library' as const
+
+export const HomepageSectionType = {
+  Featured: 'featured',
+  ContinueReading: 'continue_reading',
+  CuratedRail: 'curated_rail',
+  AlgoPopular: 'algo_popular',
+  AlgoRising: 'algo_rising',
+  AlgoGenres: 'algo_genres'
+} as const
+
+export type HomepageSectionType = (typeof HomepageSectionType)[keyof typeof HomepageSectionType]
+
+export type HomepageSectionDefinition = {
+  id: string
+  type: HomepageSectionType
+  overline: string
+  title: string
+  enabled: boolean
+  sortOrder: number
+}
+
+export const DEFAULT_HOMEPAGE_SECTIONS: readonly HomepageSectionDefinition[] = [
+  { id: 'featured', type: HomepageSectionType.Featured, overline: 'Featured', title: 'Start here', enabled: true, sortOrder: 0 },
+  { id: 'continue_reading', type: HomepageSectionType.ContinueReading, overline: 'Resume', title: 'Continue Reading', enabled: true, sortOrder: 1 },
+  { id: 'staff_picks', type: HomepageSectionType.CuratedRail, overline: 'Editorial', title: 'Staff Picks', enabled: true, sortOrder: 2 },
+  { id: 'popular', type: HomepageSectionType.AlgoPopular, overline: 'Trending', title: 'Popular This Week', enabled: true, sortOrder: 3 },
+  { id: 'rising', type: HomepageSectionType.AlgoRising, overline: 'Rising', title: 'On the Rise', enabled: true, sortOrder: 4 },
+  { id: 'genres', type: HomepageSectionType.AlgoGenres, overline: 'Browse', title: 'Genres', enabled: true, sortOrder: 5 }
+]
+
+export const HOMEPAGE_FEATURED_MAX = 1
+export const HOMEPAGE_CURATED_RAIL_MAX = 24

@@ -39,6 +39,12 @@ vi.mock('../utils/nitro-cache', () => ({
   invalidateCatalogListCache: vi.fn().mockResolvedValue(undefined)
 }))
 
+vi.mock('../utils/import-languages', () => ({
+  resolveFirstImportLanguages: vi.fn((sourceId: string) => (
+    sourceId === 'japscan' ? ['fr'] : sourceId === 'olympusxyz' ? ['es'] : ['en']
+  ))
+}))
+
 vi.mock('drizzle-orm/d1', () => ({
   drizzle: vi.fn().mockReturnValue({
     insert: mockInsert,
@@ -92,6 +98,40 @@ describe('prepareMangaImport', () => {
     expect(result.created).toBe(true)
     expect(result.mangaId).toEqual(expect.any(String))
     expect(mockInsert).toHaveBeenCalledTimes(2)
+  })
+
+  it('persists English-only languages on first MangaDex import', async () => {
+    const values = vi.fn().mockResolvedValue(undefined)
+    mockInsert.mockReturnValue({ values })
+
+    await prepareMangaImport(db, {
+      sourceId: 'mangadex',
+      sourceMangaId: 'md-1',
+      title: 'Blue Lock'
+    })
+
+    const sourceValues = values.mock.calls
+      .map(call => call[0] as Record<string, unknown>)
+      .find(row => row && 'languages' in row)
+
+    expect(sourceValues?.languages).toBe(JSON.stringify(['en']))
+  })
+
+  it('persists the source locale on first JapScan import', async () => {
+    const values = vi.fn().mockResolvedValue(undefined)
+    mockInsert.mockReturnValue({ values })
+
+    await prepareMangaImport(db, {
+      sourceId: 'japscan',
+      sourceMangaId: 'js-1',
+      title: 'One Piece'
+    })
+
+    const sourceValues = values.mock.calls
+      .map(call => call[0] as Record<string, unknown>)
+      .find(row => row && 'languages' in row)
+
+    expect(sourceValues?.languages).toBe(JSON.stringify(['fr']))
   })
 
   it('reuses an existing MangaDex manga row without creating a duplicate source', async () => {

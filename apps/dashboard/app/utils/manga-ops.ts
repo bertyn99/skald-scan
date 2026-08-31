@@ -44,8 +44,8 @@ export type FallbackSnapshot = {
 }
 
 export type SyncRangeInput
-  = { sourceId: string, chapterIds: string[] }
-    | { sourceId: string, fromChapter: number, toChapter: number }
+  = { sourceId: string, chapterIds: string[], language?: string }
+    | { sourceId: string, fromChapter: number, toChapter: number, language?: string }
 
 export type MangaMetadataInput = {
   title: string

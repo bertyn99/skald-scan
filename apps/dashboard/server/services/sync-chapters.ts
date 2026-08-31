@@ -13,6 +13,7 @@ import { markSourceError, markSourceIdle } from '../utils/source-sync-phase'
 import { type SyncQueueRuntimeEnv } from '../utils/sync-queue'
 import { admitDownloadWave } from '../utils/download-wave'
 import { useDrizzle } from '../utils/drizzle'
+import { selectPreferredSourceChaptersBySlot } from '../utils/chapter-dedupe'
 import { chapterSlotKey, decideChapterSlot } from '../utils/chapter-slot'
 import { QueueRetryAfterError } from '../utils/queue-errors'
 import {
@@ -115,9 +116,11 @@ export async function handleSyncChapters(
         .map(c => c.sourceChapterId as string)
     )
 
+    // One listing row per number+language (MangaDex returns many scanlation groups).
     // Covered = already have a usable row for this number+lang from any source.
     // Secondary source syncs must not clone Available/Processing chapters.
-    const newSourceChapters = allChapters.filter((ch) => {
+    const preferredChapters = selectPreferredSourceChaptersBySlot(allChapters)
+    const newSourceChapters = preferredChapters.filter((ch) => {
       if (existingIds.has(ch.id)) return false
       const key = chapterSlotKey(ch.chapterNumber, ch.language)
       const occupants = existingForManga
@@ -150,10 +153,10 @@ export async function handleSyncChapters(
         mangaId: message.mangaId,
         title: normalizeChapterTitle(ch.chapterNumber, ch.title),
         chapterNumber: ch.chapterNumber,
-        language: ch.language,
-        pagesCount: ch.pagesCount,
+        language: ch.language ?? 'en',
+        pagesCount: ch.pagesCount ?? 0,
         status: ch.isUnavailable ? ChapterStatus.Unavailable : ChapterStatus.Pending,
-        scanlator: ch.scanlatorId,
+        scanlator: ch.scanlatorId ?? null,
         sourceId: message.sourceId,
         sourceChapterId: ch.id,
         sortOrder: index

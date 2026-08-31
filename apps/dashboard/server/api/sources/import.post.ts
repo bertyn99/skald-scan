@@ -3,8 +3,9 @@ import { parseLanguageList } from '@skald-scan/shared'
 import { createError, defineEventHandler } from 'h3'
 
 import { markMangaSourceImportError, prepareMangaImport } from '../../services/prepare-manga-import'
-import { readEventBody, requireAdminRole, useDrizzle } from '../../utils/storage'
+import { resolveFirstImportLanguages } from '../../utils/import-languages'
 import { logger } from '../../utils/logger'
+import { readEventBody, requireAdminRole, useDrizzle } from '../../utils/storage'
 import { dispatchSyncQueueMessage, getSyncQueueRuntimeEnvFromEvent } from '../../utils/sync-queue'
 
 export default defineEventHandler(async (event): Promise<ImportMangaResponse> => {
@@ -21,7 +22,7 @@ export default defineEventHandler(async (event): Promise<ImportMangaResponse> =>
 
   const languages = body.languages && body.languages.length > 0
     ? parseLanguageList(body.languages)
-    : undefined
+    : resolveFirstImportLanguages(body.sourceId)
 
   const db = useDrizzle(event)
   const { mangaId: libraryMangaId } = await prepareMangaImport(db, {
@@ -44,7 +45,7 @@ export default defineEventHandler(async (event): Promise<ImportMangaResponse> =>
         sourceId: body.sourceId,
         sourceMangaId: body.sourceMangaId,
         libraryMangaId,
-        ...(languages ? { languages } : {})
+        languages
       }
     )
   } catch (error) {

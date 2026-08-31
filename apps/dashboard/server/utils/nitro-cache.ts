@@ -24,6 +24,11 @@ export function buildCatalogListCacheKey(
 export const CATALOG_LIST_CACHE_TTL_SECONDS = 120
 export const CATALOG_POPULAR_TTL_SECONDS = 60
 export const DISCOVER_CACHE_TTL_SECONDS = 120
+export const HOME_CACHE_TTL_SECONDS = 60
+
+export function buildHomeCacheKey(lang: string): string {
+  return `home:feed:v1:${lang}`
+}
 
 export async function getCatalogScoresGen(): Promise<number> {
   const storage = useStorage('cache')
@@ -41,9 +46,16 @@ export async function bumpCatalogScoresGen(): Promise<number> {
 
 export async function invalidateDiscoverCache(): Promise<void> {
   const storage = useStorage('cache')
-  const keys = await storage.getKeys('discover:feed:v1:')
-  await Promise.all(keys.map(key => storage.removeItem(key)))
+  const discoverKeys = await storage.getKeys('discover:feed:v1:')
+  const homeKeys = await storage.getKeys('home:feed:v1:')
+  await Promise.all([...discoverKeys, ...homeKeys].map(key => storage.removeItem(key)))
   await bumpCatalogScoresGen()
+}
+
+export async function invalidateHomeCache(): Promise<void> {
+  const storage = useStorage('cache')
+  const keys = await storage.getKeys('home:feed:v1:')
+  await Promise.all(keys.map(key => storage.removeItem(key)))
 }
 
 export async function invalidateCatalogSortKeys(sorts: string[]): Promise<void> {
@@ -94,6 +106,18 @@ export async function setCachedDiscover<T>(
   key: string,
   value: T,
   ttl = DISCOVER_CACHE_TTL_SECONDS
+): Promise<void> {
+  await useStorage('cache').setItem(key, value as StorageValue, { ttl })
+}
+
+export async function getCachedHome<T>(key: string): Promise<T | null> {
+  return useStorage('cache').getItem<T>(key)
+}
+
+export async function setCachedHome<T>(
+  key: string,
+  value: T,
+  ttl = HOME_CACHE_TTL_SECONDS
 ): Promise<void> {
   await useStorage('cache').setItem(key, value as StorageValue, { ttl })
 }

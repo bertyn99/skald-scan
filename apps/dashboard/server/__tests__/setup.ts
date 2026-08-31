@@ -16,5 +16,11 @@ vi.mock('../utils/nitro-cache', () => ({
   setCachedCatalogList: vi.fn().mockResolvedValue(undefined),
   invalidateCatalogListCache: vi.fn().mockResolvedValue(undefined),
   invalidateEngagementCaches: vi.fn().mockResolvedValue(undefined),
-  getCatalogScoresGen: vi.fn().mockResolvedValue(0)
+  getCatalogScoresGen: vi.fn().mockResolvedValue(0),
+  buildHomeCacheKey: (lang: string) => `home:feed:v1:${lang}`,
+  HOME_CACHE_TTL_SECONDS: 60,
+  getCachedHome: vi.fn().mockResolvedValue(null),
+  setCachedHome: vi.fn().mockResolvedValue(undefined),
+  invalidateHomeCache: vi.fn().mockResolvedValue(undefined),
+  invalidateDiscoverCache: vi.fn().mockResolvedValue(undefined)
 }))

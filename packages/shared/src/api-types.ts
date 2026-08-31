@@ -1,4 +1,10 @@
-import type { MangaStatus, ChapterStatus, Language, SyncStatus } from './constants';
+import type {
+  ChapterStatus,
+  HomepageSectionDefinition,
+  Language,
+  MangaStatus,
+  SyncStatus
+} from './constants';
 
 // GET /api/manga
 export interface MangaListResponse {
@@ -180,4 +186,67 @@ export interface UserProfileResponse {
 // PUT /api/users/me/preferences
 export interface UpdatePreferencesRequest {
   language?: string;
+}
+
+export type HomeFeaturedSection = {
+  type: 'featured'
+  id: string
+  overline: string
+  title: string
+  manga: MangaListItem | null
+  description: string | null
+}
+
+export type HomeContinueSection = {
+  type: 'continue_reading'
+  id: string
+  overline: string
+  title: string
+}
+
+export type HomeRailSection = {
+  type: 'curated_rail' | 'algo_popular' | 'algo_rising'
+  id: string
+  overline: string
+  title: string
+  manga: MangaListItem[]
+}
+
+export type HomeGenresSection = {
+  type: 'algo_genres'
+  id: string
+  overline: string
+  title: string
+  rails: DiscoverResponse['byCategory']
+}
+
+export type HomeSection =
+  | HomeFeaturedSection
+  | HomeContinueSection
+  | HomeRailSection
+  | HomeGenresSection
+
+export interface HomeResponse {
+  sections: HomeSection[]
+  resolvedLanguage: string
+  generatedAt: number
+}
+
+export type HomepageAdminManga = {
+  id: string
+  title: string
+  coverUrl: string | null
+}
+
+export type HomepageAdminSection = HomepageSectionDefinition & {
+  mangaIds: string[]
+  manga: HomepageAdminManga[]
+}
+
+export interface HomepageAdminResponse {
+  sections: HomepageAdminSection[]
+}
+
+export interface HomepageAdminPutRequest {
+  sections: Array<HomepageSectionDefinition & { mangaIds: string[] }>
 }

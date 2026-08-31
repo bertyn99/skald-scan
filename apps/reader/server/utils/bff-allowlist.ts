@@ -15,6 +15,7 @@ const RULES: readonly BffRule[] = [
   { methods: ALL, pattern: /^\/api\/auth(?:\/|$)/ },
   { methods: READ, pattern: /^\/api\/health$/ },
   { methods: READ, pattern: /^\/api\/discover$/ },
+  { methods: READ, pattern: /^\/api\/home$/ },
   { methods: READ, pattern: /^\/api\/cover\/external$/ },
   { methods: READ, pattern: /^\/api\/manga$/ },
   { methods: READ, pattern: /^\/api\/manga\/genres$/ },

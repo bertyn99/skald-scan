@@ -1,4 +1,3 @@
-import type { BatchItem } from 'drizzle-orm/batch'
 import {
   collectionManga,
   collections,
@@ -137,19 +136,21 @@ function countFromBatchRow(row: { count: number } | undefined): number {
   return Number(row?.count ?? 0)
 }
 
-/** Recount lifetime likes/library/overlap in one D1 batch. */
+/** Recount lifetime likes/library/overlap (parallel selects; avoid D1 batch quirks). */
 export async function countEngagementCounters(
   db: DrizzleD1Database,
   mangaId: string
 ): Promise<EngagementCounters> {
-  const [likeRow, libraryRow, overlapRow] = await db.batch([
+  const [likeRow, libraryRow, overlapRow] = await Promise.all([
     db.select({ count: sql<number>`count(*)` })
       .from(mangaLikes)
-      .where(eq(mangaLikes.mangaId, mangaId)),
+      .where(eq(mangaLikes.mangaId, mangaId))
+      .get(),
     db.select({ count: sql<number>`count(*)` })
       .from(collectionManga)
       .innerJoin(collections, eq(collections.id, collectionManga.collectionId))
-      .where(and(eq(collectionManga.mangaId, mangaId), libraryCollectionFilter())),
+      .where(and(eq(collectionManga.mangaId, mangaId), libraryCollectionFilter()))
+      .get(),
     db.select({ count: sql<number>`count(distinct ${mangaLikes.userId})` })
       .from(mangaLikes)
       .innerJoin(collectionManga, eq(collectionManga.mangaId, mangaLikes.mangaId))
@@ -159,16 +160,17 @@ export async function countEngagementCounters(
         libraryCollectionFilter(),
         eq(collections.userId, mangaLikes.userId)
       ))
-  ] as unknown as [BatchItem<'sqlite'>, BatchItem<'sqlite'>, BatchItem<'sqlite'>])
+      .get()
+  ])
 
   return {
-    likes: countFromBatchRow((likeRow as { count: number }[])?.[0]),
-    libraryCount: countFromBatchRow((libraryRow as { count: number }[])?.[0]),
-    overlap: countFromBatchRow((overlapRow as { count: number }[])?.[0])
+    likes: countFromBatchRow(likeRow ?? undefined),
+    libraryCount: countFromBatchRow(libraryRow ?? undefined),
+    overlap: countFromBatchRow(overlapRow ?? undefined)
   }
 }
 
-/** Recount 7-day trending inputs in one D1 batch. */
+/** Recount 7-day trending inputs (parallel selects; avoid D1 batch quirks). */
 export async function countTrending7dForManga(
   db: DrizzleD1Database,
   mangaId: string,
@@ -176,10 +178,11 @@ export async function countTrending7dForManga(
 ): Promise<EngagementCounters> {
   const cutoff = new Date(nowMs - 7 * 86_400_000)
 
-  const [likeRow, libraryRow, overlapRow] = await db.batch([
+  const [likeRow, libraryRow, overlapRow] = await Promise.all([
     db.select({ count: sql<number>`count(*)` })
       .from(mangaLikes)
-      .where(and(eq(mangaLikes.mangaId, mangaId), gt(mangaLikes.createdAt, cutoff))),
+      .where(and(eq(mangaLikes.mangaId, mangaId), gt(mangaLikes.createdAt, cutoff)))
+      .get(),
     db.select({ count: sql<number>`count(*)` })
       .from(collectionManga)
       .innerJoin(collections, eq(collections.id, collectionManga.collectionId))
@@ -187,7 +190,8 @@ export async function countTrending7dForManga(
         eq(collectionManga.mangaId, mangaId),
         gt(collectionManga.addedAt, cutoff),
         libraryCollectionFilter()
-      )),
+      ))
+      .get(),
     db.select({ count: sql<number>`count(distinct ${mangaLikes.userId})` })
       .from(mangaLikes)
       .innerJoin(collectionManga, eq(collectionManga.mangaId, mangaLikes.mangaId))
@@ -198,12 +202,13 @@ export async function countTrending7dForManga(
         libraryCollectionFilter(),
         eq(collections.userId, mangaLikes.userId)
       ))
-  ] as unknown as [BatchItem<'sqlite'>, BatchItem<'sqlite'>, BatchItem<'sqlite'>])
+      .get()
+  ])
 
   return {
-    likes: countFromBatchRow((likeRow as { count: number }[])?.[0]),
-    libraryCount: countFromBatchRow((libraryRow as { count: number }[])?.[0]),
-    overlap: countFromBatchRow((overlapRow as { count: number }[])?.[0])
+    likes: countFromBatchRow(likeRow ?? undefined),
+    libraryCount: countFromBatchRow(libraryRow ?? undefined),
+    overlap: countFromBatchRow(overlapRow ?? undefined)
   }
 }
 

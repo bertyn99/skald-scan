@@ -22,6 +22,20 @@
           />
         </UFormField>
 
+        <UFormField
+          v-if="languageOptions.length > 0"
+          label="Language"
+        >
+          <USelectMenu
+            v-model="rangeLanguage"
+            :items="languageOptions"
+            value-key="value"
+            label-key="label"
+            placeholder="All enabled languages"
+            class="w-full"
+          />
+        </UFormField>
+
         <div class="grid grid-cols-2 gap-3">
           <UFormField label="From chapter">
             <UInput
@@ -78,6 +92,7 @@
 const props = defineProps<{
   mangaId: string
   sourceOptions: { label: string, value: string }[]
+  languageOptions?: { label: string, value: string }[]
 }>()
 
 const emit = defineEmits<{
@@ -88,11 +103,20 @@ const toast = useToast()
 const mangaOps = useMangaOps()
 
 const rangeSourceId = ref('')
+const rangeLanguage = ref<string | undefined>(undefined)
 const rangeFromChapter = ref(1)
 const rangeToChapter = ref(10)
 const rangeSyncing = ref(false)
 const rangeSyncResult = ref<{ queued: number, admitted: number } | null>(null)
 const rangeSyncError = ref<string | null>(null)
+
+const languageOptions = computed(() => props.languageOptions ?? [])
+
+watch(() => languageOptions.value, (opts) => {
+  if (!rangeLanguage.value && opts[0]) {
+    rangeLanguage.value = opts[0].value
+  }
+}, { immediate: true })
 
 async function syncRange() {
   if (!rangeSourceId.value || rangeFromChapter.value > rangeToChapter.value) return
@@ -103,7 +127,8 @@ async function syncRange() {
     const result = await mangaOps.syncRange(props.mangaId, {
       sourceId: rangeSourceId.value,
       fromChapter: rangeFromChapter.value,
-      toChapter: rangeToChapter.value
+      toChapter: rangeToChapter.value,
+      ...(rangeLanguage.value ? { language: rangeLanguage.value } : {})
     })
     rangeSyncResult.value = result
     toast.add({

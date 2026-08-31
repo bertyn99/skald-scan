@@ -235,7 +235,6 @@ async function pruneDuplicates() {
       </div>
       <div class="flex items-center gap-2">
         <UButton
-          v-if="sources.length > 1"
           size="sm"
           variant="outline"
           color="neutral"

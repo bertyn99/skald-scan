@@ -1,5 +1,4 @@
 import {
-  DEFAULT_LANGUAGES,
   manga,
   mangaSources,
   normalizeMatchKey,
@@ -18,6 +17,7 @@ import { dispatchSyncQueueMessage, type SyncQueueRuntimeEnv } from '../utils/syn
 import { useDrizzle } from '../utils/drizzle'
 import { refreshTranslationsFromSource } from '../utils/translations'
 import { getSources } from '../utils/sources'
+import { resolveFirstImportLanguages } from '../utils/import-languages'
 import { markMangaSourceImportError } from './prepare-manga-import'
 import { invalidateCatalogListCache, invalidateEngagementCaches } from '../utils/nitro-cache'
 import { applyTaxonomyFromImport } from './popularity/taxonomy-write'
@@ -41,7 +41,11 @@ export async function handleImportManga(
   }
 
   const db = useDrizzle(env.DB)
-  const languages = parseLanguageList(message.languages ?? DEFAULT_LANGUAGES)
+  const languages = parseLanguageList(
+    message.languages && message.languages.length > 0
+      ? message.languages
+      : resolveFirstImportLanguages(message.sourceId)
+  )
   let mangaId: string | null = message.libraryMangaId ?? null
   let didMerge = false
 

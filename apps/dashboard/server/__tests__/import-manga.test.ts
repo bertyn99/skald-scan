@@ -48,6 +48,10 @@ vi.mock('../utils/sources', () => ({
   }))
 }))
 
+vi.mock('../utils/import-languages', () => ({
+  resolveFirstImportLanguages: vi.fn(() => ['en'])
+}))
+
 vi.mock('../utils/sync-queue', () => ({
   dispatchSyncQueueMessage: mockDispatchSyncQueueMessage
 }))

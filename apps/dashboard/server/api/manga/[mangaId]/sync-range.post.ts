@@ -1,5 +1,6 @@
 import {
   ChapterStatus,
+  isLanguageCode,
   normalizeChapterTitle
 } from '@skald-scan/shared'
 import { createError, defineEventHandler } from 'h3'
@@ -30,6 +31,7 @@ import {
 import { getSyncQueueRuntimeEnvFromEvent } from '../../../utils/sync-queue'
 import { logger } from '../../../utils/logger'
 import { chapterSlotKey, decideChapterSlot } from '../../../utils/chapter-slot'
+import { selectPreferredSourceChaptersBySlot } from '../../../utils/chapter-dedupe'
 import { admitDownloadWave } from '../../../utils/download-wave'
 
 type ExistingChapter = ExistingChapterRow
@@ -58,12 +60,17 @@ export default defineEventHandler(async (event) => {
     toChapter?: number
     chapterNumbers?: number[]
     chapterIds?: string[]
+    language?: string
   }>(event)
 
   const sourceId = body?.sourceId
   if (!sourceId || typeof sourceId !== 'string') {
     throw createError({ statusCode: 400, statusMessage: 'sourceId is required' })
   }
+
+  const language = typeof body?.language === 'string' && isLanguageCode(body.language)
+    ? body.language.toLowerCase()
+    : null
 
   const selectedChapterIds = Array.isArray(body?.chapterIds)
     ? [...new Set(body.chapterIds.filter((id): id is string => typeof id === 'string' && id.length > 0))]
@@ -131,7 +138,7 @@ export default defineEventHandler(async (event) => {
   const chaptersResult = await getSources().listing({
     sourceId,
     listingId: sourceRow.sourceMangaId
-  }).chapters()
+  }).chapters(language ? { language } : undefined)
 
   type WorkItem = {
     existing: ExistingChapter | null
@@ -173,11 +180,14 @@ export default defineEventHandler(async (event) => {
     }
   } else {
     const selectedSet = selectedNumbers ? new Set(selectedNumbers) : null
-    const rangeChapters = chaptersResult.data.filter((ch) => {
-      if (ch.isUnavailable) return false
-      if (selectedSet) return selectedSet.has(ch.chapterNumber)
-      return ch.chapterNumber >= fromChapter && ch.chapterNumber <= toChapter
-    })
+    const rangeChapters = selectPreferredSourceChaptersBySlot(
+      chaptersResult.data.filter((ch) => {
+        if (ch.isUnavailable) return false
+        if (language && (ch.language ?? 'en').toLowerCase() !== language) return false
+        if (selectedSet) return selectedSet.has(ch.chapterNumber)
+        return ch.chapterNumber >= fromChapter && ch.chapterNumber <= toChapter
+      })
+    )
 
     if (rangeChapters.length > 50) {
       throw createError({ statusCode: 400, statusMessage: 'Range too large: max 50 chapters per sync' })

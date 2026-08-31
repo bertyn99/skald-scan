@@ -9,7 +9,6 @@
     <UPageBody class="space-y-6">
       <AdminImportPageSearchForm
         v-model:query="query"
-        v-model:import-languages="importLanguages"
         :searching="searching"
         @search="doSearch"
       />
@@ -140,7 +139,6 @@ const toast = useToast()
 const mangaOps = useMangaOps()
 
 const query = ref('')
-const importLanguages = ref<string[]>([])
 const lastQuery = ref('')
 const hasSearched = ref(false)
 const searching = ref(false)
@@ -309,8 +307,7 @@ async function triggerImport(
       sourceMangaId: manga.id,
       title: manga.title,
       coverUrl: manga.coverUrl,
-      status: manga.status,
-      languages: importLanguages.value
+      status: manga.status
     })
 
     importStatus.value = {

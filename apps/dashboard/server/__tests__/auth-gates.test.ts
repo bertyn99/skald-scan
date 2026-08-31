@@ -18,6 +18,8 @@ import importPost from '../api/sources/import.post'
 import adminStats from '../api/admin/stats/index.get'
 import adminUsers from '../api/admin/users/index.get'
 import rolePut from '../api/admin/users/[id]/role.put'
+import homepageGet from '../api/admin/homepage/index.get'
+import homepagePut from '../api/admin/homepage/index.put'
 
 vi.mock('../services/prepare-manga-import', () => ({
   prepareMangaImport: vi.fn().mockResolvedValue({ mangaId: 'lib-1', created: true }),
@@ -212,6 +214,36 @@ describe('auth gates', () => {
     it('allows admin to pass auth gate on PUT /api/admin/users/:id/role', async () => {
       const event = createAdminEvent({ params: { id: 'u1' }, body: { role: 'reader' } })
       await expectAdminPassesGate(() => rolePut(event))
+    })
+
+    it('rejects reader from GET /api/admin/homepage', async () => {
+      const event = createReaderEvent({})
+      await expectThrowWithStatus(403)(() => homepageGet(event))
+    })
+
+    it('rejects anonymous from GET /api/admin/homepage', async () => {
+      const event = createAnonymousEvent({})
+      await expectThrowWithStatus(401)(() => homepageGet(event))
+    })
+
+    it('allows admin to pass auth gate on GET /api/admin/homepage', async () => {
+      const event = createAdminEvent({})
+      await expectAdminPassesGate(() => homepageGet(event))
+    })
+
+    it('rejects reader from PUT /api/admin/homepage', async () => {
+      const event = createReaderEvent({ body: { sections: [] } })
+      await expectThrowWithStatus(403)(() => homepagePut(event))
+    })
+
+    it('rejects anonymous from PUT /api/admin/homepage', async () => {
+      const event = createAnonymousEvent({ body: { sections: [] } })
+      await expectThrowWithStatus(401)(() => homepagePut(event))
+    })
+
+    it('allows admin to pass auth gate on PUT /api/admin/homepage', async () => {
+      const event = createAdminEvent({ body: { sections: [] } })
+      await expectAdminPassesGate(() => homepagePut(event))
     })
   })
 })

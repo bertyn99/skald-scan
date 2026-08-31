@@ -2,8 +2,8 @@
   <UEmpty
     v-if="chapters.length === 0"
     icon="i-lucide-list"
-    title="No chapters yet"
-    description="Chapters will appear here after import or upload."
+    :title="emptyTitle"
+    :description="emptyDescription"
     variant="subtle"
     size="sm"
   />
@@ -28,9 +28,14 @@ import { ChapterStatus, normalizeChapterTitle } from '@skald-scan/shared'
 import type { TableColumn } from '@nuxt/ui'
 import { h, resolveComponent } from 'vue'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   chapters: ChapterSummary[]
-}>()
+  emptyTitle?: string
+  emptyDescription?: string
+}>(), {
+  emptyTitle: 'No chapters yet',
+  emptyDescription: 'Chapters will appear here after import or upload.'
+})
 
 const emit = defineEmits<{
   preview: [chapterId: string]

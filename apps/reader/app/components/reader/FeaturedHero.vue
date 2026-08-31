@@ -10,6 +10,7 @@ const props = defineProps<{
   continueTo?: string
   detailsTo?: string
   continueLabel?: string
+  overline?: string
 }>()
 
 const displayCoverUrl = computed(() => mangaCoverUrl(props.mangaId, props.coverUrl))
@@ -36,7 +37,7 @@ const detailsHref = computed(() => props.detailsTo ?? `/manga/${props.mangaId}`)
 
       <div class="flex flex-col justify-center px-6 py-8 md:py-10 md:px-8 flex-1 max-w-3xl">
         <p class="font-mono text-xs text-primary uppercase tracking-[0.2em] mb-2">
-          Featured
+          {{ overline || 'Featured' }}
         </p>
         <div class="flex items-start gap-3 flex-wrap mb-2">
           <h2 class="font-display text-3xl md:text-4xl font-bold text-highlighted">

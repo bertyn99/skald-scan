@@ -1,7 +1,6 @@
 import { mangaTranslations } from '@skald-scan/shared'
 import type { SourceMangaTranslations } from '@skald-scan/sources'
 import { and, eq, inArray, not, sql } from 'drizzle-orm'
-import type { BatchItem } from 'drizzle-orm/batch'
 
 import type { DrizzleD1Database } from './drizzle'
 
@@ -36,11 +35,9 @@ export function buildTranslationRowsFromSource(
     .filter((r): r is NonNullable<typeof r> => r !== null)
 }
 
-// Atomic upsert of translations for a manga. Runs as a single D1 batch:
-//   - chunked INSERT ... ON CONFLICT (manga_id, language) DO UPDATE
-//   - DELETE rows for languages no longer in the configured set
-// Drizzle's db.batch() takes query builders and runs them in one transaction.
-// Do NOT use env.DB.batch() — that takes raw D1 prepared statements.
+// Upsert translations for a manga, then drop rows for languages no longer configured.
+// D1's local batch API rejects some Drizzle batch items (missing `sql`), so run
+// statements sequentially instead of db.batch().
 export async function refreshTranslationsFromSource(
   db: DrizzleD1Database,
   mangaId: string,
@@ -53,39 +50,32 @@ export async function refreshTranslationsFromSource(
   }
 
   const CHUNK_SIZE = 9
-  const builders: BatchItem<'sqlite'>[] = []
 
   for (let i = 0; i < rows.length; i += CHUNK_SIZE) {
     const chunk = rows.slice(i, i + CHUNK_SIZE)
-    builders.push(
-      db.insert(mangaTranslations)
-        .values(chunk)
-        .onConflictDoUpdate({
-          target: [mangaTranslations.mangaId, mangaTranslations.language],
-          set: {
-            title: sql`excluded.title`,
-            description: sql`excluded.description`,
-            altTitles: sql`excluded.alt_titles`,
-            tags: sql`excluded.tags`,
-            updatedAt: new Date()
-          }
-        })
-    )
+    await db.insert(mangaTranslations)
+      .values(chunk)
+      .onConflictDoUpdate({
+        target: [mangaTranslations.mangaId, mangaTranslations.language],
+        set: {
+          title: sql`excluded.title`,
+          description: sql`excluded.description`,
+          altTitles: sql`excluded.alt_titles`,
+          tags: sql`excluded.tags`,
+          updatedAt: new Date()
+        }
+      })
   }
 
   const presentLanguages = new Set(rows.map(r => r.language))
   const removedLanguages = languages.filter(l => !presentLanguages.has(l))
 
-  builders.push(
-    db.delete(mangaTranslations).where(
-      and(
-        eq(mangaTranslations.mangaId, mangaId),
-        not(inArray(mangaTranslations.language, languages))
-      )
+  await db.delete(mangaTranslations).where(
+    and(
+      eq(mangaTranslations.mangaId, mangaId),
+      not(inArray(mangaTranslations.language, languages))
     )
   )
-
-  await db.batch(builders as unknown as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]])
 
   return { upserted: rows.length, removedLanguages }
 }

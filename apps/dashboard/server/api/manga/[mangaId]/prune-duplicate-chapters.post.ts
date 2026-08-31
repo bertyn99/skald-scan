@@ -1,11 +1,12 @@
-import { ChapterStatus, isChapterAwaitingPages, normalizeChapterTitle } from '@skald-scan/shared'
+import { ChapterStatus, normalizeChapterTitle } from '@skald-scan/shared'
 import { createError, defineEventHandler } from 'h3'
 
 import {
+  deleteChaptersByIds,
   listChaptersForPrune,
-  markChaptersUnavailable,
   updateChapterById
 } from '../../../queries/chapters'
+import { collectDuplicateChapterIdsToPrune } from '../../../utils/chapter-dedupe'
 import {
   purgeChapterStorage,
   readEventParam,
@@ -13,7 +14,6 @@ import {
   useDrizzle
 } from '../../../utils/storage'
 import { getSyncQueueRuntimeEnvFromEvent } from '../../../utils/sync-queue'
-import { chapterSlotKey } from '../../../utils/chapter-slot'
 
 export default defineEventHandler(async (event) => {
   requireAdminRole(event)
@@ -26,29 +26,13 @@ export default defineEventHandler(async (event) => {
   const db = useDrizzle(event)
 
   const rows = await listChaptersForPrune(db, mangaId)
-
-  const availableKeys = new Set(
-    rows
-      .filter(r => r.status === ChapterStatus.Available && (r.pagesCount ?? 0) > 0)
-      .map(r => chapterSlotKey(r.chapterNumber, r.language))
-  )
-
-  const pruneIds = rows
-    .filter(r =>
-      availableKeys.has(chapterSlotKey(r.chapterNumber, r.language))
-      && (
-        isChapterAwaitingPages(r.status)
-        || (r.status === ChapterStatus.Available && (r.pagesCount ?? 0) === 0)
-      )
-    )
-    .map(r => r.id)
+  const pruneIds = collectDuplicateChapterIdsToPrune(rows)
 
   if (pruneIds.length > 0) {
-    for (let i = 0; i < pruneIds.length; i += 50) {
-      await markChaptersUnavailable(db, mangaId, pruneIds.slice(i, i + 50))
-    }
-
     await purgeChapterStorage(getSyncQueueRuntimeEnvFromEvent(event), pruneIds)
+    for (let i = 0; i < pruneIds.length; i += 50) {
+      await deleteChaptersByIds(db, mangaId, pruneIds.slice(i, i + 50))
+    }
   }
 
   const pruneSet = new Set(pruneIds)

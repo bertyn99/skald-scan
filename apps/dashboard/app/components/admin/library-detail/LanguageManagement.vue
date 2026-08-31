@@ -1,59 +1,52 @@
 <template>
   <UCard
-    v-if="hasMangaDexId"
+    v-if="availableLanguages.length > 0"
     variant="subtle"
   >
     <div class="space-y-3">
       <div>
         <h3 class="text-sm font-semibold">
-          Mirrored languages
+          Import languages
         </h3>
         <p class="text-xs text-muted mt-0.5">
-          Languages synced from MangaDex for this title. Removing a language
-          soft-deletes its chapters and translations on next sync.
+          First import only synced one locale. Turn on another language to
+          pull its chapters from the linked source.
         </p>
       </div>
-      <USelectMenu
-        v-model="selectedLanguages"
-        :items="languageItems"
-        multiple
-        value-key="value"
-        label-key="label"
-        class="w-full"
-      />
-      <div class="flex items-center gap-2">
-        <UButton
-          size="xs"
-          color="primary"
-          :loading="savingLanguages"
-          :disabled="!languagesDirty"
-          @click="saveLanguages"
+
+      <div class="divide-y divide-default">
+        <div
+          v-for="lang in availableLanguages"
+          :key="lang"
+          class="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0"
         >
-          Save languages
-        </UButton>
-        <UButton
-          size="xs"
-          variant="outline"
-          color="neutral"
-          icon="i-lucide-refresh-cw"
-          :disabled="!languagesDirty"
-          @click="emit('resync')"
-        >
-          Re-sync after save
-        </UButton>
+          <div class="min-w-0">
+            <p class="text-sm font-medium text-highlighted">
+              {{ languageLabel(lang) }}
+            </p>
+            <p class="text-xs text-muted uppercase">
+              {{ lang }}
+            </p>
+          </div>
+          <USwitch
+            :model-value="isEnabled(lang)"
+            :disabled="savingLanguages || (isEnabled(lang) && enabledLanguages.length === 1)"
+            :aria-label="`Import ${languageLabel(lang)}`"
+            @update:model-value="(enabled: boolean) => toggleLanguage(lang, enabled)"
+          />
+        </div>
       </div>
     </div>
   </UCard>
 
   <UModal
     v-model:open="showLanguageRemovalConfirm"
-    title="Confirm language removal"
+    title="Stop importing this language?"
   >
     <template #body>
       <p class="text-sm text-toned">
-        Removing languages will soft-delete their chapters and translations on
-        the next sync. Page objects in R2 are reclaimed too. This cannot be
-        undone without re-importing.
+        {{ pendingRemovalLabel }} chapters will be marked unavailable on the
+        next sync, and stored page files will be removed.
       </p>
     </template>
     <template #footer>
@@ -66,6 +59,7 @@
       </UButton>
       <UButton
         color="error"
+        :loading="savingLanguages"
         @click="confirmLanguageRemoval"
       >
         Remove and re-sync
@@ -75,80 +69,91 @@
 </template>
 
 <script setup lang="ts">
-import { Language } from '@skald-scan/shared'
+import { languageLabel } from '~/utils/language-labels'
 
 const props = defineProps<{
   mangaId: string
   languages: string[] | null
-  hasMangaDexId: boolean
+  availableLanguages: string[]
 }>()
 
 const emit = defineEmits<{
   saved: []
-  resync: []
 }>()
 
 const toast = useToast()
 const mangaOps = useMangaOps()
 
-type LanguageItem = { label: string, value: string }
-const selectedLanguages = ref<string[]>([])
-const savedLanguages = ref<string[]>([])
+const enabledLanguages = ref<string[]>([])
 const savingLanguages = ref(false)
 const showLanguageRemovalConfirm = ref(false)
-let pendingLanguageRemoval: (() => Promise<void>) | null = null
+const pendingRemovalLang = ref<string | null>(null)
 
-const languageItems: LanguageItem[] = (Object.values(Language) as string[]).map(code => ({
-  label: code.toUpperCase(),
-  value: code
-}))
-
-const languagesDirty = computed(() => {
-  const a = [...selectedLanguages.value].sort()
-  const b = [...savedLanguages.value].sort()
-  return a.join(',') !== b.join(',')
-})
+const pendingRemovalLabel = computed(() =>
+  pendingRemovalLang.value ? languageLabel(pendingRemovalLang.value) : 'These'
+)
 
 watch(() => props.languages, (langs) => {
-  if (langs) {
-    selectedLanguages.value = [...langs]
-    savedLanguages.value = [...langs]
-  }
+  enabledLanguages.value = langs && langs.length > 0 ? [...langs] : []
 }, { immediate: true })
 
-async function saveLanguages() {
-  const removed = savedLanguages.value.filter(l => !selectedLanguages.value.includes(l))
-  if (removed.length > 0) {
-    pendingLanguageRemoval = doSaveLanguages
-    showLanguageRemovalConfirm.value = true
-    return
-  }
-  await doSaveLanguages()
+function isEnabled(lang: string): boolean {
+  return enabledLanguages.value.includes(lang)
 }
 
-async function doSaveLanguages() {
+async function toggleLanguage(lang: string, enabled: boolean) {
+  if (savingLanguages.value) return
+
+  if (enabled) {
+    if (isEnabled(lang)) return
+    await persistLanguages([...enabledLanguages.value, lang], `${languageLabel(lang)} import queued`)
+    return
+  }
+
+  if (!isEnabled(lang)) return
+  if (enabledLanguages.value.length === 1) {
+    toast.add({
+      title: 'Keep at least one language',
+      color: 'warning'
+    })
+    return
+  }
+
+  pendingRemovalLang.value = lang
+  showLanguageRemovalConfirm.value = true
+}
+
+async function persistLanguages(next: string[], successTitle: string) {
   savingLanguages.value = true
-  showLanguageRemovalConfirm.value = false
   try {
-    await mangaOps.updateLanguages(props.mangaId, selectedLanguages.value)
-    savedLanguages.value = [...selectedLanguages.value]
-    toast.add({ title: 'Languages updated; sync queued', color: 'success' })
+    await mangaOps.updateLanguages(props.mangaId, next)
+    enabledLanguages.value = [...next]
+    toast.add({ title: successTitle, color: 'success' })
     emit('saved')
   } catch (err) {
-    toast.add({ title: 'Failed to save languages', description: (err as Error).message, color: 'error' })
+    toast.add({
+      title: 'Failed to update languages',
+      description: err instanceof Error ? err.message : 'Update failed',
+      color: 'error'
+    })
   } finally {
     savingLanguages.value = false
-    pendingLanguageRemoval = null
+    pendingRemovalLang.value = null
+    showLanguageRemovalConfirm.value = false
   }
 }
 
 function cancelLanguageRemoval() {
-  selectedLanguages.value = [...savedLanguages.value]
+  pendingRemovalLang.value = null
   showLanguageRemovalConfirm.value = false
-  pendingLanguageRemoval = null
 }
 
 async function confirmLanguageRemoval() {
-  if (pendingLanguageRemoval) await pendingLanguageRemoval()
+  const lang = pendingRemovalLang.value
+  if (!lang) return
+  await persistLanguages(
+    enabledLanguages.value.filter(code => code !== lang),
+    `${languageLabel(lang)} will be removed on the next sync`
+  )
 }
 </script>

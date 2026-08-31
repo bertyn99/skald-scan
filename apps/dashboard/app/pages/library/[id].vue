@@ -111,28 +111,28 @@
           :sync="syncInfo"
         />
 
-        <AdminLibraryDetailLanguageManagement
-          :manga-id="mangaId"
-          :languages="syncInfo?.languages ?? null"
-          :has-manga-dex-id="!!mangaData.mangaDexId"
-          @saved="refresh"
-          @resync="triggerSync"
-        />
-
         <AdminLibraryDetailPopularityManagement :manga-id="mangaId" />
 
         <AdminLibraryDetailSourceManagement
           :manga-id="mangaId"
           :sources="sourceList"
           :pending="sourcesPending"
-          @changed="refreshSources"
+          @changed="onSourcesChanged"
         />
 
         <AdminLibraryDetailChapterRangeSync
           v-if="sourceList.length"
           :manga-id="mangaId"
           :source-options="rangeSourceOptions"
+          :language-options="rangeLanguageOptions"
           @synced="softRefresh"
+        />
+
+        <AdminLibraryDetailLanguageManagement
+          :manga-id="mangaId"
+          :languages="syncInfo?.languages ?? null"
+          :available-languages="availableImportLanguages"
+          @saved="onLanguagesSaved"
         />
 
         <section class="space-y-4">
@@ -142,18 +142,39 @@
                 Chapters
               </h2>
               <p class="text-sm text-muted mt-0.5">
-                {{ chapters.length }} chapter{{ chapters.length === 1 ? '' : 's' }} in this title
+                {{ visibleChapterCountLabel }}
               </p>
             </div>
-            <UButton
-              v-if="hasPreviewableChapters"
-              icon="i-lucide-images"
-              variant="outline"
-              color="primary"
-              label="Browse page files"
-              class="shrink-0"
-              @click="openScanBrowser()"
-            />
+            <div class="flex flex-col gap-2 sm:flex-row sm:items-center shrink-0">
+              <USelectMenu
+                v-model="chapterLangFilter"
+                :items="chapterLangFilterItems"
+                value-key="value"
+                label-key="label"
+                icon="i-lucide-languages"
+                :search-input="false"
+                aria-label="Filter chapters by language"
+                class="w-full sm:w-56"
+              />
+              <UButton
+                icon="i-lucide-layers-2"
+                variant="outline"
+                color="neutral"
+                label="Clean duplicates"
+                :loading="pruningDuplicates"
+                :disabled="pruningDuplicates || chapters.length === 0"
+                @click="pruneDuplicateChapters"
+              />
+              <UButton
+                v-if="hasPreviewableChapters"
+                icon="i-lucide-images"
+                variant="outline"
+                color="primary"
+                label="Browse page files"
+                class="shrink-0"
+                @click="openScanBrowser()"
+              />
+            </div>
           </div>
 
           <UCard
@@ -206,7 +227,9 @@
 
           <AdminChapterList
             v-model:row-selection="chapterRowSelection"
-            :chapters="chapters"
+            :chapters="visibleChapters"
+            :empty-title="chapterListEmptyTitle"
+            :empty-description="chapterListEmptyDescription"
             @preview="openScanBrowser"
           />
         </section>
@@ -244,6 +267,7 @@ import type {
   MangaSyncInfo
 } from '@skald-scan/shared'
 import type { SourceRow } from '~/components/admin/library-detail/SourceManagement.vue'
+import { languageLabel } from '~/utils/language-labels'
 
 definePageMeta({ layout: 'admin', middleware: 'admin' })
 
@@ -285,6 +309,64 @@ const displayCoverUrl = computed(() =>
   mangaData.value ? mangaCoverUrl(mangaData.value.id, mangaData.value.coverUrl) : null
 )
 
+const chapterLangFilter = ref('all')
+
+const chapterLangCounts = computed(() => {
+  const counts = new Map<string, number>()
+  for (const chapter of chapters.value) {
+    const lang = (chapter.language ?? 'en').toLowerCase()
+    counts.set(lang, (counts.get(lang) ?? 0) + 1)
+  }
+  return counts
+})
+
+const chapterLangCodes = computed(() => {
+  const langs = new Set<string>(chapterLangCounts.value.keys())
+  for (const lang of availableImportLanguages.value) langs.add(lang)
+  if (langs.size === 0) langs.add('en')
+  return [...langs].sort((a, b) => a.localeCompare(b))
+})
+
+const chapterLangFilterItems = computed(() => [
+  { label: `All (${chapters.value.length})`, value: 'all' },
+  ...chapterLangCodes.value.map((lang) => {
+    const count = chapterLangCounts.value.get(lang) ?? 0
+    return {
+      label: `${languageLabel(lang)} (${count})`,
+      value: lang
+    }
+  })
+])
+
+const visibleChapters = computed(() => {
+  if (chapterLangFilter.value === 'all') return chapters.value
+  return chapters.value.filter(
+    chapter => (chapter.language ?? 'en').toLowerCase() === chapterLangFilter.value
+  )
+})
+
+const visibleChapterCountLabel = computed(() => {
+  const visible = visibleChapters.value.length
+  const total = chapters.value.length
+  const noun = total === 1 ? 'chapter' : 'chapters'
+  if (chapterLangFilter.value === 'all' || visible === total) {
+    return `${total} ${noun} in this title`
+  }
+  return `${visible} of ${total} ${noun} · ${languageLabel(chapterLangFilter.value)}`
+})
+
+const chapterListEmptyTitle = computed(() => {
+  if (chapterLangFilter.value === 'all') return 'No chapters yet'
+  return `No ${languageLabel(chapterLangFilter.value)} chapters`
+})
+
+const chapterListEmptyDescription = computed(() => {
+  if (chapterLangFilter.value === 'all') {
+    return 'Chapters will appear here after import or upload.'
+  }
+  return `Turn on ${languageLabel(chapterLangFilter.value)} under Import languages to sync this locale.`
+})
+
 const breadcrumbItems = computed(() => [
   { label: 'Library', to: '/library', icon: 'i-lucide-library' },
   { label: mangaData.value?.title ?? 'Loading...' }
@@ -312,6 +394,7 @@ const scanInitialChapterId = ref<string | undefined>(undefined)
 const chapterRowSelection = ref<Record<string, boolean>>({})
 const selectedSyncSourceId = ref('')
 const selectedSyncing = ref(false)
+const pruningDuplicates = ref(false)
 
 const selectedChapterIds = computed(() =>
   Object.entries(chapterRowSelection.value)
@@ -323,6 +406,36 @@ const selectedChapterCount = computed(() => selectedChapterIds.value.length)
 
 function clearChapterSelection() {
   chapterRowSelection.value = {}
+}
+
+async function onSourcesChanged() {
+  await Promise.all([refreshSources(), softRefresh()])
+}
+
+async function pruneDuplicateChapters() {
+  pruningDuplicates.value = true
+  try {
+    const result = await mangaOps.pruneDuplicates(mangaId)
+    toast.add({
+      title: result.pruned > 0
+        ? `Removed ${result.pruned} duplicate chapter${result.pruned === 1 ? '' : 's'}`
+        : 'No duplicate chapters found',
+      description: result.titlesNormalized
+        ? `Normalized ${result.titlesNormalized} chapter title${result.titlesNormalized === 1 ? '' : 's'}`
+        : undefined,
+      color: 'success'
+    })
+    clearChapterSelection()
+    await softRefresh()
+  } catch (err) {
+    toast.add({
+      title: 'Failed to clean duplicates',
+      description: err instanceof Error ? err.message : 'Cleanup failed',
+      color: 'error'
+    })
+  } finally {
+    pruningDuplicates.value = false
+  }
 }
 
 async function syncSelectedChapters() {
@@ -380,6 +493,32 @@ const rangeSourceOptions = computed(() => {
     value: s.sourceId
   }))
 })
+
+const availableImportLanguages = computed(() => {
+  const langs = new Set<string>()
+  for (const source of sourceList.value) {
+    if (source.kind === 'metadata') continue
+    for (const lang of source.defaultLanguages) langs.add(lang)
+    for (const lang of source.languages ?? []) langs.add(lang)
+  }
+  for (const lang of syncInfo.value?.languages ?? []) langs.add(lang)
+  return [...langs].sort((a, b) => a.localeCompare(b))
+})
+
+const rangeLanguageOptions = computed(() =>
+  availableImportLanguages.value.map(lang => ({
+    label: `${languageLabel(lang)} (${lang.toUpperCase()})`,
+    value: lang
+  }))
+)
+
+watch(chapterLangFilter, () => {
+  chapterRowSelection.value = {}
+})
+
+async function onLanguagesSaved() {
+  await Promise.all([refresh(), refreshSources()])
+}
 
 watch(rangeSourceOptions, (opts) => {
   if (!selectedSyncSourceId.value && opts[0]) {

@@ -66,8 +66,8 @@ describe('refreshTranslationsFromSource', () => {
     const chainable = () => {
       const c: Record<string, ReturnType<typeof vi.fn>> = {}
       c.values = vi.fn(() => c)
-      c.onConflictDoUpdate = vi.fn(() => c)
-      c.where = vi.fn(() => c)
+      c.onConflictDoUpdate = vi.fn(async () => undefined)
+      c.where = vi.fn(async () => undefined)
       return c
     }
     const db = {
@@ -81,17 +81,12 @@ describe('refreshTranslationsFromSource', () => {
         builders.push(c)
         return c
       }),
-      batch: vi.fn(async (items: unknown[]) => {
-        expect(Array.isArray(items)).toBe(true)
-        expect(items.length).toBe(builders.length)
-        return []
-      }),
       _builders: builders
     }
     return db
   }
 
-  it('issues an atomic db.batch with upserts + cleanup delete', async () => {
+  it('upserts translations then deletes stale languages', async () => {
     const db = buildStubDb()
 
     await refreshTranslationsFromSource(
@@ -101,7 +96,8 @@ describe('refreshTranslationsFromSource', () => {
       [Language.En, Language.Fr]
     )
 
-    expect(db.batch).toHaveBeenCalledTimes(1)
+    expect(db.insert).toHaveBeenCalled()
+    expect(db.delete).toHaveBeenCalledTimes(1)
     expect(db._builders.length).toBeGreaterThanOrEqual(2)
   })
 
@@ -116,7 +112,8 @@ describe('refreshTranslationsFromSource', () => {
     )
 
     expect(result.upserted).toBe(0)
-    expect(db.batch).not.toHaveBeenCalled()
+    expect(db.insert).not.toHaveBeenCalled()
+    expect(db.delete).not.toHaveBeenCalled()
   })
 })
 

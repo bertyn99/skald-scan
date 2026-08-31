@@ -15,6 +15,12 @@ vi.mock('../services/prepare-manga-import', () => ({
   markMangaSourceImportError: vi.fn().mockResolvedValue(undefined)
 }))
 
+vi.mock('../utils/import-languages', () => ({
+  resolveFirstImportLanguages: vi.fn((sourceId: string) => (
+    sourceId === 'japscan' ? ['fr'] : sourceId === 'olympusxyz' ? ['es'] : ['en']
+  ))
+}))
+
 vi.mock('../utils/sync-queue', () => ({
   dispatchSyncQueueMessage: mockDispatchSyncQueueMessage,
   getSyncQueueRuntimeEnvFromEvent: vi.fn((event: { context?: { cloudflare?: { env?: Record<string, unknown> } } }) => {
@@ -124,8 +130,47 @@ describe('import API routes', () => {
           jobId: uuid,
           sourceId: 'mangadex',
           sourceMangaId: 'md-test-123',
-          libraryMangaId: 'lib-manga-1'
+          libraryMangaId: 'lib-manga-1',
+          languages: ['en']
         }
+      )
+    })
+
+    it('queues JapScan import with French only', async () => {
+      const uuid: `${string}-${string}-${string}-${string}-${string}`
+        = '00000000-0000-4000-8000-000000000101'
+      vi.spyOn(crypto, 'randomUUID').mockReturnValue(uuid)
+      mockPrepareMangaImport.mockResolvedValue({ mangaId: 'lib-js-1', created: true })
+
+      const event = createEvent<Parameters<typeof importPostHandler>[0]>({
+        auth: true,
+        env: {
+          SYNC_QUEUE: { send: vi.fn().mockResolvedValue(undefined) },
+          SYNC_DOWNLOAD_QUEUE: { send: vi.fn().mockResolvedValue(undefined) },
+          STORAGE: { put: vi.fn(), get: vi.fn() }
+        },
+        body: {
+          sourceId: 'japscan',
+          sourceMangaId: 'js-1',
+          title: 'One Piece'
+        }
+      })
+
+      await importPostHandler(event)
+
+      expect(mockPrepareMangaImport).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          sourceId: 'japscan',
+          languages: ['fr']
+        })
+      )
+      expect(mockDispatchSyncQueueMessage).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          sourceId: 'japscan',
+          languages: ['fr']
+        })
       )
     })
 

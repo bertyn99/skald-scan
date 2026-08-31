@@ -1,5 +1,4 @@
 import {
-  DEFAULT_LANGUAGES,
   manga,
   mangaSources,
   MangaStatus,
@@ -11,6 +10,7 @@ import { and, eq } from 'drizzle-orm'
 
 import { invalidateCatalogListCache } from '../utils/nitro-cache'
 import { formatJobError } from '../utils/format-job-error'
+import { resolveFirstImportLanguages } from '../utils/import-languages'
 import { markSourceError, sourceSyncPhasePatch } from '../utils/source-sync-phase'
 import {
   findMangaIdByCanonicalMatchKey,
@@ -43,7 +43,9 @@ export async function prepareMangaImport(
   db: DrizzleDb,
   input: PrepareMangaImportInput
 ): Promise<PrepareMangaImportResult> {
-  const languages = parseLanguageList(input.languages ?? DEFAULT_LANGUAGES)
+  const languages = input.languages && input.languages.length > 0
+    ? parseLanguageList(input.languages)
+    : resolveFirstImportLanguages(input.sourceId)
   const languagesJson = JSON.stringify(languages)
   const title = input.title?.trim() || 'Importing…'
   const searchMatchKey = normalizeMatchKey(title)

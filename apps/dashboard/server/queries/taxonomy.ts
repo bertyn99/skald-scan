@@ -8,7 +8,7 @@ import {
   type MangaCategory,
   type MangaTranslation
 } from '@skald-scan/shared'
-import { and, count, eq, isNull, sql, type SQL } from 'drizzle-orm'
+import { and, count, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm'
 
 import { resolvedCatalogTitle } from './catalog'
 import { catalogChapterJoin, catalogLayerFilters } from '../utils/catalog-visibility'
@@ -186,6 +186,31 @@ export async function listDiscoverManga(
     canonicalOriginalLang: row.canonicalOriginalLang,
     chapterCount: Number(row.chapterCount) || 0
   }))
+}
+
+export async function listDiscoverMangaByIds(
+  db: DrizzleD1Database,
+  query: {
+    lang: string
+    audience: CatalogAudience
+    ids: string[]
+  }
+): Promise<DiscoverMangaRow[]> {
+  if (query.ids.length === 0) return []
+
+  const rows = await listDiscoverManga(db, {
+    lang: query.lang,
+    audience: query.audience,
+    extraFilters: [inArray(manga.id, query.ids)],
+    orderBy: [sql`${manga.id}`],
+    limit: query.ids.length
+  })
+
+  const byId = new Map(rows.map(row => [row.id, row]))
+  return query.ids.flatMap((id) => {
+    const row = byId.get(id)
+    return row ? [row] : []
+  })
 }
 
 export async function countGenreInventory(

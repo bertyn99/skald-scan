@@ -209,6 +209,18 @@ export async function markChaptersUnavailable(
     ))
 }
 
+export async function deleteChaptersByIds(
+  db: DrizzleD1Database,
+  mangaId: string,
+  chapterIds: string[]
+): Promise<void> {
+  if (chapterIds.length === 0) return
+  await db.delete(chapters).where(and(
+    eq(chapters.mangaId, mangaId),
+    inArray(chapters.id, chapterIds)
+  ))
+}
+
 export async function listChaptersForPrune(
   db: DrizzleD1Database,
   mangaId: string

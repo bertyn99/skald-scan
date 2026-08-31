@@ -17,6 +17,12 @@ export function useAdminNav() {
       active: route.path.startsWith('/library')
     },
     {
+      label: 'Homepage',
+      icon: 'i-lucide-layout-template',
+      to: '/homepage',
+      active: route.path.startsWith('/homepage')
+    },
+    {
       label: 'Upload',
       icon: 'i-lucide-upload',
       to: '/upload',

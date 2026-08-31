@@ -42,7 +42,7 @@ export type DiscoverResponse = {
   generatedAt: number
 }
 
-function mapDiscoverRow(row: Awaited<ReturnType<typeof listDiscoverManga>>[number]): DiscoverMangaItem {
+export function mapDiscoverRow(row: Awaited<ReturnType<typeof listDiscoverManga>>[number]): DiscoverMangaItem {
   return {
     id: row.id,
     title: row.title,

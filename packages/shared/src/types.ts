@@ -12,6 +12,8 @@ import {
   mangaSources,
   mangaTranslations,
   pages,
+  homepageSectionItems,
+  homepageSections,
   readingPreferences,
   readingProgress,
   sessions,
@@ -66,3 +68,9 @@ export type InsertMangaSourceEntry = InferInsertModel<typeof mangaSources>
 
 export type ReadingPreference = InferSelectModel<typeof readingPreferences>
 export type InsertReadingPreference = InferInsertModel<typeof readingPreferences>
+
+export type HomepageSection = InferSelectModel<typeof homepageSections>
+export type InsertHomepageSection = InferInsertModel<typeof homepageSections>
+
+export type HomepageSectionItem = InferSelectModel<typeof homepageSectionItems>
+export type InsertHomepageSectionItem = InferInsertModel<typeof homepageSectionItems>
