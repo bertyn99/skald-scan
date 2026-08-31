@@ -252,8 +252,7 @@ const { data: response, pending: mangaPending, error: mangaError } = await useFe
 }>(
   () => dashboardApi(`/manga/${mangaId.value}`),
   {
-    query: computed(() => ({ lang: language.value })),
-    server: false
+    query: computed(() => ({ lang: language.value }))
   }
 )
 

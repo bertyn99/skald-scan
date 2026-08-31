@@ -171,7 +171,12 @@ export default defineNuxtConfig({
 
   seo: {
     meta: {
-      twitterCard: 'summary_large_image'
+      twitterCard: 'summary_large_image',
+      ogImage: '/ember-raven-hero-atmosphere.jpg',
+      ogImageWidth: 1584,
+      ogImageHeight: 672,
+      ogImageType: 'image/jpeg',
+      ogImageAlt: 'A stone monolith carved with a glowing raven, surrounded by floating manga pages'
     }
   },
 

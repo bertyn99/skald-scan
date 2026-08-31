@@ -166,7 +166,7 @@ const selectedLanguage = computed<string>(() => routeLang.value ?? readerLanguag
 
 const { data: response, pending, error, refresh } = await useFetch<{ manga: MangaFull, chapters: ChapterSummary[] }>(
   () => dashboardApi(`/manga/${mangaId}`),
-  { query: { lang: selectedLanguage }, server: false }
+  { query: { lang: selectedLanguage } }
 )
 
 const offlineChapters = ref<ChapterCacheMeta[]>([])
@@ -253,6 +253,8 @@ const continueLabel = computed(() => {
   return 'Start reading'
 })
 
+const dashboardOrigin = String(useRuntimeConfig().public.dashboardUrl)
+
 const seoTitle = computed(() => mangaData.value?.title ?? 'Manga')
 const seoDesc = computed(() =>
   seoDescription(
@@ -264,7 +266,7 @@ const seoDesc = computed(() =>
 )
 const seoImage = computed(() =>
   mangaData.value
-    ? absoluteMangaCoverUrl(mangaData.value.id, mangaData.value.coverUrl)
+    ? absoluteMangaCoverUrl(mangaData.value.id, mangaData.value.coverUrl, dashboardOrigin)
     : null
 )
 

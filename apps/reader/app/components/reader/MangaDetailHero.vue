@@ -33,29 +33,27 @@ function formatDate(ts: number): string {
 
 <template>
   <div class="clip-cut overflow-hidden bg-elevated ring ring-default">
-    <div class="grid grid-cols-1 md:grid-cols-[280px_1fr] gap-0">
-      <div class="relative aspect-[3/4] md:aspect-auto md:min-h-[400px] bg-hud border-b md:border-b-0 md:border-r border-default">
-        <div class="absolute inset-0 scanline">
-          <img
-            v-if="displayCoverUrl"
-            :src="displayCoverUrl"
-            :alt="displayTitle"
-            class="absolute inset-0 w-full h-full object-cover"
-          >
-          <div
-            v-else
-            class="absolute inset-0 flex items-center justify-center dot-grid text-primary/20"
-          >
-            <UIcon
-              name="i-lucide-image"
-              class="w-10 h-10"
-            />
-          </div>
-          <div class="cover-grid" />
+    <div class="grid grid-cols-1 md:grid-cols-[280px_minmax(0,1fr)] items-stretch">
+      <div class="relative aspect-[3/4] min-h-80 md:aspect-auto overflow-hidden bg-hud border-b md:border-b-0 md:border-r border-default scanline">
+        <img
+          v-if="displayCoverUrl"
+          :src="displayCoverUrl"
+          :alt="displayTitle"
+          class="absolute inset-0 size-full object-cover"
+        >
+        <div
+          v-else
+          class="absolute inset-0 flex items-center justify-center dot-grid text-primary/20"
+        >
+          <UIcon
+            name="i-lucide-image"
+            class="w-10 h-10"
+          />
         </div>
+        <div class="cover-grid" />
       </div>
 
-      <div class="p-6 md:p-8 space-y-5">
+      <div class="min-w-0 p-6 md:p-8 space-y-5">
         <div class="flex flex-wrap gap-2">
           <ReaderStatusBadge
             :status="manga.status"
