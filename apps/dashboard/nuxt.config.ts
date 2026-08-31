@@ -1,4 +1,6 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
+import { jsquashEmscriptenWasmUrlPlugin } from './build/jsquash-wasm.ts'
+
 export default defineNuxtConfig({
   modules: ['@nuxt/eslint', '@nuxt/ui', '@nuxt/image', 'evlog/nuxt'],
 
@@ -81,6 +83,8 @@ export default defineNuxtConfig({
   },
 
   vite: {
+    plugins: [jsquashEmscriptenWasmUrlPlugin()],
+    assetsInclude: ['**/*.wasm'],
     optimizeDeps: {
       exclude: [
         '@jsquash/jpeg',
@@ -88,6 +92,19 @@ export default defineNuxtConfig({
         '@jsquash/resize',
         '@jsquash/webp'
       ]
+    }
+  },
+
+  hooks: {
+    'nitro:init'(nitro) {
+      nitro.hooks.hook('rollup:before', (_nitro, config) => {
+        const plugin = jsquashEmscriptenWasmUrlPlugin()
+        if (Array.isArray(config.plugins)) {
+          config.plugins.unshift(plugin)
+          return
+        }
+        config.plugins = config.plugins ? [plugin, config.plugins] : [plugin]
+      })
     }
   },
 
