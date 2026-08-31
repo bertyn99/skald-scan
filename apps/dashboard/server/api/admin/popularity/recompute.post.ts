@@ -6,19 +6,18 @@ import { dispatchSyncQueueMessage, getSyncQueueRuntimeEnvFromEvent } from '../..
 import { recomputeMangaPopularityBatch } from '../../../services/popularity/recompute-manga'
 import { invalidateEngagementCaches } from '../../../utils/nitro-cache'
 import {
-  readEventBody,
+  readValidatedBody,
   requireAdminRole,
   useDrizzle
 } from '../../../utils/storage'
-
-type RecomputeBody = { mangaIds?: string[] }
+import { recomputePopularityBodySchema } from '../../../schemas/body'
 
 export default defineEventHandler(async (event) => {
   requireAdminRole(event)
-  const body = await readEventBody<RecomputeBody>(event)
+  const body = await readValidatedBody(event, recomputePopularityBodySchema)
   const db = useDrizzle(event)
 
-  let mangaIds = body?.mangaIds
+  let mangaIds = body.mangaIds
   if (!mangaIds || mangaIds.length === 0) {
     mangaIds = await listLiveMangaIds(db)
   }

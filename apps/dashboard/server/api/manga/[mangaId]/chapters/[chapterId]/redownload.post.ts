@@ -9,31 +9,20 @@ import { admitDownloadWave } from '../../../../../utils/download-wave'
 import { getSources, isContentSource } from '../../../../../utils/sources'
 import {
   purgeChapterStorage,
-  readEventBody,
-  readEventParam,
+  readValidatedBody,
+  requireEventParam,
   requireAdminRole,
   useDrizzle
 } from '../../../../../utils/storage'
 import { getSyncQueueRuntimeEnvFromEvent } from '../../../../../utils/sync-queue'
+import { redownloadChapterBodySchema } from '../../../../../schemas/body'
 
 export default defineEventHandler(async (event) => {
   requireAdminRole(event)
 
-  const mangaId = readEventParam(event, 'mangaId')
-  if (!mangaId) {
-    throw createError({ statusCode: 400, statusMessage: 'mangaId is required' })
-  }
-
-  const chapterId = readEventParam(event, 'chapterId')
-  if (!chapterId) {
-    throw createError({ statusCode: 400, statusMessage: 'chapterId is required' })
-  }
-
-  const body = await readEventBody<{ sourceId: string }>(event)
-  const sourceId = body?.sourceId
-  if (!sourceId || typeof sourceId !== 'string') {
-    throw createError({ statusCode: 400, statusMessage: 'sourceId is required' })
-  }
+  const mangaId = requireEventParam(event, 'mangaId')
+  const chapterId = requireEventParam(event, 'chapterId')
+  const { sourceId } = await readValidatedBody(event, redownloadChapterBodySchema)
 
   if (!isContentSource(sourceId)) {
     throw createError({ statusCode: 400, statusMessage: `Source "${sourceId}" does not support page downloads` })

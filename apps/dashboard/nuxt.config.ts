@@ -41,7 +41,11 @@ export default defineNuxtConfig({
     ]
   },
 
-  compatibilityDate: '2026-04-24',
+  future: {
+    compatibilityVersion: 5
+  },
+
+  compatibilityDate: '2026-05-01',
 
   // Do not set nitro.preset — Cloudflare.Website.Nuxt owns cloudflare_module.
   nitro: {

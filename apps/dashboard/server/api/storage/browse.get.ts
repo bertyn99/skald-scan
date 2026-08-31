@@ -2,15 +2,10 @@ import { createError, defineEventHandler } from 'h3'
 
 import {
   getStorageFromEvent,
-  readEventQuery,
+  getValidatedQuery,
   requireAdminRole
 } from '../../utils/storage'
-
-type BrowseQuery = {
-  prefix?: string
-  cursor?: string
-  limit?: number
-}
+import { storageBrowseQuerySchema } from '../../schemas/query'
 
 type FolderEntry = {
   name: string
@@ -36,10 +31,10 @@ type BrowseResponse = {
 export default defineEventHandler(async (event): Promise<BrowseResponse> => {
   requireAdminRole(event)
 
-  const query = readEventQuery(event) as BrowseQuery
-  const prefix = (query.prefix ?? '').trim()
-  const cursor = query.cursor?.trim() || undefined
-  const limit = Math.min(Math.max(Number(query.limit) || 100, 1), 1000)
+  const query = await getValidatedQuery(event, storageBrowseQuerySchema)
+  const prefix = query.prefix ?? ''
+  const cursor = query.cursor
+  const limit = query.limit
 
   const storage = getStorageFromEvent(event)
   if (!storage.list) {

@@ -1,43 +1,28 @@
 import { chapters } from '@skald-scan/shared'
-import { createError, defineEventHandler } from 'h3'
+import { defineEventHandler } from 'h3'
 
 import {
   useDrizzle,
-  readEventBody,
-  readEventParam,
+  readValidatedBody,
+  requireEventParam,
   requireAdminRole
 } from '../../../../utils/storage'
-
-type CreateChapterBody = {
-  title?: string
-  chapterNumber?: number
-  language?: string
-  pagesCount?: number
-  scanlator?: string
-}
+import { createChapterBodySchema } from '../../../../schemas/body'
 
 export default defineEventHandler(async (event) => {
   requireAdminRole(event)
 
-  const mangaId = readEventParam(event, 'mangaId')
-  if (!mangaId) {
-    throw createError({ statusCode: 400, statusMessage: 'mangaId is required' })
-  }
-
-  const body = await readEventBody<CreateChapterBody>(event)
-
-  if (typeof body.chapterNumber !== 'number' || Number.isNaN(body.chapterNumber)) {
-    throw createError({ statusCode: 400, statusMessage: 'chapterNumber is required' })
-  }
+  const mangaId = requireEventParam(event, 'mangaId')
+  const body = await readValidatedBody(event, createChapterBodySchema)
 
   const item = {
     id: crypto.randomUUID(),
     mangaId,
-    title: body.title?.trim() || null,
+    title: body.title || null,
     chapterNumber: body.chapterNumber,
-    language: body.language?.trim() || 'en',
+    language: body.language || 'en',
     pagesCount: body.pagesCount ?? 0,
-    scanlator: body.scanlator?.trim() || null
+    scanlator: body.scanlator || null
   }
 
   const db = useDrizzle(event)

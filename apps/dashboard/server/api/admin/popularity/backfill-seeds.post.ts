@@ -3,18 +3,17 @@ import { defineEventHandler } from 'h3'
 import { listUnseededMangaSources } from '../../../queries/popularity'
 import { dispatchSyncQueueMessage, getSyncQueueRuntimeEnvFromEvent } from '../../../utils/sync-queue'
 import {
-  readEventQuery,
+  getValidatedQuery,
   requireAdminRole,
   useDrizzle
 } from '../../../utils/storage'
-
-const MAX_ENQUEUE = 20
+import { backfillSeedsQuerySchema } from '../../../schemas/query'
 
 export default defineEventHandler(async (event) => {
   requireAdminRole(event)
-  const query = readEventQuery(event)
-  const limit = Math.min(MAX_ENQUEUE, Number(query.limit ?? MAX_ENQUEUE))
-  const offset = Number(query.offset ?? 0)
+  const query = await getValidatedQuery(event, backfillSeedsQuerySchema)
+  const limit = query.limit
+  const offset = query.offset
 
   const db = useDrizzle(event)
   const rows = await listUnseededMangaSources(db, limit, offset)

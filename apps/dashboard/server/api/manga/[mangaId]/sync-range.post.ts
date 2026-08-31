@@ -23,8 +23,8 @@ import {
   findProcessingJobsForChapter,
   getDatabaseFromEvent,
   purgeChapterStorage,
-  readEventBody,
-  readEventParam,
+  readValidatedBody,
+  requireEventParam,
   requireAdminRole,
   useDrizzle
 } from '../../../utils/storage'
@@ -33,6 +33,7 @@ import { logger } from '../../../utils/logger'
 import { chapterSlotKey, decideChapterSlot } from '../../../utils/chapter-slot'
 import { selectPreferredSourceChaptersBySlot } from '../../../utils/chapter-dedupe'
 import { admitDownloadWave } from '../../../utils/download-wave'
+import { syncRangeBodySchema } from '../../../schemas/body'
 
 type ExistingChapter = ExistingChapterRow
 
@@ -49,70 +50,34 @@ function occupantOf(existing: ExistingChapter, pageRowCount?: number) {
 export default defineEventHandler(async (event) => {
   requireAdminRole(event)
 
-  const mangaId = readEventParam(event, 'mangaId')
-  if (!mangaId) {
-    throw createError({ statusCode: 400, statusMessage: 'mangaId is required' })
-  }
+  const mangaId = requireEventParam(event, 'mangaId')
+  const body = await readValidatedBody(event, syncRangeBodySchema)
 
-  const body = await readEventBody<{
-    sourceId: string
-    fromChapter?: number
-    toChapter?: number
-    chapterNumbers?: number[]
-    chapterIds?: string[]
-    language?: string
-  }>(event)
-
-  const sourceId = body?.sourceId
-  if (!sourceId || typeof sourceId !== 'string') {
-    throw createError({ statusCode: 400, statusMessage: 'sourceId is required' })
-  }
-
-  const language = typeof body?.language === 'string' && isLanguageCode(body.language)
+  const sourceId = body.sourceId
+  const language = typeof body.language === 'string' && isLanguageCode(body.language)
     ? body.language.toLowerCase()
     : null
 
-  const selectedChapterIds = Array.isArray(body?.chapterIds)
-    ? [...new Set(body.chapterIds.filter((id): id is string => typeof id === 'string' && id.length > 0))]
+  const selectedChapterIds = body.chapterIds && body.chapterIds.length > 0
+    ? [...new Set(body.chapterIds)]
     : null
 
-  const selectedNumbers = !selectedChapterIds && Array.isArray(body?.chapterNumbers)
-    ? [...new Set(body.chapterNumbers.filter(
-        (n): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0
-      ))]
+  const selectedNumbers = !selectedChapterIds && body.chapterNumbers && body.chapterNumbers.length > 0
+    ? [...new Set(body.chapterNumbers.filter(n => n >= 0))]
     : null
 
   let fromChapter: number
   let toChapter: number
 
   if (selectedChapterIds && selectedChapterIds.length > 0) {
-    if (selectedChapterIds.length > 50) {
-      throw createError({ statusCode: 400, statusMessage: 'Too many chapters: max 50 per sync' })
-    }
-    // Bounds filled after DB lookup of selected rows.
     fromChapter = 0
     toChapter = 0
   } else if (selectedNumbers && selectedNumbers.length > 0) {
-    if (selectedNumbers.length > 50) {
-      throw createError({ statusCode: 400, statusMessage: 'Too many chapters: max 50 per sync' })
-    }
     fromChapter = Math.min(...selectedNumbers)
     toChapter = Math.max(...selectedNumbers)
   } else {
-    fromChapter = body?.fromChapter as number
-    toChapter = body?.toChapter as number
-
-    if (typeof fromChapter !== 'number' || !Number.isFinite(fromChapter) || fromChapter < 0) {
-      throw createError({ statusCode: 400, statusMessage: 'fromChapter must be a non-negative number' })
-    }
-
-    if (typeof toChapter !== 'number' || !Number.isFinite(toChapter) || toChapter < 0) {
-      throw createError({ statusCode: 400, statusMessage: 'toChapter must be a non-negative number' })
-    }
-
-    if (fromChapter > toChapter) {
-      throw createError({ statusCode: 400, statusMessage: 'fromChapter must be less than or equal to toChapter' })
-    }
+    fromChapter = body.fromChapter as number
+    toChapter = body.toChapter as number
   }
 
   if (!isContentSource(sourceId)) {

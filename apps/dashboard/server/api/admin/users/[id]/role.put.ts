@@ -7,28 +7,14 @@ import {
   findUserPublicById,
   updateUserRole
 } from '../../../../queries/auth'
-import { useDrizzle, readEventBody, readEventParam, requireAdminRole } from '../../../../utils/storage'
-
-type RoleBody = {
-  role?: string
-}
-
-const VALID_ROLES: UserRole[] = [UserRole.Admin, UserRole.Reader]
+import { useDrizzle, readValidatedBody, requireEventParam, requireAdminRole } from '../../../../utils/storage'
+import { updateUserRoleBodySchema } from '../../../../schemas/body'
 
 export default defineEventHandler(async (event) => {
   requireAdminRole(event)
 
-  const userId = readEventParam(event, 'id')
-  if (!userId) {
-    throw createError({ statusCode: 400, statusMessage: 'User ID is required' })
-  }
-
-  const body = await readEventBody<RoleBody>(event)
-  const role = body.role?.trim().toLowerCase() as UserRole | undefined
-
-  if (!role || !VALID_ROLES.includes(role)) {
-    throw createError({ statusCode: 400, statusMessage: `Role must be one of: ${VALID_ROLES.join(', ')}` })
-  }
+  const userId = requireEventParam(event, 'id')
+  const { role } = await readValidatedBody(event, updateUserRoleBodySchema)
 
   const db = useDrizzle(event)
 

@@ -9,14 +9,11 @@ import {
   isAllowedExternalCoverUrl,
   normalizeExternalCoverUrl
 } from '../../utils/media-ssrf'
-import { readEventQuery } from '../../utils/storage'
+import { getValidatedQuery } from '../../utils/storage'
+import { externalCoverQuerySchema } from '../../schemas/query'
 
 export default defineEventHandler(async (event) => {
-  const query = readEventQuery(event)
-  const rawUrl = typeof query.url === 'string' ? query.url : null
-  if (!rawUrl) {
-    throw createError({ statusCode: 400, statusMessage: 'url query parameter is required' })
-  }
+  const { url: rawUrl } = await getValidatedQuery(event, externalCoverQuerySchema)
 
   const coverUrl = normalizeExternalCoverUrl(rawUrl)
   if (!coverUrl || !isAllowedExternalCoverUrl(coverUrl)) {

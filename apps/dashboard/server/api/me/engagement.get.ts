@@ -5,10 +5,11 @@ import {
   parseEngagementMangaIds
 } from '../../services/engagement/likes'
 import {
-  readEventQuery,
+  getValidatedQuery,
   requireAuthenticatedSession,
   useDrizzle
 } from '../../utils/storage'
+import { engagementQuerySchema } from '../../schemas/query'
 
 const MAX_BATCH = 50
 
@@ -16,7 +17,7 @@ export default defineEventHandler(async (event) => {
   requireAuthenticatedSession(event)
   setResponseHeader(event, 'Cache-Control', 'private, no-store')
 
-  const query = readEventQuery(event)
+  const query = await getValidatedQuery(event, engagementQuerySchema)
   const raw = typeof query.mangaIds === 'string'
     ? query.mangaIds
     : Array.isArray(query.mangaIds)

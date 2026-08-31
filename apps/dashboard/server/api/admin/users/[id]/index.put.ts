@@ -7,25 +7,14 @@ import {
   findUserUpdatedById,
   updateUserDisabled
 } from '../../../../queries/auth'
-import { useDrizzle, readEventBody, readEventParam, requireAdminRole } from '../../../../utils/storage'
-
-type UpdateUserBody = {
-  disabled?: boolean
-}
+import { useDrizzle, readValidatedBody, requireEventParam, requireAdminRole } from '../../../../utils/storage'
+import { updateUserBodySchema } from '../../../../schemas/body'
 
 export default defineEventHandler(async (event) => {
   requireAdminRole(event)
 
-  const userId = readEventParam(event, 'id')
-  if (!userId) {
-    throw createError({ statusCode: 400, statusMessage: 'User ID is required' })
-  }
-
-  const body = await readEventBody<UpdateUserBody>(event)
-
-  if (body.disabled === undefined) {
-    throw createError({ statusCode: 400, statusMessage: 'disabled field is required' })
-  }
+  const userId = requireEventParam(event, 'id')
+  const body = await readValidatedBody(event, updateUserBodySchema)
 
   const db = useDrizzle(event)
 

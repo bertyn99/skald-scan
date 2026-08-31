@@ -1,38 +1,25 @@
 import { MangaStatus } from '@skald-scan/shared'
-import { createError, defineEventHandler } from 'h3'
+import { defineEventHandler } from 'h3'
 
 import { insertManga } from '../../queries/manga'
-import { useDrizzle, readEventBody, requireAdminRole } from '../../utils/storage'
+import { createMangaBodySchema } from '../../schemas/body'
+import { useDrizzle, readValidatedBody, requireAdminRole } from '../../utils/storage'
 import { validateCoverUrlForWrite } from '../../utils/cover'
-
-type CreateMangaBody = {
-  title?: string
-  description?: string
-  coverUrl?: string
-  author?: string
-  artist?: string
-  tags?: string
-}
 
 export default defineEventHandler(async (event) => {
   requireAdminRole(event)
 
-  const body = await readEventBody<CreateMangaBody>(event)
-  const title = body.title?.trim()
-
-  if (!title) {
-    throw createError({ statusCode: 400, statusMessage: 'title is required' })
-  }
+  const body = await readValidatedBody(event, createMangaBodySchema)
 
   const record = {
     id: crypto.randomUUID(),
-    title,
-    description: body.description?.trim() || null,
+    title: body.title,
+    description: body.description || null,
     coverUrl: validateCoverUrlForWrite(body.coverUrl),
     status: MangaStatus.Ongoing,
-    author: body.author?.trim() || null,
-    artist: body.artist?.trim() || null,
-    tags: body.tags?.trim() || null
+    author: body.author || null,
+    artist: body.artist || null,
+    tags: body.tags || null
   }
 
   const db = useDrizzle(event)

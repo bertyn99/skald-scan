@@ -1,24 +1,18 @@
-import type { ImportMangaRequest, ImportMangaResponse } from '@skald-scan/shared'
+import type { ImportMangaResponse } from '@skald-scan/shared'
 import { parseLanguageList } from '@skald-scan/shared'
 import { createError, defineEventHandler } from 'h3'
 
+import { importMangaBodySchema } from '../../schemas/body'
 import { markMangaSourceImportError, prepareMangaImport } from '../../services/prepare-manga-import'
 import { resolveFirstImportLanguages } from '../../utils/import-languages'
 import { logger } from '../../utils/logger'
-import { readEventBody, requireAdminRole, useDrizzle } from '../../utils/storage'
+import { readValidatedBody, requireAdminRole, useDrizzle } from '../../utils/storage'
 import { dispatchSyncQueueMessage, getSyncQueueRuntimeEnvFromEvent } from '../../utils/sync-queue'
 
 export default defineEventHandler(async (event): Promise<ImportMangaResponse> => {
   requireAdminRole(event)
 
-  const body = await readEventBody<ImportMangaRequest>(event)
-
-  if (!body?.sourceId || typeof body.sourceId !== 'string') {
-    throw createError({ statusCode: 400, statusMessage: 'sourceId is required' })
-  }
-  if (!body?.sourceMangaId || typeof body.sourceMangaId !== 'string') {
-    throw createError({ statusCode: 400, statusMessage: 'sourceMangaId is required' })
-  }
+  const body = await readValidatedBody(event, importMangaBodySchema)
 
   const languages = body.languages && body.languages.length > 0
     ? parseLanguageList(body.languages)

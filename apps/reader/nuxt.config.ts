@@ -79,7 +79,11 @@ export default defineNuxtConfig({
     }
   },
 
-  compatibilityDate: '2025-01-15',
+  future: {
+    compatibilityVersion: 5
+  },
+
+  compatibilityDate: '2026-05-01',
 
   nitro: {
     typescript: {

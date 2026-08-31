@@ -5,31 +5,19 @@ import { findLiveMangaId } from '../../../../queries/manga'
 import { linkMangaSource } from '../../../../services/link-manga-source'
 import { isContentSource } from '../../../../utils/sources'
 import {
-  readEventBody,
-  readEventParam,
+  readValidatedBody,
+  requireEventParam,
   requireAdminRole,
   useDrizzle
 } from '../../../../utils/storage'
+import { linkSourceBodySchema } from '../../../../schemas/body'
 import { getSyncQueueRuntimeEnvFromEvent } from '../../../../utils/sync-queue'
 
 export default defineEventHandler(async (event) => {
   requireAdminRole(event)
 
-  const mangaId = readEventParam(event, 'mangaId')
-  if (!mangaId) {
-    throw createError({ statusCode: 400, statusMessage: 'mangaId is required' })
-  }
-
-  const body = await readEventBody<{ sourceId?: string, sourceMangaId?: string }>(event)
-  const sourceId = body?.sourceId?.trim()
-  const sourceMangaId = body?.sourceMangaId?.trim()
-
-  if (!sourceId) {
-    throw createError({ statusCode: 400, statusMessage: 'sourceId is required' })
-  }
-  if (!sourceMangaId) {
-    throw createError({ statusCode: 400, statusMessage: 'sourceMangaId is required' })
-  }
+  const mangaId = requireEventParam(event, 'mangaId')
+  const { sourceId, sourceMangaId } = await readValidatedBody(event, linkSourceBodySchema)
 
   if (!isContentSource(sourceId)) {
     throw createError({

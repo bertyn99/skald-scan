@@ -1,33 +1,18 @@
-import { createError, defineEventHandler } from 'h3'
+import { defineEventHandler } from 'h3'
 
 import {
   generateR2UploadPresignedUrl,
   getStorageFromEvent,
-  readEventBody,
+  readValidatedBody,
   requireAdminRole,
   resolvePageR2KeyFromFileName
 } from '../../utils/storage'
-
-type UploadUrlBody = {
-  mangaId?: string
-  chapterId?: string
-  fileName?: string
-}
+import { uploadUrlBodySchema } from '../../schemas/body'
 
 export default defineEventHandler(async (event) => {
   requireAdminRole(event)
 
-  const body = await readEventBody<UploadUrlBody>(event)
-  const mangaId = body.mangaId?.trim()
-  const chapterId = body.chapterId?.trim()
-  const fileName = body.fileName?.trim()
-
-  if (!mangaId || !chapterId || !fileName) {
-    throw createError({
-      statusCode: 400,
-      statusMessage: 'mangaId, chapterId, and fileName are required'
-    })
-  }
+  const { mangaId, chapterId, fileName } = await readValidatedBody(event, uploadUrlBodySchema)
 
   const key = resolvePageR2KeyFromFileName(mangaId, chapterId, fileName)
   const storage = getStorageFromEvent(event)

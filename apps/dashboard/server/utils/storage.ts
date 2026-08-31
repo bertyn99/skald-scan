@@ -1,5 +1,6 @@
 import { buildPageR2Key } from '@skald-scan/shared'
 import { createError, getQuery, getRouterParam, readBody, type H3Event } from 'h3'
+import type * as z from 'zod'
 
 import type { D1Binding } from './drizzle'
 
@@ -312,6 +313,54 @@ export const readEventParam = (event: H3Event, name: string): string | undefined
   const maybeParams = (event.context as H3Event['context'] & { params?: Record<string, string | undefined> }).params
 
   return maybeParams?.[name] ?? getRouterParam(event, name) ?? undefined
+}
+
+export function parseWithSchema<S extends z.ZodType>(
+  schema: S,
+  data: unknown,
+  fallbackMessage: string
+): z.infer<S> {
+  const result = schema.safeParse(data)
+  if (!result.success) {
+    const first = result.error.issues[0]
+    throw createError({
+      statusCode: 400,
+      statusMessage: first?.message ?? fallbackMessage,
+      data: { issues: result.error.issues }
+    })
+  }
+  return result.data
+}
+
+/**
+ * Zod-schema `readValidatedBody`. Tests inject `event.context.body`; otherwise
+ * this calls h3 `readBody` and does not catch parse errors (malformed JSON stays 400).
+ */
+export async function readValidatedBody<S extends z.ZodType>(
+  event: H3Event,
+  schema: S
+): Promise<z.infer<S>> {
+  const ctx = event.context as H3Event['context'] & { body?: unknown }
+  const body = 'body' in ctx
+    ? ctx.body
+    : await readBody<unknown>(event)
+  return parseWithSchema(schema, body ?? {}, 'Invalid request body')
+}
+
+/** Zod-schema `getValidatedQuery`. Tests inject `event.context.query`. */
+export async function getValidatedQuery<S extends z.ZodType>(
+  event: H3Event,
+  schema: S
+): Promise<z.infer<S>> {
+  return parseWithSchema(schema, readEventQuery(event), 'Invalid query parameters')
+}
+
+export function requireEventParam(event: H3Event, name: string): string {
+  const value = readEventParam(event, name)
+  if (typeof value !== 'string' || value.trim().length === 0) {
+    throw createError({ statusCode: 400, statusMessage: `${name} is required` })
+  }
+  return value
 }
 
 export {

@@ -1,12 +1,12 @@
-import { ReadingMode, ImageQuality } from '@skald-scan/shared'
 import { createError, defineEventHandler } from 'h3'
 
 import { upsertGlobalPreference, upsertMangaPreference } from '../../queries/preferences'
 import {
   useDrizzle,
-  readEventBody,
+  readValidatedBody,
   requireAuthenticatedSession
 } from '../../utils/storage'
+import { readingPreferencesBodySchema } from '../../schemas/body'
 
 export default defineEventHandler(async (event) => {
   requireAuthenticatedSession(event)
@@ -16,19 +16,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 401, statusMessage: 'Authentication required' })
   }
 
-  const body = await readEventBody<{
-    mangaId?: string
-    readingMode: string
-    quality: string
-    precacheEnabled?: boolean
-  }>(event)
-
-  const validModes = Object.values(ReadingMode) as string[]
-  const validQualities = Object.values(ImageQuality) as string[]
-
-  if (!validModes.includes(body.readingMode) || !validQualities.includes(body.quality)) {
-    throw createError({ statusCode: 400, statusMessage: 'Invalid readingMode or quality' })
-  }
+  const body = await readValidatedBody(event, readingPreferencesBodySchema)
 
   const mangaId = body.mangaId ?? null
   const precacheEnabled = body.precacheEnabled ?? true

@@ -5,31 +5,15 @@ import {
   listSourcePrioritiesForManga,
   updateSourceRowById
 } from '../../../../queries/sources'
-import { useDrizzle, readEventBody, readEventParam, requireAdminRole } from '../../../../utils/storage'
-
-interface UpdateSourceSettingsBody {
-  syncPriority?: number | null
-  autoSyncEnabled?: boolean
-}
+import { useDrizzle, readValidatedBody, requireEventParam, requireAdminRole } from '../../../../utils/storage'
+import { updateSourceSettingsBodySchema } from '../../../../schemas/body'
 
 export default defineEventHandler(async (event) => {
   requireAdminRole(event)
 
-  const mangaId = readEventParam(event, 'mangaId')
-  if (!mangaId) {
-    throw createError({ statusCode: 400, statusMessage: 'mangaId is required' })
-  }
-
-  const sourceRowId = readEventParam(event, 'sourceRowId')
-  if (!sourceRowId) {
-    throw createError({ statusCode: 400, statusMessage: 'sourceRowId is required' })
-  }
-
-  const body = await readEventBody<UpdateSourceSettingsBody>(event)
-
-  if (body.syncPriority === undefined && body.autoSyncEnabled === undefined) {
-    throw createError({ statusCode: 400, statusMessage: 'At least one of syncPriority or autoSyncEnabled is required' })
-  }
+  const mangaId = requireEventParam(event, 'mangaId')
+  const sourceRowId = requireEventParam(event, 'sourceRowId')
+  const body = await readValidatedBody(event, updateSourceSettingsBodySchema)
 
   const db = useDrizzle(event)
 

@@ -5,6 +5,11 @@ packages:
 overrides:
   "drizzle-orm": "1.0.0-rc.5-ab785fc"
   "nuxt": "4.5.2"
+  "nitro": "^3.0.260610-beta"
+  # nuxt-schema-org@6.3.0 imports hasOwn from unhead/utils (added in 3.4)
+  unhead: 3.4.0
+  "@unhead/vue": 3.4.0
+  "@unhead/schema-org": 3.4.0
 
 peerDependencyRules:
   allowedVersions:

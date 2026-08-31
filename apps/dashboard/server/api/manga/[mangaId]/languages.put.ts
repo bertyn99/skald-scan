@@ -1,4 +1,3 @@
-import type { SetMangaLanguagesRequest } from '@skald-scan/shared'
 import { parseLanguageList } from '@skald-scan/shared'
 import { createError, defineEventHandler } from 'h3'
 
@@ -6,21 +5,15 @@ import { findLiveMangaId } from '../../../queries/manga'
 import { updateSourceRowById } from '../../../queries/sources'
 import { sourceSyncPhasePatch } from '../../../utils/source-sync-phase'
 
-import { getPrimarySourceRow, useDrizzle, readEventParam, readEventBody, requireAdminRole } from '../../../utils/storage'
+import { getPrimarySourceRow, useDrizzle, requireEventParam, readValidatedBody, requireAdminRole } from '../../../utils/storage'
+import { setMangaLanguagesBodySchema } from '../../../schemas/body'
 import { logger } from '../../../utils/logger'
 import { dispatchSyncQueueMessage, getSyncQueueRuntimeEnvFromEvent } from '../../../utils/sync-queue'
 
 export default defineEventHandler(async (event) => {
   requireAdminRole(event)
-  const mangaId = readEventParam(event, 'mangaId')
-  if (!mangaId) {
-    throw createError({ statusCode: 400, statusMessage: 'mangaId is required' })
-  }
-
-  const body = await readEventBody<SetMangaLanguagesRequest>(event)
-  if (!body || !Array.isArray(body.languages)) {
-    throw createError({ statusCode: 400, statusMessage: 'languages must be an array' })
-  }
+  const mangaId = requireEventParam(event, 'mangaId')
+  const body = await readValidatedBody(event, setMangaLanguagesBodySchema)
 
   // Validate + dedupe against the Language enum; falls back to defaults if empty.
   const languages = parseLanguageList(body.languages)

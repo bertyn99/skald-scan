@@ -1,13 +1,13 @@
-import type { UpsertProgressRequest } from '@skald-scan/shared'
 import { createError, defineEventHandler } from 'h3'
 
 import { findChapterIdInManga } from '../../queries/chapters'
 import { findProgressForChapter, upsertReadingProgress } from '../../queries/progress'
 import {
   useDrizzle,
-  readEventBody,
+  readValidatedBody,
   requireAuthenticatedSession
 } from '../../utils/storage'
+import { upsertProgressBodySchema } from '../../schemas/body'
 
 export default defineEventHandler(async (event) => {
   requireAuthenticatedSession(event)
@@ -17,12 +17,8 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 401, statusMessage: 'Authentication required' })
   }
 
-  const body = await readEventBody<UpsertProgressRequest>(event)
+  const body = await readValidatedBody(event, upsertProgressBodySchema)
   const { mangaId, chapterId, lastPageRead, read, scrollPosition, deviceLabel } = body
-
-  if (!mangaId || !chapterId || typeof lastPageRead !== 'number') {
-    throw createError({ statusCode: 400, statusMessage: 'mangaId, chapterId, and lastPageRead are required' })
-  }
 
   const db = useDrizzle(event)
 

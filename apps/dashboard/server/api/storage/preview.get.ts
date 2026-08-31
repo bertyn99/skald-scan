@@ -3,17 +3,10 @@ import { createError, defineEventHandler } from 'h3'
 import { serveMediaOrThrow } from '../../utils/media-cdn'
 import {
   getStorageFromEvent,
-  readEventQuery,
+  getValidatedQuery,
   requireAdminRole
 } from '../../utils/storage'
-
-type PreviewQuery = {
-  key?: string
-  w?: number | string
-  q?: number | string
-  f?: string
-  fit?: string
-}
+import { storagePreviewQuerySchema } from '../../schemas/query'
 
 const IMAGE_EXTENSIONS = ['.webp', '.jpg', '.jpeg', '.png', '.gif', '.avif']
 
@@ -26,12 +19,8 @@ function assertSafeStorageKey(key: string): void {
 export default defineEventHandler(async (event) => {
   requireAdminRole(event)
 
-  const query = readEventQuery(event) as PreviewQuery
-  const key = query.key?.trim()
-
-  if (!key) {
-    throw createError({ statusCode: 400, statusMessage: 'key query parameter is required' })
-  }
+  const query = await getValidatedQuery(event, storagePreviewQuerySchema)
+  const key = query.key
 
   assertSafeStorageKey(key)
 

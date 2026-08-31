@@ -38,7 +38,7 @@
     "catalog": {
       "nuxt": "4.5.2",
       "vue": "3.5.41",
-      "@nuxt/ui": "4.8.2",
+      "@nuxt/ui": "4.11.0",
       "tailwindcss": "^4.2.2",
       "typescript": "^5.8.3",
       "alchemy": "2.0.0-beta.72",

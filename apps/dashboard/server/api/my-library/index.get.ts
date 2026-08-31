@@ -5,7 +5,8 @@ import {
   parseCatalogListSort
 } from '../../utils/catalog-list'
 import { resolveResponseLanguage } from '../../utils/language'
-import { useDrizzle, readEventQuery, requireAuthenticatedSession } from '../../utils/storage'
+import { useDrizzle, getValidatedQuery, requireAuthenticatedSession } from '../../utils/storage'
+import { libraryListQuerySchema } from '../../schemas/query'
 
 const CACHE_CONTROL = 'private, no-store'
 
@@ -16,7 +17,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 401, statusMessage: 'Authentication required' })
   }
 
-  const query = readEventQuery(event)
+  const query = await getValidatedQuery(event, libraryListQuerySchema)
   const sort = parseCatalogListSort(query.sort)
 
   const db = useDrizzle(event)

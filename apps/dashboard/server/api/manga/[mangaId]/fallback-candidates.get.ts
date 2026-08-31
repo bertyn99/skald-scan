@@ -6,11 +6,12 @@ import { parseJobErrorFromMetadata } from '../../../utils/format-job-error'
 import type { FallbackCandidatePayload } from '@skald-scan/sources'
 import { sourceDescriptor } from '../../../utils/sources'
 import {
-  readEventParam,
-  readEventQuery,
+  requireEventParam,
+  getValidatedQuery,
   requireAdminRole,
   useDrizzle
 } from '../../../utils/storage'
+import { fallbackCandidatesQuerySchema } from '../../../schemas/query'
 
 function normalizeCandidate(raw: Record<string, unknown>): FallbackCandidatePayload {
   const sourceId = String(raw.sourceId ?? '')
@@ -68,16 +69,8 @@ function parseCandidates(metadata: string | null): {
 export default defineEventHandler(async (event) => {
   requireAdminRole(event)
 
-  const mangaId = readEventParam(event, 'mangaId')
-  if (!mangaId) {
-    throw createError({ statusCode: 400, statusMessage: 'mangaId is required' })
-  }
-
-  const query = readEventQuery(event)
-  const jobId = typeof query.jobId === 'string' ? query.jobId.trim() : ''
-  if (!jobId) {
-    throw createError({ statusCode: 400, statusMessage: 'jobId query parameter is required' })
-  }
+  const mangaId = requireEventParam(event, 'mangaId')
+  const { jobId } = await getValidatedQuery(event, fallbackCandidatesQuerySchema)
 
   const db = useDrizzle(event)
 

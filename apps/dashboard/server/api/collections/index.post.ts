@@ -1,7 +1,8 @@
 import { createError, defineEventHandler } from 'h3'
 
 import { insertCollection } from '../../queries/library'
-import { useDrizzle, readEventBody, requireAuthenticatedSession } from '../../utils/storage'
+import { useDrizzle, readValidatedBody, requireAuthenticatedSession } from '../../utils/storage'
+import { createCollectionBodySchema } from '../../schemas/body'
 
 export default defineEventHandler(async (event) => {
   requireAuthenticatedSession(event)
@@ -10,11 +11,8 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 401, statusMessage: 'Authentication required' })
   }
 
-  const body = await readEventBody<{ name?: string, description?: string }>(event)
-  const name = body.name?.trim()
-  if (!name) {
-    throw createError({ statusCode: 400, statusMessage: 'name is required' })
-  }
+  const body = await readValidatedBody(event, createCollectionBodySchema)
+  const name = body.name
 
   const id = crypto.randomUUID()
   const db = useDrizzle(event)

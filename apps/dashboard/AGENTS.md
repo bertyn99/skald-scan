@@ -29,7 +29,8 @@ server/queries/                 All Drizzle access. Handlers/services call these
 server/services/                Queue worker implementations. Each checks processed_jobs for idempotency.
 server/tasks/                   Nitro tasks: sync-chapters (scheduled cron), seed-admin
                                 (invoked only by POST /api/admin/seed-admin — not scheduled).
-server/utils/storage.ts         Binding accessors + auth gates + readEventBody/Query/Param. USE THESE.
+server/utils/storage.ts         Binding accessors + auth gates + readEventBody/Query/Param + Zod readValidatedBody/getValidatedQuery.
+server/schemas/                 Zod request schemas for API bodies and query strings.
 server/utils/sources.ts         getSources() singleton (`createSources()`). sourceDescriptor / isContentSource / requireRegisteredSource.
                                 Worker routes must use these — never createSources() in a handler.
 server/utils/sync-queue.ts      dispatchSyncQueueMessage + dev inline processing.
@@ -46,7 +47,8 @@ lib/auth.ts                     Browser Better Auth client (basePath: '/api/auth
 
 - `getDatabaseFromEvent` / `getStorageFromEvent` / `getSyncQueueFromEvent` — throw with a clear message if the binding is missing.
 - `requireAuthenticatedSession(event)` → 401 if no session. `requireAdminRole(event)` → 403 if role ≠ `admin`. Compose them — don't re-implement role checks.
-- `readEventBody` / `readEventQuery` / `readEventParam` read from `event.context` first (tests inject there), then fall back to h3. Always use these in handlers so tests can inject without h3.
+- `readEventBody` / `readEventQuery` / `readEventParam` read from `event.context` first (tests inject there), then fall back to h3.
+- `readValidatedBody(event, schema)` / `getValidatedQuery(event, schema)` run those readers through Zod and throw 400. `requireEventParam(event, name)` rejects empty route params. Schemas live in `server/schemas/`. Always use these in handlers so tests can inject without h3. Do not import h3's v1 `readValidatedBody` — it takes a function, not a Zod schema.
 
 **Auth middleware contract**: `server/middleware/auth.ts` populates `event.context.auth` (the Better Auth instance) and `event.context.authSession` (the resolved session or `null`). It short-circuits `/api/auth/**`. If you add a route that should bypass auth, match the prefix in the middleware — don't add per-route guards.
 

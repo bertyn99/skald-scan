@@ -1,14 +1,14 @@
-import type { UpdatePreferencesRequest } from '@skald-scan/shared'
 import { createError, defineEventHandler } from 'h3'
 
 import { updateUserPreferredLanguage } from '../../../queries/auth'
-import { useDrizzle, readEventBody, requireAuthenticatedSession } from '../../../utils/storage'
+import { useDrizzle, readValidatedBody, requireAuthenticatedSession } from '../../../utils/storage'
 import { isValidLanguageCode } from '../../../utils/language'
+import { updatePreferencesBodySchema } from '../../../schemas/body'
 
 export default defineEventHandler(async (event) => {
   requireAuthenticatedSession(event)
-  const body = await readEventBody<UpdatePreferencesRequest>(event)
-  const lang = body?.language
+  const body = await readValidatedBody(event, updatePreferencesBodySchema)
+  const lang = body.language
 
   if (typeof lang !== 'string' || !isValidLanguageCode(lang)) {
     throw createError({ statusCode: 400, statusMessage: 'Invalid language code' })

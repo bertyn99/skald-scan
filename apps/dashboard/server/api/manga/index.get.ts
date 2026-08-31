@@ -1,4 +1,4 @@
-import { createError, defineEventHandler, setResponseHeader, type H3Event } from 'h3'
+import { defineEventHandler, setResponseHeader, type H3Event } from 'h3'
 
 import { listCatalogManga, searchCatalogManga, type CatalogListRow } from '../../queries/catalog'
 import {
@@ -7,7 +7,7 @@ import {
   parseCatalogListSort,
   type CatalogListSort
 } from '../../utils/catalog-list'
-import { isCatalogAdmin, useDrizzle, readEventQuery } from '../../utils/storage'
+import { isCatalogAdmin, useDrizzle, getValidatedQuery } from '../../utils/storage'
 import { resolveResponseLanguage } from '../../utils/language'
 import {
   buildCatalogListCacheKey,
@@ -19,28 +19,21 @@ import {
   type CatalogAudience
 } from '../../utils/nitro-cache'
 
-const DEFAULT_LIMIT = 100
+import { catalogListQuerySchema } from '../../schemas/query'
+
 const CACHE_CONTROL = 'public, max-age=60, s-maxage=300, stale-while-revalidate=600'
 
 export default defineEventHandler(async (event) => {
-  const query = readEventQuery(event)
-  const limit = parseIntegerQuery(query.limit, DEFAULT_LIMIT)
-  const offset = parseIntegerQuery(query.offset, 0)
-  const search = typeof query.q === 'string' ? query.q.trim() : ''
-  const status = typeof query.status === 'string' ? query.status.trim() : ''
+  const query = await getValidatedQuery(event, catalogListQuerySchema)
+  const limit = query.limit
+  const offset = query.offset
+  const search = query.q ?? ''
+  const status = query.status ?? ''
   const genre = parseCatalogGenre(query.genre)
   const category = parseCatalogCategory(query.category ?? query.genre)
   const sort = parseCatalogListSort(query.sort)
   const isAdmin = isCatalogAdmin(event)
   const audience: CatalogAudience = isAdmin ? 'admin' : 'reader'
-
-  if (limit < 1 || limit > DEFAULT_LIMIT) {
-    throw createError({ statusCode: 400, statusMessage: `limit must be between 1 and ${DEFAULT_LIMIT}` })
-  }
-
-  if (offset < 0) {
-    throw createError({ statusCode: 400, statusMessage: 'offset must be 0 or greater' })
-  }
 
   const db = useDrizzle(event)
   const { language: resolvedLang } = resolveResponseLanguage(event)
@@ -127,15 +120,4 @@ function applyCacheHeaders(
     setResponseHeader(event, 'Vary', 'Accept-Language, Accept-Encoding')
     setResponseHeader(event, 'ETag', `"list:v1:${audience}:${lang}:${sort}:${category}:${scoresGen}"`)
   })
-}
-
-const parseIntegerQuery = (value: unknown, fallback: number): number => {
-  if (value === undefined) {
-    return fallback
-  }
-
-  const normalized = Array.isArray(value) ? value[0] : value
-  const parsed = Number.parseInt(String(normalized), 10)
-
-  return Number.isFinite(parsed) ? parsed : fallback
 }

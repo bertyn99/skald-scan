@@ -7,9 +7,11 @@ import {
   isZipLikeFileName,
   requireAdminRole,
   useDrizzle,
+  parseWithSchema,
   type ExtractZipQueueMessage
 } from '../../utils/storage'
 import { dispatchSyncQueueMessage, getSyncQueueRuntimeEnvFromEvent } from '../../utils/sync-queue'
+import { uploadZipFieldsSchema } from '../../schemas/body'
 
 const MAX_ZIP_BYTES = 100 * 1024 * 1024
 
@@ -36,13 +38,18 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const mangaId = getFormField(formData, 'mangaId')
-  const chapterId = getFormField(formData, 'chapterId')
-  const fileName = getFormField(formData, 'fileName') ?? 'archive.zip'
+  const mangaIdRaw = getFormField(formData, 'mangaId')
+  const chapterIdRaw = getFormField(formData, 'chapterId')
+  const fileNameRaw = getFormField(formData, 'fileName') ?? 'archive.zip'
+  const { mangaId, chapterId, fileName } = parseWithSchema(
+    uploadZipFieldsSchema,
+    { mangaId: mangaIdRaw, chapterId: chapterIdRaw, fileName: fileNameRaw },
+    'mangaId, chapterId, and file are required'
+  )
   const filePart = formData.find(part => part.name === 'file')
   const fileData = filePart?.data
 
-  if (!mangaId || !chapterId || !fileData) {
+  if (!fileData) {
     throw createError({
       statusCode: 400,
       statusMessage: 'mangaId, chapterId, and file are required'

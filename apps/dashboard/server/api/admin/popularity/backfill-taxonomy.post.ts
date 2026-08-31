@@ -3,19 +3,20 @@ import { defineEventHandler } from 'h3'
 import { listMangaIdsWithoutCategories } from '../../../queries/taxonomy'
 import { dispatchSyncQueueMessage, getSyncQueueRuntimeEnvFromEvent } from '../../../utils/sync-queue'
 import {
-  readEventQuery,
+  getValidatedQuery,
   requireAdminRole,
   useDrizzle
 } from '../../../utils/storage'
+import { backfillTaxonomyQuerySchema } from '../../../schemas/query'
 
 const CHUNK_SIZE = 25
 
 export default defineEventHandler(async (event) => {
   requireAdminRole(event)
-  const query = readEventQuery(event)
-  const force = query.force === '1' || query.force === 1 || query.force === true
-  const limit = Number(query.limit ?? 500)
-  const offset = Number(query.offset ?? 0)
+  const query = await getValidatedQuery(event, backfillTaxonomyQuerySchema)
+  const force = query.force
+  const limit = query.limit
+  const offset = query.offset
 
   const db = useDrizzle(event)
   const rows = await listMangaIdsWithoutCategories(db, limit, offset, force)
