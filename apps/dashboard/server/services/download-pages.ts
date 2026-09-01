@@ -206,7 +206,7 @@ export async function handleDownloadPages(
         }
       })
 
-      await storePageVariants(env, r2Key, imageBuffer, contentType)
+      const stored = await storePageVariants(env, r2Key, imageBuffer, contentType)
       uploadedBaseKeys.push(r2Key)
 
       await purgeChapterPageMediaEdgeCache(
@@ -222,7 +222,7 @@ export async function handleDownloadPages(
         pageNumber,
         imageUrl: page.url,
         r2Key,
-        fileSize: imageBuffer.byteLength,
+        fileSize: stored.byteLength,
         sourceId: message.sourceId
       })
     }

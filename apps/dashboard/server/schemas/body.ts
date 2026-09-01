@@ -213,6 +213,48 @@ export const readingPreferencesBodySchema = z.object({
   precacheEnabled: z.boolean().optional()
 })
 
+const ingestBenchmarkCustomProfileSchema = z.object({
+  id: requiredString('Custom profile id is required'),
+  label: optionalTrimmedString,
+  description: optionalTrimmedString,
+  storeOriginal: z.boolean().optional(),
+  variantWidths: z.array(z.number().int().positive()).max(3).optional(),
+  reencodeOriginalAsWebp: z.boolean().optional(),
+  quality: z.number().int().min(1).max(100).optional(),
+  method: z.number().int().min(0).max(6).optional()
+})
+
+export const ingestStorageBenchmarkBodySchema = z.object({
+  profiles: z.array(z.string().min(1)).max(16).optional(),
+  customProfiles: z.array(ingestBenchmarkCustomProfileSchema).max(8).optional(),
+  pageUrls: z.array(z.string().url()).max(5).optional(),
+  chapter: z.object({
+    mangaId: requiredString('chapter.mangaId is required'),
+    chapterId: requiredString('chapter.chapterId is required'),
+    sourceId: optionalTrimmedString,
+    pageLimit: z.number().int().min(1).max(10).optional()
+  }).optional(),
+  sourceChapters: z.array(z.object({
+    label: requiredString('sourceChapters[].label is required'),
+    sourceId: requiredString('sourceChapters[].sourceId is required'),
+    sourceChapterId: requiredString('sourceChapters[].sourceChapterId is required'),
+    pageLimit: z.number().int().min(1).max(10).optional()
+  })).max(8).optional(),
+  persist: z.boolean().optional()
+}).superRefine((data, ctx) => {
+  const modes = [
+    (data.pageUrls?.length ?? 0) > 0,
+    Boolean(data.chapter),
+    (data.sourceChapters?.length ?? 0) > 0
+  ].filter(Boolean).length
+  if (modes !== 1) {
+    ctx.addIssue({
+      code: 'custom',
+      message: 'Provide exactly one of pageUrls, chapter, or sourceChapters'
+    })
+  }
+})
+
 export type ImportMangaBody = z.infer<typeof importMangaBodySchema>
 export type CreateMangaBody = z.infer<typeof createMangaBodySchema>
 export type UpdateMangaBody = z.infer<typeof updateMangaBodySchema>

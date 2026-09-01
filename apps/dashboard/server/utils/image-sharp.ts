@@ -39,6 +39,8 @@ export type SharpResizeOptions = {
 
 export type SharpWebpOptions = {
   quality?: number
+  /** libwebp effort 0–6. Default 4. Higher = slower, usually smaller at the same quality. */
+  method?: number
 }
 
 export type SharpInputOptions = {
@@ -316,7 +318,8 @@ class SharpPipeline {
 
     if (this.webpOptions) {
       const quality = this.webpOptions.quality ?? DEFAULT_QUALITY
-      return encodeWebp(image, { quality })
+      const method = this.webpOptions.method
+      return encodeWebp(image, method == null ? { quality } : { quality, method })
     }
 
     return this.input.slice(0)

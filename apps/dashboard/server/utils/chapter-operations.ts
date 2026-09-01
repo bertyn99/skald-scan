@@ -1,7 +1,7 @@
-import { ChapterStatus, chapters, manga, pages, buildVariantR2Key } from '@skald-scan/shared'
+import { ChapterStatus, chapters, manga, pages } from '@skald-scan/shared'
 import { and, eq, inArray, isNotNull, ne } from 'drizzle-orm'
 import { type D1Binding, useDrizzle } from './drizzle'
-import { DEFAULT_PAGE_VARIANT_WIDTHS } from './media-image'
+import { pageVariantR2Keys } from './media-image'
 import type { StorageBucketBinding } from './storage'
 
 const R2_DELETE_CONCURRENCY = 5
@@ -11,8 +11,8 @@ function expandR2KeysWithVariants(baseKeys: string[]): string[] {
   const keys = new Set<string>()
   for (const baseKey of baseKeys) {
     keys.add(baseKey)
-    for (const width of DEFAULT_PAGE_VARIANT_WIDTHS) {
-      keys.add(buildVariantR2Key(baseKey, width))
+    for (const variantKey of pageVariantR2Keys(baseKey)) {
+      keys.add(variantKey)
     }
   }
   return [...keys]

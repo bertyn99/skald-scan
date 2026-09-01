@@ -46,6 +46,14 @@ const mockTransformImageWidth = vi.hoisted(() =>
   vi.fn(async () => new Uint8Array([9, 9, 9]).buffer)
 )
 
+const mockSharp = vi.hoisted(() => {
+  const pipeline = {
+    webp: vi.fn(() => pipeline),
+    toBuffer: vi.fn(async () => new Uint8Array([7, 7, 7, 7]).buffer)
+  }
+  return vi.fn(() => pipeline)
+})
+
 const mockFetchSourcePageImage = vi.hoisted(() =>
   vi.fn(async (url: string) => ({
     buffer: new Uint8Array([1, 2, 3]).buffer,
@@ -54,9 +62,10 @@ const mockFetchSourcePageImage = vi.hoisted(() =>
 )
 
 vi.mock('../utils/image-sharp', () => ({
-  sharp: vi.fn(),
+  sharp: mockSharp,
   transformImageWidth: mockTransformImageWidth,
-  sniffImageContentType: vi.fn()
+  sniffImageContentType: vi.fn(),
+  ImageDecodeLimitError: class ImageDecodeLimitError extends Error {}
 }))
 
 vi.mock('../utils/cover', async (importOriginal) => {
@@ -143,7 +152,7 @@ describe('handleExtractZip', () => {
       { DB: db, STORAGE: storage }
     )
 
-    expect(storage.put).toHaveBeenCalledTimes(9)
+    expect(storage.put).toHaveBeenCalledTimes(3)
     expect(storage.put).toHaveBeenCalledWith(
       'manga/m-1/chapters/c-1/pages/1.webp',
       expect.any(ArrayBuffer),
@@ -336,7 +345,7 @@ describe('handleDownloadPages', () => {
       { DB: db, STORAGE: storage }
     )
 
-    expect(storage.put).toHaveBeenCalledTimes(6)
+    expect(storage.put).toHaveBeenCalledTimes(2)
     expect(mockFetchSourcePageImage).toHaveBeenCalledTimes(2)
     expect(storage.put).toHaveBeenCalledWith(
       'manga/m-1/chapters/c-1/pages/1.webp',

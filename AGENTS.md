@@ -69,7 +69,7 @@ One stack. `alchemy.run.ts` is the composition root; resource units live in `inf
 | `DB` | D1 (`skald-scan-<stage>-db`) | dashboard |
 | `STORAGE` | R2 (`skald-scan-<stage>-manga`) | dashboard |
 | `CACHE` | KV (`skald-scan-<stage>-cache`) | dashboard (rate limits + catalog list cache via Nitro unstorage) |
-| Page variants at ingest | jSquash (WASM in Worker) | dashboard (`server/utils/image-sharp.ts` → R2 `_400w` / `_800w` WebP) |
+| Page ingest | jSquash (WASM in Worker) | dashboard (`storePageVariants` → one full-res WebP q82 method 6; reader `?w=` on demand) |
 | `SYNC_QUEUE` | Queue (`skald-scan-<stage>-sync-control-queue`) | dashboard |
 | `SYNC_DOWNLOAD_QUEUE` | Queue (`skald-scan-<stage>-sync-download-queue`) | dashboard |
 | DLQs | `skald-scan-<stage>-sync-control-dlq` / `sync-download-dlq` | dashboard consumers |

@@ -29,6 +29,11 @@ logs
 
 # Agent + runtime state
 .alchemy/miniflare/
+.alchemy/local/
+.alchemy/log/
+.alchemy/version-check.json
 .omo/run-continuation/
 **/bertyn
 packages/tmp/
+.tmp/
+

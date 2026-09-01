@@ -3,6 +3,8 @@ import { buildVariantR2Key } from '@skald-scan/shared'
 import {
   buildMediaVariantR2Key,
   DEFAULT_QUALITY,
+  MEDIA_ALLOWED_QUALITIES,
+  MEDIA_ALLOWED_WIDTHS,
   imageResponseHeaders,
   parseMediaCdnQuery,
   type MediaCdnQuery,
@@ -26,7 +28,36 @@ export type StoredImageObject = {
 
 const IMMUTABLE_CACHE = mediaCachePolicy('immutable-variant').cacheControl
 
+/** Full-res ingest encode. Reader `?w=` sizes are generated on demand. */
+export const INGEST_WEBP_QUALITY = 82
+export const INGEST_WEBP_METHOD = 6
+
+/** Legacy ingest keys still purged on chapter delete / re-ingest. */
 export const DEFAULT_PAGE_VARIANT_WIDTHS = [400, 800] as const
+
+/** Every `?w=` / `?q=` object key that may exist next to a page original. */
+export function pageVariantR2Keys(baseKey: string): string[] {
+  const keys: string[] = []
+  for (const width of MEDIA_ALLOWED_WIDTHS) {
+    for (const quality of MEDIA_ALLOWED_QUALITIES) {
+      keys.push(buildMediaVariantR2Key(baseKey, width, quality))
+    }
+  }
+  return keys
+}
+
+async function deletePageVariantObjects(
+  storage: StorageBucketBinding,
+  baseKey: string
+): Promise<void> {
+  if (!storage.delete) {
+    return
+  }
+  const keys = pageVariantR2Keys(baseKey)
+  await Promise.all(keys.map(key =>
+    storage.delete!(key).catch(() => undefined)
+  ))
+}
 
 const sharpResizeFromFit = (fit: ResizeOptions['fit']): SharpResizeOptions => {
   switch (fit) {
@@ -88,7 +119,7 @@ const originalImageResponse = (object: StoredImageObject, bytes: ArrayBuffer): R
 }
 
 export type ServeMediaImageOptions = {
-  /** Write transformed bytes to R2 after on-demand resize (default true). */
+  /** Write transformed bytes to R2 after on-demand resize. Default false — R2 keeps ingest originals only. */
   cacheVariant?: boolean
   /** Client key for transform rate limiting (IP). Required for on-demand transforms when CACHE is set. */
   clientKey?: string
@@ -106,7 +137,7 @@ export async function serveMediaImageFromR2(
   query: MediaCdnQuery,
   options: ServeMediaImageOptions = {}
 ): Promise<Response | null> {
-  const cacheVariant = options.cacheVariant !== false
+  const cacheVariant = options.cacheVariant === true
   const resizeOpts = parseMediaCdnQuery(query)
 
   if (resizeOpts) {
@@ -171,6 +202,12 @@ export async function serveMediaImageFromR2(
   })
 }
 
+export type StoredPageImage = {
+  bytes: ArrayBuffer
+  contentType: string
+  byteLength: number
+}
+
 export async function storePageVariants(
   env: {
     STORAGE: StorageBucketBinding
@@ -178,16 +215,31 @@ export async function storePageVariants(
   baseKey: string,
   originalBytes: ArrayBuffer,
   contentType: string,
-  widths: readonly number[] = DEFAULT_PAGE_VARIANT_WIDTHS
-): Promise<void> {
+  widths: readonly number[] = []
+): Promise<StoredPageImage> {
   const cacheControl = IMMUTABLE_CACHE
+  let storedBytes = originalBytes
+  let storedType = contentType
 
-  await env.STORAGE.put(baseKey, originalBytes, {
+  try {
+    storedBytes = await sharp(originalBytes, { contentType })
+      .webp({ quality: INGEST_WEBP_QUALITY, method: INGEST_WEBP_METHOD })
+      .toBuffer()
+    storedType = 'image/webp'
+  } catch (error) {
+    if (!(error instanceof ImageDecodeLimitError)) {
+      throw error
+    }
+  }
+
+  await env.STORAGE.put(baseKey, storedBytes, {
     httpMetadata: {
-      contentType,
+      contentType: storedType,
       cacheControl
     }
   })
+
+  await deletePageVariantObjects(env.STORAGE, baseKey)
 
   for (const width of widths) {
     try {
@@ -204,5 +256,11 @@ export async function storePageVariants(
       }
       throw error
     }
+  }
+
+  return {
+    bytes: storedBytes,
+    contentType: storedType,
+    byteLength: storedBytes.byteLength
   }
 }
