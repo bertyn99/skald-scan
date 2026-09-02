@@ -25,12 +25,25 @@ export type ReclaimStuckProcessingResult = {
   chapterIds: string[]
 }
 
+function toEpochMs(value: Date | number | null | undefined): number | null {
+  if (value == null) {
+    return null
+  }
+  const ms = value instanceof Date ? value.getTime() : Number(value)
+  return Number.isFinite(ms) ? ms : null
+}
+
 function shouldReclaimChapter(args: {
   updatedAt: Date | number | null
-  jobs: Array<{ status: string, claimedAt: Date | number | null }>
+  jobs: Array<{
+    status: string
+    claimedAt: Date | number | null
+    processedAt?: Date | number | null
+  }>
   now: number
 }): boolean {
   const { updatedAt, jobs, now } = args
+  const updatedMs = toEpochMs(updatedAt)
 
   const freshProcessing = jobs.some(
     job => job.status === 'processing' && !isJobClaimStale(job.claimedAt, now)
@@ -43,28 +56,27 @@ function shouldReclaimChapter(args: {
     if (job.status === ProcessedJobStatus.Processing) {
       return isJobClaimStale(job.claimedAt, now)
     }
-    // Failed / cancelled: the Job is dead and this Chapter is still occupying
-    // a Download-wave slot. Completed is not abandon evidence — a re-admit
-    // (sync-range / retry) keeps the old completed row while the new
-    // download-pages message is still queued and unclaimed.
-    return job.status === ProcessedJobStatus.Failed
-      || job.status === ProcessedJobStatus.Cancelled
+    if (
+      job.status !== ProcessedJobStatus.Failed
+      && job.status !== ProcessedJobStatus.Cancelled
+    ) {
+      return false
+    }
+    const jobMs = toEpochMs(job.processedAt) ?? toEpochMs(job.claimedAt)
+    // Chapter status was bumped after this Job died (wave re-admit). The new
+    // download-pages message may still be queued and unclaimed.
+    if (updatedMs != null && jobMs != null && jobMs < updatedMs) {
+      return false
+    }
+    return true
   })
   if (hasAbandonedJobEvidence) {
     return true
   }
 
-  // No processed_jobs row — a message may still be sitting in the CF queue.
-  // Wait for extended grace before treating as orphan.
-  const updatedMs = updatedAt instanceof Date
-    ? updatedAt.getTime()
-    : updatedAt == null
-      ? 0
-      : Number(updatedAt)
-  if (!Number.isFinite(updatedMs)) {
-    return false
-  }
-  return now - updatedMs >= QUEUE_PENDING_GRACE_MS
+  // No live Job — a message may still be sitting in the CF queue.
+  const graceFrom = updatedMs ?? 0
+  return now - graceFrom >= QUEUE_PENDING_GRACE_MS
 }
 
 /**
@@ -72,8 +84,9 @@ function shouldReclaimChapter(args: {
  * Download wave can admit them again.
  *
  * Reclaim when the chapter is Processing and:
- * - a linked Job is already failed / cancelled (no 15m wait — the Job is
- *   dead; leaving Processing occupies a Download-wave slot), or
+ * - a linked Job is already failed / cancelled *and* that Job is not older
+ *   than the Chapter's updatedAt (a newer updatedAt means the wave re-admitted
+ *   the Chapter and a download-pages message may still be queued), or
  * - updatedAt is older than STUCK_JOB_CUTOFF_MS and the processing Job claim
  *   is stale, or
  * - there is no live Job (including only historical completed Jobs) and
@@ -144,6 +157,7 @@ async function reclaimStuckProcessingBatch(
           select 1 from processed_jobs
           where json_extract(processed_jobs.metadata, '$.chapterId') = ${chapters.id}
             and processed_jobs.status in ('failed', 'cancelled')
+            and processed_jobs.processed_at >= ${chapters.updatedAt}
         )`
       )
     ))

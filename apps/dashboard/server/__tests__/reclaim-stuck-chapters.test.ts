@@ -249,6 +249,31 @@ describe('reclaimStuckProcessingChapters', () => {
     expect(mockPurge).toHaveBeenCalled()
   })
 
+  it('does not reclaim a freshly admitted chapter that still has an older failed Job', async () => {
+    mockAll.mockResolvedValue([{
+      id: 'ch-retry-admit',
+      updatedAt: new Date(Date.now() - 20 * 1000)
+    }])
+    mockFindJobs.mockResolvedValue([
+      {
+        jobId: 'job-old-fail',
+        claimedAt: Date.now() - 2 * 60 * 1000,
+        type: 'download-pages',
+        status: 'failed'
+      }
+    ])
+
+    const { reclaimStuckProcessingChapters } = await import('../services/reclaim-stuck-chapters')
+
+    const result = await reclaimStuckProcessingChapters({
+      DB: {} as never,
+      STORAGE: {} as never
+    })
+
+    expect(result.reclaimed).toBe(0)
+    expect(mockPurge).not.toHaveBeenCalled()
+  })
+
   it('reclaims a Processing chapter as soon as its Job is failed, without the 15m cutoff', async () => {
     mockAll.mockResolvedValue([{
       id: 'ch-just-failed',

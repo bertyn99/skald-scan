@@ -42,6 +42,7 @@ export async function findJobsForChapter(
 ): Promise<Array<{
   jobId: string
   claimedAt: Date | number | null
+  processedAt: Date | number | null
   type: string
   status: ProcessedJobStatusValue
 }>> {
@@ -52,7 +53,8 @@ export async function findJobsForChapter(
     jobId: processedJobs.jobId,
     claimedAt: processedJobs.claimedAt,
     metadata: processedJobs.metadata,
-    status: processedJobs.status
+    status: processedJobs.status,
+    processedAt: processedJobs.processedAt
   })
     .from(processedJobs)
     .where(and(
@@ -65,6 +67,7 @@ export async function findJobsForChapter(
   const matches: Array<{
     jobId: string
     claimedAt: Date | number | null
+    processedAt: Date | number | null
     type: string
     status: ProcessedJobStatusValue
   }> = []
@@ -83,6 +86,7 @@ export async function findJobsForChapter(
     matches.push({
       jobId: row.jobId,
       claimedAt: row.claimedAt ?? null,
+      processedAt: row.processedAt ?? null,
       type: parsed.type,
       status
     })
@@ -213,6 +217,7 @@ export const failQueueJob = async (
   await db.update(processedJobs)
     .set({
       status: ProcessedJobStatus.Failed,
+      processedAt: new Date(),
       metadata: JSON.stringify({
         ...existing,
         error: formatJobError(error),
