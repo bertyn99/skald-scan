@@ -1,5 +1,5 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
-import { jsquashEmscriptenWasmUrlPlugin } from './build/jsquash-wasm.ts'
+import { jsquashEmscriptenWasmUrlPlugin, wasmAsModulePlugin } from './build/jsquash-wasm.ts'
 
 export default defineNuxtConfig({
   modules: ['@nuxt/eslint', '@nuxt/ui', '@nuxt/image', 'evlog/nuxt'],
@@ -61,6 +61,9 @@ export default defineNuxtConfig({
       wasm: true
     },
     wasm: {
+      // Production Worker: native `.wasm` import → CompiledWasm.
+      // Dev override: `$development` + `nitro:config` set esmImport false so
+      // Node 22 never ESM-loads Emscripten binaries (import module `"a"`).
       esmImport: true
     },
     storage: {
@@ -82,9 +85,18 @@ export default defineNuxtConfig({
     }
   },
 
+  $development: {
+    nitro: {
+      wasm: {
+        esmImport: false
+      }
+    }
+  },
+
   vite: {
-    plugins: [jsquashEmscriptenWasmUrlPlugin()],
-    assetsInclude: ['**/*.wasm'],
+    // `?module` is unwasm's WebAssembly.Module suffix — Vite 8 has no
+    // equivalent and would ESM-instantiate mozjpeg (import `"a"`).
+    plugins: [wasmAsModulePlugin(), jsquashEmscriptenWasmUrlPlugin()],
     optimizeDeps: {
       exclude: [
         '@jsquash/jpeg',
@@ -96,14 +108,27 @@ export default defineNuxtConfig({
   },
 
   hooks: {
+    // nitro:config runs before unwasm is instantiated (nitro:init is too late).
+    'nitro:config'(nitroConfig) {
+      if (!nitroConfig.dev) {
+        return
+      }
+      const wasm = typeof nitroConfig.wasm === 'object' && nitroConfig.wasm
+        ? nitroConfig.wasm
+        : {}
+      nitroConfig.wasm = { ...wasm, esmImport: false }
+    },
     'nitro:init'(nitro) {
       nitro.hooks.hook('rollup:before', (_nitro, config) => {
-        const plugin = jsquashEmscriptenWasmUrlPlugin()
+        const plugins = [jsquashEmscriptenWasmUrlPlugin()]
+        if (_nitro.options.dev) {
+          plugins.unshift(wasmAsModulePlugin())
+        }
         if (Array.isArray(config.plugins)) {
-          config.plugins.unshift(plugin)
+          config.plugins.unshift(...plugins)
           return
         }
-        config.plugins = config.plugins ? [plugin, config.plugins] : [plugin]
+        config.plugins = config.plugins ? [...plugins, config.plugins] : plugins
       })
     }
   },

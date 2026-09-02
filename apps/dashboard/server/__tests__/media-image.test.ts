@@ -15,7 +15,8 @@ vi.mock('../utils/image-sharp', () => ({
     toBuffer: mockToBuffer
   })),
   sniffImageContentType: vi.fn(),
-  transformImageWidth: vi.fn()
+  transformImageWidth: vi.fn(),
+  isImageCodecFallbackError: () => false
 }))
 
 describe('serveMediaImageFromR2', () => {

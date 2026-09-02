@@ -5,7 +5,14 @@ import { formatJobError, parseJobErrorFromMetadata } from '../utils/format-job-e
 describe('formatJobError', () => {
   it('formats Error with cause message', () => {
     const error = new TypeError('fetch failed', { cause: new Error('ECONNRESET') })
-    expect(formatJobError(error)).toBe('fetch failed (ECONNRESET)')
+    expect(formatJobError(error)).toContain('TypeError: fetch failed (ECONNRESET)')
+  })
+
+  it('includes RuntimeError name so WASM traps are not just "unreachable"', () => {
+    const error = Object.assign(new Error('unreachable'), { name: 'RuntimeError' })
+    error.stack = 'RuntimeError: unreachable\n    at wasm://wasm/001-webp_enc'
+    expect(formatJobError(error)).toContain('RuntimeError: unreachable')
+    expect(formatJobError(error)).toContain('wasm://wasm/001-webp_enc')
   })
 
   it('stringifies non-error values', () => {

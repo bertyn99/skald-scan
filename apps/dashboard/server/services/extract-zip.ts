@@ -6,7 +6,7 @@ import { findAvailableSibling } from '../queries/chapters'
 import { type D1Binding, useDrizzle } from '../utils/drizzle'
 import { logger } from '../utils/logger'
 import { decideChapterSlot } from '../utils/chapter-slot'
-import { storePageVariants } from '../utils/media-image'
+import { storeIngestedPage } from '../utils/media-image'
 import {
   getMediaCdnPublicOrigin,
   purgeChapterPageMediaEdgeCache
@@ -246,7 +246,7 @@ export async function handleExtractZip(
 
       const bytes = new Uint8Array(fileData).buffer
 
-      await storePageVariants(env, r2Key, bytes, contentType)
+      await storeIngestedPage(env, r2Key, bytes, contentType)
       uploadedBaseKeys.push(r2Key)
 
       await purgeChapterPageMediaEdgeCache(

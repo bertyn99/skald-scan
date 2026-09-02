@@ -5,7 +5,11 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 import { ensureJsquashInit } from '../utils/jsquash-init'
-import { stubJsquashEmscriptenWasmUrls } from '../../build/jsquash-wasm'
+import {
+  isWasmModuleSpecifier,
+  stubJsquashEmscriptenWasmUrls,
+  wasmAsModulePlugin
+} from '../../build/jsquash-wasm'
 
 const require = createRequire(import.meta.url)
 
@@ -18,6 +22,26 @@ describe('stubJsquashEmscriptenWasmUrls', () => {
     const pngGlue = readFileSyncOrThrow('@jsquash/png/codec/pkg/squoosh_png.js')
     expect(pngGlue).toContain("new URL('squoosh_png_bg.wasm', import.meta.url)")
     expect(stubJsquashEmscriptenWasmUrls(pngGlue)).not.toContain("new URL('squoosh_png_bg.wasm'")
+  })
+})
+
+describe('wasmAsModulePlugin', () => {
+  it('treats only ?module specifiers as WebAssembly.Module (unwasm contract)', () => {
+    expect(isWasmModuleSpecifier('@jsquash/jpeg/codec/dec/mozjpeg_dec.wasm?module')).toBe(true)
+    expect(isWasmModuleSpecifier('@jsquash/jpeg/codec/dec/mozjpeg_dec.wasm')).toBe(false)
+  })
+
+  it('loads mozjpeg as WebAssembly.Module without Node ESM-importing the binary', async () => {
+    const plugin = wasmAsModulePlugin()
+    const importer = fileURLToPath(new URL('../utils/jsquash-init.ts', import.meta.url))
+    const id = await plugin.resolveId.handler(
+      '@jsquash/jpeg/codec/dec/mozjpeg_dec.wasm?module',
+      importer
+    )
+    expect(id).toContain('virtual:jsquash-wasm')
+    const code = await plugin.load.handler(id as string)
+    expect(code).toContain('export default new WebAssembly.Module')
+    expect(code).not.toContain('import(')
   })
 })
 

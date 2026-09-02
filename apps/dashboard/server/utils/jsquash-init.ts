@@ -12,9 +12,11 @@ import webpEncWasm from '@jsquash/webp/codec/enc/webp_enc.wasm?module'
 import { simd } from 'wasm-feature-detect'
 
 /**
- * Cloudflare Workers cannot fetch sibling `.wasm` files via `import.meta.url`.
- * Static `?module` imports let Nitro/unwasm emit CompiledWasm modules and give
- * jSquash a `WebAssembly.Module` — not Vite 8's WASM ESM function exports.
+ * jSquash `init()` needs a `WebAssembly.Module`. unwasm's `?module` suffix is
+ * that contract: Workers get a CompiledWasm import (`nitro.wasm.esmImport`);
+ * local Node inlines the module (Vite `wasmAsModulePlugin` / unwasm without
+ * esmImport) because Node 22 WASM ESM resolves Emscripten's `"a"` import as
+ * an npm package.
  *
  * @see https://github.com/unjs/unwasm#module-compatibility
  * @see https://github.com/jamsinclair/jSquash/tree/main/examples/cloudflare-worker-esm-format
@@ -36,4 +38,9 @@ export function ensureJsquashInit(): Promise<void> {
     })()
   }
   return ready
+}
+
+/** After a WASM trap the module can be poisoned; next encode must re-init. */
+export function resetJsquashInit(): void {
+  ready = null
 }

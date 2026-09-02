@@ -1,5 +1,5 @@
 import { DEFAULT_QUALITY } from './image-optimization'
-import { ImageDecodeLimitError, sharp, transformImageWidth } from './image-sharp'
+import { isImageCodecFallbackError, sharp, transformImageWidth } from './image-sharp'
 import type { StorageBucketBinding } from './storage'
 
 export type IngestStorageProfileId
@@ -202,7 +202,7 @@ export async function applyIngestStorageProfile(
         bytes
       })
     } catch (error) {
-      if (error instanceof ImageDecodeLimitError) {
+      if (isImageCodecFallbackError(error)) {
         continue
       }
       throw error

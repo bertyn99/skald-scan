@@ -1,17 +1,41 @@
+function headline(error: Error): string {
+  if (error.name && error.name !== 'Error') {
+    return `${error.name}: ${error.message}`
+  }
+  return error.message
+}
+
+function firstUsefulStackFrame(stack: string | undefined): string | undefined {
+  if (!stack) {
+    return undefined
+  }
+  const line = stack
+    .split('\n')
+    .map(entry => entry.trim())
+    .find(entry => entry.startsWith('at '))
+  return line?.replace(/^at\s+/, '')
+}
+
 export function formatJobError(error: unknown): string {
   if (!(error instanceof Error)) {
     return String(error)
   }
 
+  let text = headline(error)
+
   const cause = error.cause
   if (cause instanceof Error) {
-    return `${error.message} (${cause.message})`
-  }
-  if (cause !== undefined) {
-    return `${error.message} (${String(cause)})`
+    text += ` (${headline(cause)})`
+  } else if (cause !== undefined) {
+    text += ` (${String(cause)})`
   }
 
-  return error.message
+  const frame = firstUsefulStackFrame(error.stack)
+  if (frame) {
+    text += ` at ${frame}`
+  }
+
+  return text
 }
 
 export function parseJobErrorFromMetadata(metadata: string | null): string | undefined {

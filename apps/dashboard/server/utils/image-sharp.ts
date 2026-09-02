@@ -4,13 +4,18 @@ import resize from '@jsquash/resize'
 import { decode as decodeWebp, encode as encodeWebp } from '@jsquash/webp'
 
 import { DEFAULT_QUALITY } from './image-optimization'
-import { ensureJsquashInit } from './jsquash-init'
+import { ensureJsquashInit, resetJsquashInit } from './jsquash-init'
 
 /** Reject oversized downloads before WASM decode (Workers memory). */
 export const MAX_MEDIA_DECODE_BYTES = 20 * 1024 * 1024
 
-/** Max width × height after decode (≈32 MP). */
-export const MAX_MEDIA_DECODE_PIXELS = 32_000_000
+/**
+ * Max width × height after decode.
+ * Workers isolates are ~128MB; RGBA at 28MP is ~112MB. Encode may still
+ * trap (`Encoding error.` / `unreachable`) or trip `exceededMemory` — those
+ * paths store the original instead of failing the Job.
+ */
+export const MAX_MEDIA_DECODE_PIXELS = 28_000_000
 
 /** Max width after decode (panorama guard). */
 export const MAX_MEDIA_DECODE_WIDTH = 8_000
@@ -24,10 +29,73 @@ export const MAX_MEDIA_DECODE_DIMENSION = MAX_MEDIA_DECODE_WIDTH
 export class ImageDecodeLimitError extends Error {
   readonly statusCode = 413
 
-  constructor(message: string) {
-    super(message)
+  constructor(message: string, options?: { cause?: unknown }) {
+    super(message, options)
     this.name = 'ImageDecodeLimitError'
   }
+}
+
+export function isWasmRuntimeError(error: unknown): boolean {
+  if (typeof WebAssembly !== 'undefined' && error instanceof WebAssembly.RuntimeError) {
+    return true
+  }
+  if (!(error instanceof Error)) {
+    return false
+  }
+  if (error.name === 'RuntimeError') {
+    return true
+  }
+  return error.message.toLowerCase().includes('unreachable')
+}
+
+/** jSquash throws a plain Error when libwebp/mozjpeg returns null. */
+export function isJsquashCodecError(error: unknown): boolean {
+  return error instanceof Error && codecMessageLooksRecoverable(error.message)
+}
+
+function codecMessageLooksRecoverable(message: string): boolean {
+  const lower = message.toLowerCase()
+  return (
+    lower.includes('unreachable')
+    || lower.includes('encoding error')
+    || lower.includes('decoding error')
+  )
+}
+
+/** Decode/encode failures that should store or serve the original instead of failing the job. */
+export function isImageCodecFallbackError(error: unknown): boolean {
+  let current: unknown = error
+  for (let depth = 0; depth < 4 && current; depth += 1) {
+    if (
+      current instanceof ImageDecodeLimitError
+      || isWasmRuntimeError(current)
+      || isJsquashCodecError(current)
+    ) {
+      return true
+    }
+    current = current instanceof Error ? current.cause : undefined
+  }
+  return false
+}
+
+function wrapImageCodecError(
+  error: unknown,
+  context: { contentType: string, byteLength: number, width?: number, height?: number }
+): Error {
+  if (error instanceof ImageDecodeLimitError) {
+    return error
+  }
+  const size = context.width && context.height
+    ? `${context.width}×${context.height} ${context.contentType}, ${context.byteLength} bytes`
+    : `${context.contentType}, ${context.byteLength} bytes`
+  const detail = error instanceof Error
+    ? `${error.name}: ${error.message}`
+    : String(error)
+  const wrapped = new Error(`Image codec failed (${size}): ${detail}`, {
+    cause: error
+  })
+  wrapped.name = error instanceof Error ? error.name : 'ImageCodecError'
+  return wrapped
 }
 
 export type SharpFit = 'inside' | 'cover' | 'fill'
@@ -293,36 +361,63 @@ class SharpPipeline {
     await ensureJsquashInit()
     const contentType = resolveContentType(this.input, this.inputOptions?.contentType)
     assertDecodableRasterBytes(this.input, contentType)
-    let image = await decodeRasterImage(this.input, contentType)
-    assertRasterDimensions(image.width, image.height)
+    const headerDims = readRasterDimensions(this.input, contentType)
 
-    const target = computeTargetSize(
-      image.width,
-      image.height,
-      this.resizeWidth,
-      this.resizeHeight,
-      this.resizeOptions.fit ?? 'inside',
-      this.resizeOptions.withoutEnlargement ?? true
-    )
+    try {
+      let image = await decodeRasterImage(this.input, contentType)
+      assertRasterDimensions(image.width, image.height)
 
-    if (target.width !== image.width || target.height !== image.height) {
-      image = await resize(image, {
-        width: target.width,
-        height: target.height,
-        method: 'lanczos3',
-        fitMethod: 'stretch',
-        premultiply: true,
-        linearRGB: true
+      const target = computeTargetSize(
+        image.width,
+        image.height,
+        this.resizeWidth,
+        this.resizeHeight,
+        this.resizeOptions.fit ?? 'inside',
+        this.resizeOptions.withoutEnlargement ?? true
+      )
+
+      if (target.width !== image.width || target.height !== image.height) {
+        image = await resize(image, {
+          width: target.width,
+          height: target.height,
+          method: 'lanczos3',
+          fitMethod: 'stretch',
+          premultiply: true,
+          linearRGB: true
+        })
+      }
+
+      if (this.webpOptions) {
+        const quality = this.webpOptions.quality ?? DEFAULT_QUALITY
+        const method = this.webpOptions.method
+        try {
+          return await encodeWebp(image, method == null ? { quality } : { quality, method })
+        } catch (error) {
+          if (!isJsquashCodecError(error) || method == null || method <= 4) {
+            throw error
+          }
+          resetJsquashInit()
+          await ensureJsquashInit()
+          return await encodeWebp(image, { quality, method: 4 })
+        }
+      }
+
+      return this.input.slice(0)
+    } catch (error) {
+      if (isWasmRuntimeError(error) || isJsquashCodecError(error)) {
+        resetJsquashInit()
+      }
+      throw wrapImageCodecError(error, {
+        contentType,
+        byteLength: this.input.byteLength,
+        width: headerDims?.width,
+        height: headerDims?.height
       })
+    } finally {
+      // Drop grown WASM heaps between pages. Emscripten linear memory does not
+      // shrink; the next encode re-inits a fresh module.
+      resetJsquashInit()
     }
-
-    if (this.webpOptions) {
-      const quality = this.webpOptions.quality ?? DEFAULT_QUALITY
-      const method = this.webpOptions.method
-      return encodeWebp(image, method == null ? { quality } : { quality, method })
-    }
-
-    return this.input.slice(0)
   }
 }
 

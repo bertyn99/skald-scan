@@ -249,6 +249,32 @@ describe('reclaimStuckProcessingChapters', () => {
     expect(mockPurge).toHaveBeenCalled()
   })
 
+  it('reclaims a Processing chapter as soon as its Job is failed, without the 15m cutoff', async () => {
+    mockAll.mockResolvedValue([{
+      id: 'ch-just-failed',
+      updatedAt: new Date(Date.now() - 20 * 1000)
+    }])
+    mockFindJobs.mockResolvedValue([
+      {
+        jobId: 'job-dead',
+        claimedAt: Date.now() - 15 * 1000,
+        type: 'download-pages',
+        status: 'failed'
+      }
+    ])
+
+    const { reclaimStuckProcessingChapters } = await import('../services/reclaim-stuck-chapters')
+
+    const result = await reclaimStuckProcessingChapters({
+      DB: {} as never,
+      STORAGE: {} as never
+    })
+
+    expect(result.reclaimed).toBe(1)
+    expect(result.chapterIds).toEqual(['ch-just-failed'])
+    expect(mockPurge).toHaveBeenCalledWith(expect.anything(), ['ch-just-failed'])
+  })
+
   it('reclaims no-job orphans after extended queue-pending grace', async () => {
     mockAll.mockResolvedValue([{
       id: 'ch-orphan',
@@ -267,15 +293,40 @@ describe('reclaimStuckProcessingChapters', () => {
     expect(mockPurge).toHaveBeenCalledWith(expect.anything(), ['ch-orphan'])
   })
 
-  it('reclaims Processing chapters whose jobs are already completed', async () => {
+  it('does not reclaim a freshly admitted chapter that still has an older completed Job', async () => {
+    mockAll.mockResolvedValue([{
+      id: 'ch-readmit',
+      updatedAt: new Date(Date.now() - 20 * 1000)
+    }])
+    mockFindJobs.mockResolvedValue([
+      {
+        jobId: 'job-old-ok',
+        claimedAt: Date.now() - 2 * 60 * 60 * 1000,
+        type: 'download-pages',
+        status: 'completed'
+      }
+    ])
+
+    const { reclaimStuckProcessingChapters } = await import('../services/reclaim-stuck-chapters')
+
+    const result = await reclaimStuckProcessingChapters({
+      DB: {} as never,
+      STORAGE: {} as never
+    })
+
+    expect(result.reclaimed).toBe(0)
+    expect(mockPurge).not.toHaveBeenCalled()
+  })
+
+  it('reclaims Processing chapters whose only jobs are completed after queue-pending grace', async () => {
     mockAll.mockResolvedValue([{
       id: 'ch-done',
-      updatedAt: new Date(Date.now() - 20 * 60 * 1000)
+      updatedAt: new Date(Date.now() - 35 * 60 * 1000)
     }])
     mockFindJobs.mockResolvedValue([
       {
         jobId: 'job-done',
-        claimedAt: Date.now() - 20 * 60 * 1000,
+        claimedAt: Date.now() - 40 * 60 * 1000,
         type: 'download-pages',
         status: 'completed'
       }

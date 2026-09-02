@@ -1,5 +1,5 @@
 import { ChapterStatus, chapters, manga, mangaSources, ProcessedJobStatus, SyncStatus } from '@skald-scan/shared'
-import { and, asc, eq, inArray, isNull, lt, or } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm'
 
 import { type D1Binding, useDrizzle } from '../utils/drizzle'
 import { logger } from '../utils/logger'
@@ -43,9 +43,12 @@ function shouldReclaimChapter(args: {
     if (job.status === ProcessedJobStatus.Processing) {
       return isJobClaimStale(job.claimedAt, now)
     }
+    // Failed / cancelled: the Job is dead and this Chapter is still occupying
+    // a Download-wave slot. Completed is not abandon evidence — a re-admit
+    // (sync-range / retry) keeps the old completed row while the new
+    // download-pages message is still queued and unclaimed.
     return job.status === ProcessedJobStatus.Failed
       || job.status === ProcessedJobStatus.Cancelled
-      || job.status === ProcessedJobStatus.Completed
   })
   if (hasAbandonedJobEvidence) {
     return true
@@ -68,13 +71,17 @@ function shouldReclaimChapter(args: {
  * Reset chapters stuck in Processing with abandoned download work so the next
  * Download wave can admit them again.
  *
- * Reclaim when:
- * - status is Processing and updatedAt is older than STUCK_JOB_CUTOFF_MS, AND
- * - there is a completed, failed, cancelled, or stale processing job, OR
- * - there is no job row at all and updatedAt exceeds QUEUE_PENDING_GRACE_MS
- *   (avoids racing unclaimed CF queue messages).
+ * Reclaim when the chapter is Processing and:
+ * - a linked Job is already failed / cancelled (no 15m wait — the Job is
+ *   dead; leaving Processing occupies a Download-wave slot), or
+ * - updatedAt is older than STUCK_JOB_CUTOFF_MS and the processing Job claim
+ *   is stale, or
+ * - there is no live Job (including only historical completed Jobs) and
+ *   updatedAt exceeds QUEUE_PENDING_GRACE_MS (avoids racing unclaimed CF
+ *   queue messages after re-admit).
  *
- * A Chapter cannot stay Processing when every linked Job is already terminal.
+ * A Chapter cannot stay Processing when every linked Job is already terminal
+ * *and* the queue-pending grace has elapsed.
  */
 export async function reclaimStuckProcessingChapters(
   env: { DB: D1Binding, STORAGE?: StorageBucketBinding },
@@ -130,7 +137,15 @@ async function reclaimStuckProcessingBatch(
     .where(and(
       isNull(manga.deletedAt),
       eq(chapters.status, ChapterStatus.Processing),
-      lt(chapters.updatedAt, cutoff)
+      or(
+        lt(chapters.updatedAt, cutoff),
+        // Job already terminal — do not wait for the 15m updatedAt cutoff.
+        sql`exists (
+          select 1 from processed_jobs
+          where json_extract(processed_jobs.metadata, '$.chapterId') = ${chapters.id}
+            and processed_jobs.status in ('failed', 'cancelled')
+        )`
+      )
     ))
     .orderBy(asc(chapters.updatedAt))
     .limit(RECLAIM_BATCH_LIMIT)

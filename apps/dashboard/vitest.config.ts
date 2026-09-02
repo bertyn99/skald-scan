@@ -10,7 +10,6 @@ import { wasmAsModulePlugin } from './build/jsquash-wasm.ts'
 // tests are rewritten to use `$fetchRaw` instead of manual event fixtures.
 export default defineConfig({
   plugins: [wasmAsModulePlugin()],
-  assetsInclude: ['**/*.wasm'],
   test: {
     include: ['server/__tests__/**/*.test.ts', 'app/__tests__/**/*.test.ts'],
     environment: 'node',

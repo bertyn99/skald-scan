@@ -65,7 +65,8 @@ vi.mock('../utils/image-sharp', () => ({
   sharp: mockSharp,
   transformImageWidth: mockTransformImageWidth,
   sniffImageContentType: vi.fn(),
-  ImageDecodeLimitError: class ImageDecodeLimitError extends Error {}
+  ImageDecodeLimitError: class ImageDecodeLimitError extends Error {},
+  isImageCodecFallbackError: () => false
 }))
 
 vi.mock('../utils/cover', async (importOriginal) => {

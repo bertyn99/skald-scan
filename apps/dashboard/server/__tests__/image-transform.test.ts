@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 
-import { storePageVariants, pageVariantR2Keys } from '../utils/media-image'
+import { storeIngestedPage, pageVariantR2Keys } from '../utils/media-image'
 
 import { createMockR2 } from './fixtures'
 
@@ -21,10 +21,20 @@ vi.mock('../utils/image-sharp', () => ({
   sharp: mockSharp,
   transformImageWidth: mockTransformImageWidth,
   sniffImageContentType: vi.fn(),
-  ImageDecodeLimitError: class ImageDecodeLimitError extends Error {}
+  ImageDecodeLimitError: class ImageDecodeLimitError extends Error {},
+  isImageCodecFallbackError: (error: unknown) => {
+    if (!(error instanceof Error)) {
+      return false
+    }
+    return error.name === 'ImageDecodeLimitError'
+      || error.name === 'RuntimeError'
+      || error.message === 'unreachable'
+      || /encoding error/i.test(error.message)
+      || /decoding error/i.test(error.message)
+  }
 }))
 
-describe('storePageVariants', () => {
+describe('storeIngestedPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })
@@ -42,7 +52,7 @@ describe('storePageVariants', () => {
     const storage = createMockR2()
     const source = new Uint8Array([1, 2, 3]).buffer
 
-    const stored = await storePageVariants(
+    const stored = await storeIngestedPage(
       { STORAGE: storage },
       'manga/m1/chapters/c1/pages/1.webp',
       source,
@@ -68,18 +78,58 @@ describe('storePageVariants', () => {
     expect(storage.delete).toHaveBeenCalledWith('manga/m1/chapters/c1/pages/1_800w_q90.webp')
   })
 
-  it('still writes optional width variants when requested', async () => {
+  it('stores the original when the WASM encoder traps', async () => {
+    mockSharp.pipeline.toBuffer.mockRejectedValueOnce(
+      Object.assign(new Error('unreachable'), { name: 'RuntimeError' })
+    )
+    const storage = createMockR2()
+    const source = new Uint8Array([1, 2, 3]).buffer
+
+    const stored = await storeIngestedPage(
+      { STORAGE: storage },
+      'manga/m1/chapters/c1/pages/1.webp',
+      source,
+      'image/jpeg'
+    )
+
+    expect(storage.put).toHaveBeenCalledWith(
+      'manga/m1/chapters/c1/pages/1.webp',
+      source,
+      expect.objectContaining({
+        httpMetadata: expect.objectContaining({ contentType: 'image/jpeg' })
+      })
+    )
+    expect(stored.contentType).toBe('image/jpeg')
+    expect(stored.byteLength).toBe(3)
+  })
+
+  it('stores the original when jSquash returns Encoding error', async () => {
+    mockSharp.pipeline.toBuffer.mockRejectedValueOnce(new Error('Encoding error.'))
+    const storage = createMockR2()
+    const source = new Uint8Array([1, 2, 3]).buffer
+
+    const stored = await storeIngestedPage(
+      { STORAGE: storage },
+      'manga/m1/chapters/c1/pages/1.webp',
+      source,
+      'image/jpeg'
+    )
+
+    expect(stored.contentType).toBe('image/jpeg')
+    expect(stored.byteLength).toBe(3)
+  })
+
+  it('does not write width variants at ingest', async () => {
     const storage = createMockR2()
 
-    await storePageVariants(
+    await storeIngestedPage(
       { STORAGE: storage },
       'manga/m1/chapters/c1/pages/1.webp',
       new Uint8Array([1, 2, 3]).buffer,
-      'image/jpeg',
-      [400, 800]
+      'image/jpeg'
     )
 
-    expect(storage.put).toHaveBeenCalledTimes(3)
-    expect(mockTransformImageWidth).toHaveBeenCalledTimes(2)
+    expect(storage.put).toHaveBeenCalledTimes(1)
+    expect(mockTransformImageWidth).not.toHaveBeenCalled()
   })
 })

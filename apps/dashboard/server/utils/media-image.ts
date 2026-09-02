@@ -1,5 +1,3 @@
-import { buildVariantR2Key } from '@skald-scan/shared'
-
 import {
   buildMediaVariantR2Key,
   DEFAULT_QUALITY,
@@ -10,8 +8,13 @@ import {
   type MediaCdnQuery,
   type ResizeOptions
 } from './image-optimization'
-import { sharp, ImageDecodeLimitError, transformImageWidth, type SharpResizeOptions } from './image-sharp'
+import {
+  sharp,
+  isImageCodecFallbackError,
+  type SharpResizeOptions
+} from './image-sharp'
 import { mediaCachePolicy } from './media-cache-policy'
+import { logger } from './logger'
 import {
   assertMediaTransformAllowed,
   createMediaTransformRateLimitStore
@@ -31,9 +34,6 @@ const IMMUTABLE_CACHE = mediaCachePolicy('immutable-variant').cacheControl
 /** Full-res ingest encode. Reader `?w=` sizes are generated on demand. */
 export const INGEST_WEBP_QUALITY = 82
 export const INGEST_WEBP_METHOD = 6
-
-/** Legacy ingest keys still purged on chapter delete / re-ingest. */
-export const DEFAULT_PAGE_VARIANT_WIDTHS = [400, 800] as const
 
 /** Every `?w=` / `?q=` object key that may exist next to a page original. */
 export function pageVariantR2Keys(baseKey: string): string[] {
@@ -177,7 +177,7 @@ export async function serveMediaImageFromR2(
       resizeOpts
     )
   } catch (error) {
-    if (error instanceof ImageDecodeLimitError) {
+    if (isImageCodecFallbackError(error)) {
       return originalImageResponse(object, originalBytes)
     }
     throw error
@@ -208,14 +208,18 @@ export type StoredPageImage = {
   byteLength: number
 }
 
-export async function storePageVariants(
+/**
+ * Encode one page to full-res WebP (q82, method 6) and put that object in R2.
+ * Width variants are not written — reader `?w=` encodes on demand.
+ * Leftover `_400w` / `_800w` keys from older ingest are deleted.
+ */
+export async function storeIngestedPage(
   env: {
     STORAGE: StorageBucketBinding
   },
   baseKey: string,
   originalBytes: ArrayBuffer,
-  contentType: string,
-  widths: readonly number[] = []
+  contentType: string
 ): Promise<StoredPageImage> {
   const cacheControl = IMMUTABLE_CACHE
   let storedBytes = originalBytes
@@ -227,9 +231,15 @@ export async function storePageVariants(
       .toBuffer()
     storedType = 'image/webp'
   } catch (error) {
-    if (!(error instanceof ImageDecodeLimitError)) {
+    if (!isImageCodecFallbackError(error)) {
       throw error
     }
+    logger.warn('Page ingest stored original after codec fallback', {
+      baseKey,
+      contentType,
+      byteLength: originalBytes.byteLength,
+      error: error instanceof Error ? error.message : String(error)
+    })
   }
 
   await env.STORAGE.put(baseKey, storedBytes, {
@@ -240,23 +250,6 @@ export async function storePageVariants(
   })
 
   await deletePageVariantObjects(env.STORAGE, baseKey)
-
-  for (const width of widths) {
-    try {
-      const variantBytes = await transformImageWidth(originalBytes, width, contentType)
-      await env.STORAGE.put(buildVariantR2Key(baseKey, width), variantBytes, {
-        httpMetadata: {
-          contentType: 'image/webp',
-          cacheControl
-        }
-      })
-    } catch (error) {
-      if (error instanceof ImageDecodeLimitError) {
-        continue
-      }
-      throw error
-    }
-  }
 
   return {
     bytes: storedBytes,

@@ -16,7 +16,7 @@ import {
   createSourceRateLimitStore,
   handleSourceRateLimitResponse
 } from '../utils/source-rate-limit'
-import { storePageVariants } from '../utils/media-image'
+import { storeIngestedPage } from '../utils/media-image'
 import {
   getMediaCdnPublicOrigin,
   purgeChapterPageMediaEdgeCache
@@ -206,7 +206,7 @@ export async function handleDownloadPages(
         }
       })
 
-      const stored = await storePageVariants(env, r2Key, imageBuffer, contentType)
+      const stored = await storeIngestedPage(env, r2Key, imageBuffer, contentType)
       uploadedBaseKeys.push(r2Key)
 
       await purgeChapterPageMediaEdgeCache(

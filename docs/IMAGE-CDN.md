@@ -58,8 +58,8 @@ Reader routes (`/api/pages/...`) **always proxy** to the dashboard and forward o
 | **Immutable long cache** on variants | Safe because keys encode width (+ quality when non-default). |
 | **Cache API only for public GET** | Admin preview disabled; cache key is canonical URL (allowlisted query only). |
 | **Rate limit uses `CF-Connecting-IP`** | Ignores spoofable `X-Forwarded-For` for transform budget. |
-| **Decode limits** (`image-sharp.ts`) | Rejects inputs &gt; 20 MB and &gt; 32 MP (or width &gt; 8000px / height &gt; 16384px) before/after WASM decode → **413**. |
-| **Edge purge on re-ingest** | `download-pages` / `extract-zip` call `purgeChapterPageMediaEdgeCache` after `storePageVariants`. |
+| **Decode limits** (`image-sharp.ts`) | Rejects inputs &gt; 20 MB and &gt; 28 MP (or width &gt; 8000px / height &gt; 16384px) before/after WASM decode → **413**. Codec traps store the original instead of failing ingest. |
+| **Edge purge on re-ingest** | `download-pages` / `extract-zip` call `purgeChapterPageMediaEdgeCache` after `storeIngestedPage`. |
 | **Do not `put` non-immutable responses** | Only `public` + `immutable` responses are stored in `caches.default`. |
 | **Storage preview: admin + path sanitization** | Blocks `..` / absolute paths on arbitrary R2 keys. |
 | **Public catalog images stay public** | Same as today (guests can read). Auth is not a substitute for allowlists. |
@@ -92,12 +92,12 @@ Reader routes (`/api/pages/...`) **always proxy** to the dashboard and forward o
 | `server/utils/image-sharp.ts` | Sharp-style API over jSquash (ingest + on-demand) |
 | `packages/shared/src/utils/media-urls.ts` | `pageUrl` / `coverUrl` / `externalPreviewUrl` + allowlisted `?w=` builders |
 | `server/utils/media-ssrf.ts` | Outbound cover/page URL allowlist (SSRF). Referer stays on sources `assetHeaders`. |
-| `server/utils/media-image.ts` | Ingest `storePageVariants` + serve `serveMediaImageFromR2` |
+| `server/utils/media-image.ts` | Ingest `storeIngestedPage` + serve `serveMediaImageFromR2` |
 | `server/utils/media-cdn.ts` | `serveMediaOrThrow` — edge cache, rate limit, error mapping. Covers use this. |
 | `server/utils/media-cache-policy.ts` | `mediaCachePolicy(kind)` — Cache-Control + `cf.cacheTtlByStatus` |
 | `server/utils/media-cdn-edge-cache.ts` | Workers Cache API `match` / `put` for public media GETs |
 | `server/utils/media-cdn-rate-limit.ts` | Per-IP transform budget (CACHE KV) |
 
-Ingest (`download-pages`, `extract-zip`) uses `storePageVariants` to write a single full-res WebP (`q=82`, `method=6`). Reader `?w=` is encoded on demand and is not written back to R2.
+Ingest (`download-pages`, `extract-zip`) uses `storeIngestedPage` to write a single full-res WebP (`q=82`, libwebp `method=6`). Width variants are not stored. Reader `?w=` is encoded on demand and is not written back to R2.
 
 Upstream page downloads use `fetchSourcePageImage` / `coverFetchHeaders` in `server/utils/cover.ts` — CDNs like MangaPill’s (`cdn.readdetectiveconan.com`) require a site Referer (`https://mangapill.com/`) or they return HTTP 403.

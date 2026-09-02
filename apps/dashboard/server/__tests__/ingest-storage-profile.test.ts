@@ -24,7 +24,9 @@ const mockSharp = vi.hoisted(() => {
 vi.mock('../utils/image-sharp', () => ({
   sharp: mockSharp,
   transformImageWidth: mockTransformImageWidth,
-  ImageDecodeLimitError: class ImageDecodeLimitError extends Error {}
+  ImageDecodeLimitError: class ImageDecodeLimitError extends Error {},
+  isImageCodecFallbackError: (error: unknown) =>
+    error instanceof Error && error.name === 'ImageDecodeLimitError'
 }))
 
 describe('resolveIngestStorageProfiles', () => {
