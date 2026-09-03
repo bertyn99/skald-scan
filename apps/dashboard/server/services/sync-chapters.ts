@@ -15,7 +15,7 @@ import { admitDownloadWave } from '../utils/download-wave'
 import { useDrizzle } from '../utils/drizzle'
 import { selectPreferredSourceChaptersBySlot } from '../utils/chapter-dedupe'
 import { chapterSlotKey, decideChapterSlot } from '../utils/chapter-slot'
-import { QueueRetryAfterError } from '../utils/queue-errors'
+import { QueueRetryAfterError, RATE_LIMITED_RETRY_REASON } from '../utils/queue-errors'
 import {
   assertSourceRequestAllowed,
   createSourceRateLimitStore
@@ -281,7 +281,7 @@ export async function handleSyncChapters(
       // Without this, the row stays 'processing' and the retry silently no-ops.
       await failQueueJob(env.DB, message.jobId, error, {
         retryAfterSeconds: error.delaySeconds,
-        retryReason: 'rate-limited'
+        retryReason: RATE_LIMITED_RETRY_REASON
       })
       throw error
     }

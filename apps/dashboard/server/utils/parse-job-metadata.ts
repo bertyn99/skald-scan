@@ -13,6 +13,7 @@ export type ParsedJobMetadata = {
   chapterId?: string
   error?: string
   detail?: string
+  retryReason?: string
 }
 
 const JOB_TYPE_LABELS: Record<SyncQueueMessage['type'], string> = {
@@ -106,6 +107,7 @@ export function parseJobMetadata(
       queue,
       ...(typeof parsed.mangaId === 'string' ? { mangaId: parsed.mangaId } : {}),
       ...(typeof parsed.chapterId === 'string' ? { chapterId: parsed.chapterId } : {}),
+      ...(typeof parsed.retryReason === 'string' ? { retryReason: parsed.retryReason } : {}),
       ...(buildJobDetail(parsed) ? { detail: buildJobDetail(parsed) } : {})
     }
 
