@@ -26,7 +26,7 @@ export function ingestWorkerProgram(
       downloadQueue,
       {
         batchSize: 1,
-        maxConcurrency: 20,
+        maxConcurrency: 10,
         maxRetries: 3,
         retryDelay: Duration.seconds(30),
         deadLetterQueue: dlqName

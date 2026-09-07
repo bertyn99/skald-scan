@@ -48,7 +48,7 @@ export const Ingest = Effect.gen(function* () {
     deadLetterQueue: syncDownloadDlq.queueName,
     settings: {
       batchSize: 1,
-      maxConcurrency: 20,
+      maxConcurrency: 10,
       maxRetries: 3
     }
   })
