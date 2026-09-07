@@ -11,8 +11,12 @@ import {
 import { decideChapterSlot } from './chapter-slot'
 import { useDrizzle } from './drizzle'
 import { logger } from './logger'
-import { findProcessingJobsForChapter } from './queue-jobs'
+import { findProcessingJobsForChapter, QUEUE_PENDING_GRACE_MS } from './queue-jobs'
 import { reclaimStuckProcessingChapters } from '../services/reclaim-stuck-chapters'
+import {
+  createSourceRateLimitStore,
+  listSourceCooldownSeconds
+} from './source-rate-limit'
 import { dispatchSyncQueueMessage, type SyncQueueRuntimeEnv } from './sync-queue'
 
 /** Fill-order window: max Processing Chapters per Manga. */
@@ -24,6 +28,18 @@ export const SOURCE_DOWNLOAD_IN_FLIGHT = 3
 /** Seconds between admits to the same Source in one wave. */
 export const SOURCE_ADMIT_STAGGER_SECONDS = 10
 
+/** Cloudflare Queues max `delaySeconds` on send / retry (12 hours). */
+export const MAX_QUEUE_DELAY_SECONDS = 12 * 60 * 60
+
+/**
+ * Delayed send occupies a Processing slot with no Job row until delivery.
+ * Stay inside reclaim grace so the next wave does not clone the Chapter.
+ */
+export const MAX_DOWNLOAD_SEND_DELAY_SECONDS = Math.min(
+  MAX_QUEUE_DELAY_SECONDS,
+  Math.floor(QUEUE_PENDING_GRACE_MS / 1000) - 60
+)
+
 export type DownloadWaveCandidate = {
   id: string
   mangaId: string
@@ -33,15 +49,19 @@ export type DownloadWaveCandidate = {
   sourceChapterId: string | null
 }
 
-export function pickDownloadWave<T extends DownloadWaveCandidate>(
-  input: {
-    pending: T[]
-    inFlightByManga?: ReadonlyMap<string, number>
-    inFlightBySource?: ReadonlyMap<string, number>
-    mangaWaveSize?: number
-    sourceInFlightCap?: number
-    priorityChapterIds?: ReadonlySet<string>
-  }
+type PickDownloadWaveInput<T extends DownloadWaveCandidate> = {
+  pending: T[]
+  inFlightByManga?: ReadonlyMap<string, number>
+  inFlightBySource?: ReadonlyMap<string, number>
+  mangaWaveSize?: number
+  sourceInFlightCap?: number
+  priorityChapterIds?: ReadonlySet<string>
+  blockedSourceIds?: ReadonlySet<string>
+}
+
+function pickDownloadWaveOnce<T extends DownloadWaveCandidate>(
+  input: PickDownloadWaveInput<T>,
+  skipBlocked: boolean
 ): T[] {
   const mangaWaveSize = input.mangaWaveSize ?? DOWNLOAD_WAVE_SIZE
   const sourceCap = input.sourceInFlightCap ?? SOURCE_DOWNLOAD_IN_FLIGHT
@@ -49,6 +69,7 @@ export function pickDownloadWave<T extends DownloadWaveCandidate>(
   const sourceCounts = new Map(input.inFlightBySource ?? [])
   const picked: T[] = []
   const priority = input.priorityChapterIds
+  const blocked = input.blockedSourceIds
 
   const ordered = [...input.pending]
     .filter(ch => Boolean(ch.sourceChapterId) && Boolean(ch.sourceId))
@@ -73,6 +94,9 @@ export function pickDownloadWave<T extends DownloadWaveCandidate>(
     if (!sourceId) {
       continue
     }
+    if (skipBlocked && blocked?.has(sourceId)) {
+      continue
+    }
     const mangaCount = mangaCounts.get(ch.mangaId) ?? 0
     const sourceCount = sourceCounts.get(sourceId) ?? 0
     if (mangaCount >= mangaWaveSize) {
@@ -89,12 +113,43 @@ export function pickDownloadWave<T extends DownloadWaveCandidate>(
   return picked
 }
 
+export function pickDownloadWave<T extends DownloadWaveCandidate>(
+  input: PickDownloadWaveInput<T>
+): T[] {
+  const live = pickDownloadWaveOnce(input, true)
+  if (live.length > 0 || !input.blockedSourceIds?.size) {
+    return live
+  }
+  // Sole remaining work is a cooled-down Source: still admit so send can
+  // delay until cooldown ends instead of leaving the wave empty.
+  return pickDownloadWaveOnce(input, false)
+}
+
 export function sourceAdmitDelaySeconds(
   alreadyInFlight: number,
   admittedThisRound: number,
   staggerSeconds = SOURCE_ADMIT_STAGGER_SECONDS
 ): number {
   return (alreadyInFlight + admittedThisRound) * staggerSeconds
+}
+
+/**
+ * Delay on queue *send* (not only retry). Courtesy stagger plus remaining
+ * Source cooldown so a 10-minute MangaPill 429 does not enqueue more work now.
+ */
+export function sourceDownloadSendDelaySeconds(
+  alreadyInFlight: number,
+  admittedThisRound: number,
+  cooldownSeconds = 0,
+  staggerSeconds = SOURCE_ADMIT_STAGGER_SECONDS
+): number {
+  const stagger = sourceAdmitDelaySeconds(
+    alreadyInFlight,
+    admittedThisRound,
+    staggerSeconds
+  )
+  const delay = stagger + Math.max(0, Math.floor(cooldownSeconds))
+  return Math.min(delay, MAX_DOWNLOAD_SEND_DELAY_SECONDS)
 }
 
 export type AdmitDownloadWaveResult = {
@@ -144,13 +199,27 @@ export async function admitDownloadWave(
     })
   ])
 
+  const rateLimitStore = createSourceRateLimitStore(env.CACHE)
+  const pendingSourceIds = [
+    ...new Set(
+      pending
+        .map(ch => ch.sourceId)
+        .filter((sourceId): sourceId is string => Boolean(sourceId))
+    )
+  ]
+  const sourceCooldownSeconds = rateLimitStore
+    ? await listSourceCooldownSeconds(rateLimitStore, pendingSourceIds)
+    : new Map<string, number>()
+  const blockedSourceIds = new Set(sourceCooldownSeconds.keys())
+
   const picked = pickDownloadWave({
     pending,
     inFlightByManga: byManga,
     inFlightBySource: bySource,
     ...(priorityChapterIds.length > 0
       ? { priorityChapterIds: new Set(priorityChapterIds) }
-      : {})
+      : {}),
+    ...(blockedSourceIds.size > 0 ? { blockedSourceIds } : {})
   })
 
   const admittedThisSource = new Map<string, number>()
@@ -212,7 +281,12 @@ export async function admitDownloadWave(
 
     const alreadyInFlight = initialBySource.get(ch.sourceId) ?? 0
     const admitted = admittedThisSource.get(ch.sourceId) ?? 0
-    const delaySeconds = sourceAdmitDelaySeconds(alreadyInFlight, admitted)
+    const cooldownSeconds = sourceCooldownSeconds.get(ch.sourceId) ?? 0
+    const delaySeconds = sourceDownloadSendDelaySeconds(
+      alreadyInFlight,
+      admitted,
+      cooldownSeconds
+    )
     admittedThisSource.set(ch.sourceId, admitted + 1)
 
     try {
@@ -224,6 +298,14 @@ export async function admitDownloadWave(
         sourceId: ch.sourceId,
         sourceChapterId: ch.sourceChapterId
       }, delaySeconds > 0 ? { delaySeconds } : undefined)
+      if (cooldownSeconds > 0) {
+        logger.info('Delaying download-pages send until Source cooldown ends', {
+          chapterId: ch.id,
+          sourceId: ch.sourceId,
+          delaySeconds,
+          cooldownSeconds
+        })
+      }
       dispatched++
     } catch (error) {
       const errorText = String(error)

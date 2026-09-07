@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest'
 
 import {
   DOWNLOAD_WAVE_SIZE,
+  MAX_DOWNLOAD_SEND_DELAY_SECONDS,
   SOURCE_DOWNLOAD_IN_FLIGHT,
   pickDownloadWave,
-  sourceAdmitDelaySeconds
+  sourceAdmitDelaySeconds,
+  sourceDownloadSendDelaySeconds
 } from '../utils/download-wave'
 
 function chapter(
@@ -139,6 +141,37 @@ describe('pickDownloadWave', () => {
       'mangadex:3'
     ])
   })
+
+  it('skips a cooled-down Source so other Sources fill the wave', () => {
+    const picked = pickDownloadWave({
+      pending: [
+        chapter(1, { mangaId: 'manga-a', sourceId: 'mangadex' }),
+        chapter(2, { mangaId: 'manga-a', sourceId: 'mangadex' }),
+        chapter(1, { mangaId: 'manga-b', sourceId: 'mangapill' }),
+        chapter(2, { mangaId: 'manga-b', sourceId: 'mangapill' })
+      ],
+      blockedSourceIds: new Set(['mangadex'])
+    })
+
+    expect(picked.map(ch => `${ch.sourceId}:${ch.chapterNumber}`)).toEqual([
+      'mangapill:1',
+      'mangapill:2'
+    ])
+  })
+
+  it('still admits a cooled-down Source when it is the only remaining work', () => {
+    const picked = pickDownloadWave({
+      pending: [
+        chapter(1, { mangaId: 'manga-a', sourceId: 'mangapill' }),
+        chapter(2, { mangaId: 'manga-a', sourceId: 'mangapill' }),
+        chapter(3, { mangaId: 'manga-a', sourceId: 'mangapill' }),
+        chapter(4, { mangaId: 'manga-a', sourceId: 'mangapill' })
+      ],
+      blockedSourceIds: new Set(['mangapill'])
+    })
+
+    expect(picked.map(ch => ch.chapterNumber)).toEqual([1, 2, 3])
+  })
 })
 
 describe('sourceAdmitDelaySeconds', () => {
@@ -147,5 +180,22 @@ describe('sourceAdmitDelaySeconds', () => {
     expect(sourceAdmitDelaySeconds(0, 1)).toBe(10)
     expect(sourceAdmitDelaySeconds(1, 0)).toBe(10)
     expect(sourceAdmitDelaySeconds(2, 0)).toBe(20)
+  })
+})
+
+describe('sourceDownloadSendDelaySeconds', () => {
+  it('holds new Jobs behind a Source cooldown instead of sending them now', () => {
+    expect(sourceDownloadSendDelaySeconds(0, 0, 600)).toBe(600)
+    expect(sourceDownloadSendDelaySeconds(0, 1, 600)).toBe(610)
+    expect(sourceDownloadSendDelaySeconds(2, 0, 600)).toBe(620)
+  })
+
+  it('keeps the courtesy stagger when the Source is not cooling', () => {
+    expect(sourceDownloadSendDelaySeconds(0, 0)).toBe(0)
+    expect(sourceDownloadSendDelaySeconds(2, 0)).toBe(20)
+  })
+
+  it('caps send delay so a delayed Job is still claimed before reclaim', () => {
+    expect(sourceDownloadSendDelaySeconds(0, 0, 50_000)).toBe(MAX_DOWNLOAD_SEND_DELAY_SECONDS)
   })
 })

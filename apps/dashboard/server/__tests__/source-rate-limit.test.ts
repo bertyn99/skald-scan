@@ -8,6 +8,8 @@ import {
 import {
   assertSourceRequestAllowed,
   handleSourceRateLimitResponse,
+  listCooledDownSourceIds,
+  listSourceCooldownSeconds,
   MemorySourceRateLimitStore
 } from '../utils/source-rate-limit'
 
@@ -37,6 +39,32 @@ describe('assertSourceRequestAllowed', () => {
     await expect(assertSourceRequestAllowed('mangadex', store))
       .rejects
       .toBeInstanceOf(QueueRetryAfterError)
+  })
+
+  it('cools the Source when the per-minute window is full so later Chapters wait', async () => {
+    const store = new MemorySourceRateLimitStore()
+    await assertSourceRequestAllowed('mangadex', store, 1)
+
+    await expect(assertSourceRequestAllowed('mangadex', store, 1))
+      .rejects
+      .toBeInstanceOf(QueueRetryAfterError)
+
+    expect(await store.getCooldown('mangadex')).toBeGreaterThan(0)
+    expect(await listCooledDownSourceIds(store, ['mangadex', 'mangapill']))
+      .toEqual(new Set(['mangadex']))
+  })
+})
+
+describe('listSourceCooldownSeconds', () => {
+  it('returns remaining cooldown in seconds so send can delay that long', async () => {
+    const store = new MemorySourceRateLimitStore()
+    await store.setCooldown('mangapill', 600)
+
+    const cooldowns = await listSourceCooldownSeconds(store, ['mangapill', 'mangadex'])
+
+    expect(cooldowns.get('mangapill')).toBeGreaterThanOrEqual(599)
+    expect(cooldowns.get('mangapill')).toBeLessThanOrEqual(600)
+    expect(cooldowns.has('mangadex')).toBe(false)
   })
 })
 

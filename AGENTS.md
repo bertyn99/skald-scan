@@ -64,17 +64,17 @@ CI (`.github/workflows/ci.yml`) runs `lint`, `typecheck`, and `test`. Node 22, p
 
 ## Alchemy / Cloudflare bindings — READ THIS
 
-One stack. `alchemy.run.ts` is the composition root; resource units live in `infra/` (`Db`, `Storage`, `Cache`, `Queues`, `Dashboard`, `Reader`). Bind D1/R2/KV/queues on the dashboard Worker. Reader has no data bindings — it only needs the dashboard URL. Do not `.ref()` live resources and do not `Alchemy.remote()` D1/R2/KV/queues; `alchemy dev` emulates them locally.
+One stack. `alchemy.run.ts` is the composition root; resource units live in `infra/` (`Db`, `Storage`, `Cache`, `Queues`, `Dashboard`, `Ingest`, `Reader`). Bind D1/R2/KV on dashboard and ingest. Reader has no data bindings — it only needs the dashboard URL. Do not `.ref()` live resources and do not `Alchemy.remote()` D1/R2/KV/queues; `alchemy dev` emulates them locally.
 
 | Binding name (alchemy) | Resource | Used by |
 |---|---|---|
-| `DB` | D1 (`skald-scan-<stage>-db`) | dashboard |
-| `STORAGE` | R2 (`skald-scan-<stage>-manga`) | dashboard |
-| `CACHE` | KV (`skald-scan-<stage>-cache`) | dashboard (rate limits + catalog list cache via Nitro unstorage) |
-| Page ingest | jSquash (WASM in Worker) | dashboard (`storeIngestedPage` → one full-res WebP q82 method 6; reader `?w=` on demand) |
+| `DB` | D1 (`skald-scan-<stage>-db`) | dashboard + ingest |
+| `STORAGE` | R2 (`skald-scan-<stage>-manga`) | dashboard + ingest |
+| `CACHE` | KV (`skald-scan-<stage>-cache`) | dashboard (auth + catalog cache); ingest (Source courtesy window + cooldown) |
+| Page ingest | jSquash (WASM in Worker) | ingest (`storeIngestedPage` → one full-res WebP q82 method 6; reader `?w=` on demand) |
 | `SYNC_QUEUE` | Queue (`skald-scan-<stage>-sync-control-queue`) | dashboard |
-| `SYNC_DOWNLOAD_QUEUE` | Queue (`skald-scan-<stage>-sync-download-queue`) | dashboard |
-| DLQs | `skald-scan-<stage>-sync-control-dlq` / `sync-download-dlq` | dashboard consumers |
+| `SYNC_DOWNLOAD_QUEUE` | Queue (`skald-scan-<stage>-sync-download-queue`) | ingest consumer; dashboard produces |
+| DLQs | `skald-scan-<stage>-sync-control-dlq` / `sync-download-dlq` | dashboard (control); ingest (download) |
 
 v2 CLI has no `--app`. Pass the stack file, and **always** set `--stage` explicitly (`prod` for production, `preview` for PR deploys). v2's default stage is `dev_$USER`, which would create new resources. Local: `pnpm dev` (simulators under `.alchemy/local`). Production-shaped deploy: `STAGE=prod pnpm deploy` (Alchemy profile via `ALCHEMY_PROFILE`). Production CI targets `skald-scan-prod-*`.
 
@@ -89,7 +89,7 @@ Deploy secrets for dashboard: `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `READER_U
 
 **Queue binding**: production code uses `SYNC_QUEUE` via `getSyncQueueFromEvent` / `dispatchSyncQueueMessage`. Local queues are the Alchemy simulators from the same stack.
 
-**Queue handler**: `server/plugins/queue-handler.ts` handles `import-manga`, `sync-chapters`, `download-pages`, `extract-zip`, and `resolve-fallback`. Dev inline processing is in `server/utils/sync-queue.ts` via `dispatchSyncQueueMessage`.
+**Queue handler**: dashboard `server/plugins/queue-handler.ts` handles control types (`import-manga`, `sync-chapters`, `resolve-fallback`, …). `download-pages` / `extract-zip` are consumed by `apps/ingest`. Dev inline processing is in `server/utils/sync-queue.ts` via `dispatchSyncQueueMessage` (download messages are never inlined).
 
 **Scheduled sync**: Nitro `scheduledTasks` in `apps/dashboard/nuxt.config.ts` runs `server/tasks/sync-chapters.ts` every 30 minutes and `server/tasks/admit-download-wave.ts` every 5 minutes (not HTTP cron routes).
 
@@ -153,8 +153,14 @@ POST /api/sources/import
     → handleImportManga()       fetch listing via getSources().listing().manga(), insert manga + manga_sources + translations
     → queue(sync-chapters)
       → handleSyncChapters()    diff remote chapters; skip chapterNumber+lang already Available/Processing/Pending
-      → admit Download wave     Fill order, at most 10 Processing per Manga, at most 3 in-flight per Source with stagger
-        → handleDownloadPages() download page images to R2 (skips if sibling Available)
+      → admit Download wave     Fill order, at most 10 Processing per Manga, at most 3 in-flight per Source with stagger.
+                                Skip a Source in CACHE cooldown when other Sources can fill; if the
+                                wave is only that Source, send download-pages with delaySeconds =
+                                remaining cooldown (plus stagger). Already-queued Jobs retry-after.
+        → handleDownloadPages() download page images to R2 (skips if sibling Available).
+                                Source window is one acquire per Chapter (`pages()`), not per page image.
+                                HTTP 429 or a full window cools that Source; CF retries the same Job.
+                                429 is not a Download attempt and does not Slot-failover.
         → three failures on the assigned Source: Slot failover live-lists the next ranked
           Content Source for that Chapter slot, replaces provenance (oneshot), resets attempts;
           no candidate → Unavailable. Same-Source retries stay Pending with backoff until then.
@@ -171,10 +177,13 @@ POST /api/manga/:id/sync-range
   → redownload chapter range from a linked Content Source
   → if target chapter is Processing from another source: cancel stale/incomplete download jobs,
     replace provenance with the new source, set Pending, admitDownloadWave
-  → HTTP never dispatches download-pages; courtesy (10/manga, 3/source) applies
-  → returns { queued, admitted }. Jobs UI lists processed_jobs (created when download-pages
-    claims), not Pending. In-flight for the wave is live Processing only
-    (updatedAt within QUEUE_PENDING_GRACE_MS); stale Processing must not fill the cap.
+  → HTTP never dispatches download-pages; courtesy (10/manga, 3/source) applies.
+    `queued` is the selection set Pending; `admitted` is whatever the wave dispatched
+    (may include leftover Pending on this Manga; cooled-down Sources are skipped when
+    other Sources can fill, otherwise delayed on send).
+  → Jobs UI lists processed_jobs (created when download-pages claims), not Pending.
+    In-flight for the wave is live Processing only (updatedAt within QUEUE_PENDING_GRACE_MS);
+    stale Processing must not fill the cap. Do not reclaim a Chapter waiting on 429 retry-after.
 
 Chapter-slot rules (`decideChapterSlot` in `server/utils/chapter-slot.ts`): fill / cover / replace
 → proceed | skipConcurrent | supersedeSibling | defer. download-pages, extract-zip, sync-chapters,

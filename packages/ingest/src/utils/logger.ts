@@ -1,4 +1,5 @@
 import {
+  createError,
   createRequestLogger,
   initLogger,
   log,
@@ -42,5 +43,14 @@ export function emitIngestJob(jobLog: RequestLogger, fallbackStatus = 200): void
   const current = jobLog.getContext().status
   jobLog.emit({
     status: typeof current === 'number' ? current : fallbackStatus
+  })
+}
+
+export function createDeadLetterQueueError() {
+  return createError({
+    message: 'Message moved to dead-letter queue',
+    status: 500,
+    code: 'DEAD_LETTER',
+    why: 'Cloudflare retried this ingest message until the DLQ'
   })
 }

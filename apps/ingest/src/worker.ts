@@ -1,7 +1,6 @@
-import { createError } from 'evlog'
-
 import {
   captureIngestError,
+  createDeadLetterQueueError,
   createIngestJobLogger,
   createRequestLogger,
   emitIngestJob,
@@ -104,12 +103,7 @@ export default {
           waitUntil
         })
         bindJobContext(message, log)
-        log.error(createError({
-          message: 'Message moved to dead-letter queue',
-          status: 500,
-          code: 'DEAD_LETTER',
-          why: 'Cloudflare retried this ingest message until the DLQ'
-        }))
+        log.error(createDeadLetterQueueError())
         log.set({ status: 500, queue: { name: batch.queue, deadLetter: true } })
         emitIngestJob(log, 500)
         await failQueueJob(env.DB, message.body.jobId, 'Message moved to dead-letter queue', {

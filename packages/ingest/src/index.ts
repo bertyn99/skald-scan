@@ -4,6 +4,7 @@ export { handleExtractZip } from './handlers/extract-zip.ts'
 export { QueueRetryAfterError } from './utils/queue-errors.ts'
 export {
   captureIngestError,
+  createDeadLetterQueueError,
   createIngestJobLogger,
   createRequestLogger,
   emitIngestJob,

@@ -81,9 +81,12 @@ POST /api/sources/import
     → handleImportManga()       enrich metadata via getSources().listing().manga(), update manga + translations
     → queue("sync-chapters")
       → handleSyncChapters()    diff remote chapters, insert new ones as Pending
-      → admitDownloadWave()     at most 10 Processing per Manga / 3 per Source
+      → admitDownloadWave()     at most 10 Processing per Manga / 3 per Source;
+                                skip Sources in cooldown so other Sources fill the wave;
+                                if the wave is only a cooled Source, send with delaySeconds
         → queue("download-pages")
-        → handleDownloadPages() download page images to R2; transient fail → Pending + backoff
+        → handleDownloadPages() ingest Worker: page images to R2; 429 cools the Source
+                                (not a Download attempt); three real failures → Slot failover
 
 POST /api/storage/upload-zip
   → queue("extract-zip")

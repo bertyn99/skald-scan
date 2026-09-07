@@ -215,8 +215,6 @@ export async function handleDownloadPages(
       const pageNumber = index + 1
       const r2Key = buildPageR2Key(message.mangaId, message.chapterId, pageNumber)
 
-      await assertSourceRequestAllowed(message.sourceId, rateLimitStore)
-
       const { buffer: imageBuffer, contentType } = await fetchSourcePageImage(page.url, {
         beforeAssert: async (status, headers) => {
           await handleSourceRateLimitResponse(

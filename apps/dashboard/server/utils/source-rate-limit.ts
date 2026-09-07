@@ -98,6 +98,36 @@ export function createSourceRateLimitStore(
   return new KvSourceRateLimitStore(cache)
 }
 
+export const SOURCE_WINDOW_MS = 60_000
+
+/** Seconds until the current per-minute window rolls over. */
+export function sourceWindowRetrySeconds(now = Date.now()): number {
+  const remainingMs = SOURCE_WINDOW_MS - (now % SOURCE_WINDOW_MS)
+  return Math.max(1, Math.ceil(remainingMs / 1000))
+}
+
+export async function listSourceCooldownSeconds(
+  store: SourceRateLimitStore,
+  sourceIds: Iterable<string>
+): Promise<Map<string, number>> {
+  const remaining = new Map<string, number>()
+  for (const sourceId of sourceIds) {
+    const remainingMs = await store.getCooldown(sourceId)
+    if (remainingMs > 0) {
+      remaining.set(sourceId, Math.max(1, Math.ceil(remainingMs / 1000)))
+    }
+  }
+  return remaining
+}
+
+export async function listCooledDownSourceIds(
+  store: SourceRateLimitStore,
+  sourceIds: Iterable<string>
+): Promise<Set<string>> {
+  const remaining = await listSourceCooldownSeconds(store, sourceIds)
+  return new Set(remaining.keys())
+}
+
 export async function assertSourceRequestAllowed(
   sourceId: string,
   store: SourceRateLimitStore | null,
@@ -117,9 +147,11 @@ export async function assertSourceRequestAllowed(
 
   const acquired = await store.tryAcquireWindow(sourceId, limitPerMinute)
   if (!acquired) {
+    const seconds = sourceWindowRetrySeconds()
+    await store.setCooldown(sourceId, seconds)
     throw new QueueRetryAfterError(
       `Source ${sourceId} exceeded per-minute request window`,
-      60
+      seconds
     )
   }
 }

@@ -24,16 +24,16 @@ Search uses **FTS5** virtual tables (`manga_fts`, `manga_translations_fts`) main
 
 | Store | Cloudflare resource | Binding name | Provisioned in | Holds | Used by |
 |-------|---------------------|--------------|----------------|-------|---------|
-| **D1** | `skald-scan-<stage>-db` | `DB` | `infra/Db.ts` | All SQLite tables: auth, catalog, library, `processed_jobs`, FTS5 virtual tables | Dashboard (read/write) |
-| **R2** | `skald-scan-<stage>-manga` | `STORAGE` | `infra/Storage.ts` | Page images (`.webp`), cover images, temp upload ZIPs/CBZs, optional resize variants | Dashboard (read/write) |
-| **KV** | `skald-scan-<stage>-cache` | `CACHE` | `infra/Cache.ts` | Auth rate limits + catalog list cache | Dashboard |
+| **D1** | `skald-scan-<stage>-db` | `DB` | `infra/Db.ts` | All SQLite tables: auth, catalog, library, `processed_jobs`, FTS5 virtual tables | Dashboard + ingest |
+| **R2** | `skald-scan-<stage>-manga` | `STORAGE` | `infra/Storage.ts` | Page images (`.webp`), cover images, temp upload ZIPs/CBZs, optional resize variants | Dashboard + ingest |
+| **KV** | `skald-scan-<stage>-cache` | `CACHE` | `infra/Cache.ts` | Auth rate limits, catalog list cache, Source courtesy window + cooldown | Dashboard + ingest |
 | **Control queue** | `skald-scan-<stage>-sync-control-queue` | `SYNC_QUEUE` | `infra/Queues.ts` | `import-manga`, `sync-chapters`, `resolve-fallback`, taxonomy jobs | Dashboard consumer (`batchSize: 1`, `maxConcurrency: 3`) |
-| **Download queue** | `skald-scan-<stage>-sync-download-queue` | `SYNC_DOWNLOAD_QUEUE` | `infra/Queues.ts` | `download-pages`, `extract-zip` | Dashboard consumer (`batchSize: 5`, `maxConcurrency: 20`) |
-| **Queue DLQs** | `skald-scan-<stage>-sync-*-dlq` | *(consumers on dashboard Worker)* | `infra/Queues.ts` | Exhausted retries | Dashboard DLQ consumers (`maxRetries: 0`) |
+| **Download queue** | `skald-scan-<stage>-sync-download-queue` | `SYNC_DOWNLOAD_QUEUE` | `infra/Queues.ts` | `download-pages`, `extract-zip` | Ingest consumer (`batchSize: 1`, `maxConcurrency: 20`); dashboard produces |
+| **Queue DLQs** | `skald-scan-<stage>-sync-*-dlq` | *(control DLQ on dashboard; download DLQ on ingest)* | `infra/Queues.ts` | Exhausted retries | Matching Worker (`maxRetries: 0`) |
 
 **Access pattern.** Server code never reads `event.context.cloudflare.env` directly. Use typed helpers in `apps/dashboard/server/utils/storage.ts`: `getDatabaseFromEvent`, `getStorageFromEvent`, `getSyncQueueFromEvent`.
 
-**Dev behavior.** `dispatchSyncQueueMessage` sends to the queue and, in local dev (`import.meta.dev`), processes the message inline so ingestion works without a queue consumer.
+**Dev behavior.** `dispatchSyncQueueMessage` sends to the queue and, in local dev (`import.meta.dev`), processes **control** messages inline. Download messages (`download-pages`, `extract-zip`) are never inlined — the ingest Worker consumes them.
 
 ---
 
@@ -915,7 +915,7 @@ Distilled from Cloudflare docs and current binding usage — not a separate runb
 
 | Issue | Recommendation |
 |-------|----------------|
-| **KV `CACHE`** | Used for auth rate limits + catalog list cache. Sessions stay in D1 via Better Auth (do not move them to KV). |
+| **KV `CACHE`** | Auth rate limits, catalog list cache, and Source courtesy (`rl:window:*` / `rl:cooldown:*`). Sessions stay in D1 via Better Auth (do not move them to KV). |
 | **DLQ provisioned but bypassed** | `queue-handler.ts` acks terminal failures instead of dead-lettering. Add DLQ consumer or stop acking after max retries. |
 | **Media CDN** | Dashboard-only jSquash transforms; allowlisted query params + per-IP rate limit. See [IMAGE-CDN.md](./IMAGE-CDN.md). |
 
@@ -927,7 +927,7 @@ Distilled from Cloudflare docs and current binding usage — not a separate runb
 
 **Queues** — Raise `maxConcurrency` from 5 toward 15–25; throttle `sync-chapters` fan-out; split `download-pages` per-page for retry granularity. Keep Queues over Workflows for chapter fan-out — Workflows only worth it for per-manga import orchestration with admin-visible status. See [QUEUE-DEEP-DIVE.md](./QUEUE-DEEP-DIVE.md).
 
-**Workers** — Dashboard Nuxt sets `limits.cpuMs: 300_000` for the queue consumer; `download-pages` and `extract-zip` are CPU/memory heavy.
+**Workers** — Ingest sets `limits.cpuMs: 300_000` for `download-pages` / `extract-zip`. Dashboard control-queue consumer stays on the Nuxt Worker.
 
 ### Worth adopting (when needed)
 
@@ -935,7 +935,7 @@ Distilled from Cloudflare docs and current binding usage — not a separate runb
 |---------|------|-----------|
 | **HMAC-signed image URLs** | Open-ended sizes or abuse of high-res scraping | Allowlisted `w` + rate limit is enough for v1 |
 | **Browser Rendering** | CF-blocked sources (mangakakalot, japscan content) | Most providers work with `fetch()` + headers |
-| **Durable Objects** | Per-`sourceId` rate limiter; per-`mangaId` sync lock | Global DO rate limiter (anti-pattern) |
+| **Durable Objects** | Per-`mangaId` sync lock if a second limiter is needed | Per-`sourceId` rate limit is already CACHE KV; global DO rate limiter is an anti-pattern |
 | **Hyperdrive + Postgres** | Metadata > 10 GB or sustained write backlog | Current self-hosted scale |
 | **Workflows** | Admin import with pause/resume UI | Routine scheduled sync + download fan-out |
 

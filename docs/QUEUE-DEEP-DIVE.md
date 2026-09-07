@@ -28,9 +28,9 @@ const syncControlQueue = yield* Cloudflare.Queues.Queue("skald-sync-control-queu
 })
 ```
 
-### Dashboard consumer config
+### Consumer config
 
-`infra/Dashboard.ts` registers `Cloudflare.Queues.Consumer` resources on the dashboard Nuxt Worker (`deadLetterQueue` is the DLQ name):
+`infra/Dashboard.ts` consumes the **control** queue. `infra/Ingest.ts` consumes the **download** queue (`apps/ingest` Worker).
 
 ```ts
 yield* Cloudflare.Queues.Consumer("sync-control-consumer", {
@@ -46,19 +46,19 @@ yield* Cloudflare.Queues.Consumer("sync-control-consumer", {
 
 yield* Cloudflare.Queues.Consumer("sync-download-consumer", {
   queueId: syncDownloadQueue.queueId,
-  scriptName: site.workerName,
+  scriptName: ingest.workerName,
   deadLetterQueue: syncDownloadDlq.queueName,
   settings: {
-    batchSize: 5,
+    batchSize: 1,
     maxConcurrency: 20,
     maxRetries: 3
   }
 })
 ```
 
-- **Producer binding:** `SYNC_QUEUE` / `SYNC_DOWNLOAD_QUEUE` via `getSyncQueueFromEvent()` / `dispatchSyncQueueMessage()`
-- **Consumer:** dashboard Nuxt Worker via Nitro `cloudflare:queue` hook (`server/plugins/queue-handler.ts`)
-- **DLQ consumers** are bound on the same Worker (`maxRetries: 0`)
+- **Producer binding:** dashboard `SYNC_QUEUE` / `SYNC_DOWNLOAD_QUEUE` via `dispatchSyncQueueMessage()`
+- **Control consumer:** dashboard Nuxt Worker (`server/plugins/queue-handler.ts`)
+- **Download consumer:** ingest Worker (`apps/ingest/src/worker.ts`)
 - **Reader app** has no queue binding
 
 ---
@@ -103,12 +103,12 @@ All shapes defined in `apps/dashboard/server/utils/storage.ts` (`SyncQueueMessag
 
 | | |
 |---|---|
-| **Handler** | `server/services/download-pages.ts` |
-| **Producers** | `admitDownloadWave` only (sync-chapters, redownload, sync-range, scheduled admit, download-pages `finally`) |
+| **Handler** | `packages/ingest` `handleDownloadPages` (`apps/ingest` Worker) |
+| **Producers** | `admitDownloadWave` only (sync-chapters, redownload, sync-range, scheduled admit, download-pages `finally` except on 429) |
 | **D1** | Insert `pages`; update chapter `status`, `pagesCount`; transient fail → Pending + `next_attempt_at`; Unavailable only when retries exhaust, source-gone, or slot superseded |
 | **R2** | One `put` per page: `manga/<id>/chapters/<chId>/pages/<n>.webp` |
-| **HTTP** | Provider Referer headers via `coverFetchHeaders` (MangaPill CDN requires `https://mangapill.com/`) |
-| **Chains to** | Terminal |
+| **HTTP** | `assertSourceRequestAllowed` once per Chapter before `pages()` (listing window). Page CDN fetches are not counted. Real HTTP 429 sets Source cooldown and `QueueRetryAfterError`. Provider Referer via `assetHeaders` (MangaPill CDN requires `https://mangapill.com/`) |
+| **Chains to** | Terminal. On 429: retry the same Job; do **not** admit a new wave (Reclaim would clone it). |
 
 ### 4. `extract-zip`
 
@@ -118,7 +118,7 @@ All shapes defined in `apps/dashboard/server/utils/storage.ts` (`SyncQueueMessag
 
 | | |
 |---|---|
-| **Handler** | `server/services/extract-zip.ts` |
+| **Handler** | `packages/ingest` `handleExtractZip` (`apps/ingest` Worker) |
 | **Producer** | `POST /api/storage/upload-zip` |
 | **D1** | Insert `pages`; chapter → `available` |
 | **R2** | Read temp zip, write pages, delete temp |
@@ -146,7 +146,26 @@ When a chapter in range is **Processing from another source**:
 1. Find linked `download-pages` jobs (`processed_jobs.metadata.chapterId`)
 2. If pages incomplete **or** job missing/stale (≥15 min) → `cancelQueueJob`, purge pages, retarget chapter to the new source, set **Pending**, `admitDownloadWave`
 3. Response `action: 'replaced'` includes `cancelledJobs[]`. HTTP does not enqueue `download-pages`.
-4. Response is `{ queued, admitted, chapters, skipped }`. `queued` is chapters set Pending; `admitted` is how many the Download wave dispatched this request. Jobs appear in the Admin Jobs UI when `download-pages` claims (`processed_jobs`), not at click.
+4. Response is `{ queued, admitted, chapters, skipped }`. `queued` is chapters set Pending; `admitted` is how many the Download wave dispatched this request (leftover Pending on the Manga may be included; cooled-down Sources are skipped when other Sources can fill, otherwise delayed on send). Jobs appear in the Admin Jobs UI when `download-pages` claims (`processed_jobs`), not at click.
+
+### Source courtesy and cooldown
+
+`admitDownloadWave` (`apps/dashboard/server/utils/download-wave.ts` and `packages/ingest`) is the only producer of `download-pages`.
+
+| Rule | Behavior |
+|---|---|
+| Per Manga | At most 10 live Processing Chapters |
+| Per Source | At most 3 in-flight across the Catalog, staggered 10s apart on **send** (`delaySeconds`) |
+| Listing window | `CACHE` KV `rl:window:<sourceId>:<minute>` — one acquire per Chapter, not per page image |
+| Cooldown | `CACHE` KV `rl:cooldown:<sourceId>` — set on a full window or HTTP 429 |
+| Admit skip | A cooled-down Source is not picked when other Sources can fill the wave |
+| Delay on send | If the remaining work is only that Source (e.g. a MangaPill-only batch with a 10-minute 429), still admit up to courtesy, but `send({ delaySeconds })` = remaining cooldown + stagger. Caps under reclaim grace so the delayed message is claimed before Reclaim clones the Chapter |
+| Delay on retry | Already-queued Jobs for that Source `retry({ delaySeconds })` (FIFO). Not Slot failover |
+| Reclaim | Skip Chapters whose failed Job still has `retryReason: rate-limited` inside retry-after |
+
+429 / window exhaustion is **not** a Download attempt. Slot failover stays at three finished failures on the assigned Source.
+
+---
 
 ### Pipeline diagram
 
@@ -177,13 +196,13 @@ flowchart TD
 
 ## Consumer behavior
 
-`server/plugins/queue-handler.ts` — Nitro `cloudflare:queue` hook.
+`server/plugins/queue-handler.ts` — Nitro `cloudflare:queue` hook on **dashboard** (control queue). Download messages are handled in `apps/ingest`.
 
-| Setting | Value | Effect |
+| Setting | Control | Download (ingest) |
 |---|---|---|
-| Batch size | 5 | Up to 5 messages per invocation |
-| Concurrency | 5 | Max 5 simultaneous invocations |
-| Max retries | 3 | Matches handler constant |
+| Batch size | 1 | 1 |
+| Concurrency | 3 | 20 |
+| Max retries | 3 | 3 |
 
 Messages in a batch are processed **sequentially** (not `Promise.all`).
 
@@ -275,7 +294,7 @@ First import of C chapters: `N ≈ C`. Routine re-sync: only chapters still miss
 
 1. Download `maxConcurrency: 20` (control stays at 3) — still below CF limit of 250
 2. Sequential page fetch inside `download-pages`
-3. Source rate limits (429, CF blocks)
+3. Source courtesy (3 in-flight + stagger) and Source cooldown (429 / listing window)
 4. Worker CPU time (default 30s)
 5. D1 write pressure per page insert
 6. `extract-zip` — full ZIP in memory (`fflate`)
@@ -354,7 +373,7 @@ Fallback sources (`sync_priority = null`) are **excluded** from cron.
 3. **Parallel page fetch** within `download-pages` (cap 3–5 per source)
 4. **Increase Worker `cpuMs`** to 300,000 for dashboard consumer (already set in `infra/Dashboard.ts`)
 5. **Split `download-pages`** — per-page or 5-page batch messages for better retry granularity
-6. **Per-source rate limits** — KV or DO backoff per `sourceId`
+6. **Per-source rate limits** — done: CACHE KV window + cooldown; wave skips cooled Sources
 7. **Fix DLQ behavior** before raising retries — stop acking terminal failures
 8. **Increase scheduled sync cap** if library grows beyond ~100 priority manga
 
@@ -410,7 +429,7 @@ Control vs download is already provisioned (`sync-control-queue` + `sync-downloa
 | # | Item |
 |---|---|
 | P2-1 | Further split `extract-zip` onto its own upload queue |
-| P2-2 | Per-source rate limiter (KV or DO) |
+| P2-2 | ~~Per-source rate limiter (KV or DO)~~ **done** — CACHE window + cooldown; wave skips cooled Sources |
 | P2-3 | Workflow for import pipeline |
 | P2-4 | Durable Object per chapter |
 | P2-5 | Queue depth / retry metrics in `admin/health` |
@@ -423,12 +442,15 @@ Control vs download is already provisioned (`sync-control-queue` + `sync-downloa
 | Concern | Path |
 |---|---|
 | Queue provisioning | `infra/Queues.ts` |
-| Consumer binding | `infra/Dashboard.ts` |
-| Consumer hook | `server/plugins/queue-handler.ts` |
-| Message types + idempotency | `server/utils/storage.ts` |
-| Dev inline dispatch | `server/utils/sync-queue.ts` |
-| Handlers | `server/services/{import-manga,sync-chapters,download-pages,extract-zip,resolve-fallback,scheduled-sync}.ts` |
-| Cron task | `server/tasks/sync-chapters.ts` |
+| Consumer binding | `infra/Dashboard.ts` (control), `infra/Ingest.ts` (download) |
+| Ingest Worker | `apps/ingest/src/worker.ts` |
+| Download handlers | `packages/ingest/src/handlers/{download-pages,extract-zip}.ts` |
+| Source courtesy / cooldown | `packages/ingest/src/utils/{download-wave,source-rate-limit}.ts` (dashboard copies under `apps/dashboard/server/utils/`) |
+| Consumer hook (control) | `apps/dashboard/server/plugins/queue-handler.ts` |
+| Message types + idempotency | `apps/dashboard/server/utils/storage.ts`, `packages/ingest/src/utils/storage.ts` |
+| Dev inline dispatch | `apps/dashboard/server/utils/sync-queue.ts` (download messages are not inlined) |
+| Control handlers | `apps/dashboard/server/services/{import-manga,sync-chapters,resolve-fallback,scheduled-sync}.ts` |
+| Cron task | `apps/dashboard/server/tasks/sync-chapters.ts`, `admit-download-wave.ts` |
 | Idempotency schema | `packages/shared/src/schema/jobs.ts` |
 
 ---
