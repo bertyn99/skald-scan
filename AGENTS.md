@@ -10,12 +10,12 @@ pnpm + Turborepo monorepo for a self-hosted manga reader. Two Nuxt 4 apps deploy
 
 ```
 apps/dashboard     Admin ops app (port 3000). Nuxt 4 + Better Auth + Drizzle. Control-queue consumer + download producers.
-apps/ingest        Ingest Effect Worker — consumes SYNC_DOWNLOAD_QUEUE + DLQ (download-pages, extract-zip, encode).
+apps/ingest        Download ingest. Local/preview: Cloudflare Worker queue consumer. Prod Coolify: Hono + pnpm (`pnpm --filter ingest start`), HTTP pull, jSquash q82 method 6.
 apps/reader        End-user reader (port 3001). Client auth via Bearer; proxies `/api/proxy/*` → dashboard `/api/*`.
                    Three Workers (ADR 0003): dashboard, ingest, reader. Do not merge dashboard + ingest.
 packages/shared    @skald-scan/shared: Drizzle schema, enums, types. Source-of-truth for the DB.
 packages/sources   @skald-scan/sources: Multi-source manga provider library (13 providers + fallback orchestrator). Standalone.
-packages/ingest    @skald-scan/ingest: ingest domain (handlers, wave, encode). Used by apps/ingest Worker only (v1).
+packages/ingest    @skald-scan/ingest: ingest domain (handlers, wave, encode). Worker + Coolify runtime share this package.
 packages/tmp       Gitignored reference clones (consumet.ts). Not tracked, not imported by app code.
 infra/             Alchemy units (D1, R2, KV, queues, dashboard, ingest, reader) + one-shot `infra/stacks/github.ts` CI credentials.
 alchemy.run.ts     Composition root for the single `skald-scan` stack.
@@ -71,9 +71,9 @@ One stack. `alchemy.run.ts` is the composition root; resource units live in `inf
 | `DB` | D1 (`skald-scan-<stage>-db`) | dashboard + ingest |
 | `STORAGE` | R2 (`skald-scan-<stage>-manga`) | dashboard + ingest |
 | `CACHE` | KV (`skald-scan-<stage>-cache`) | dashboard (auth + catalog cache); ingest (Source courtesy window + cooldown) |
-| Page ingest | jSquash (WASM in Worker) | ingest (`storeIngestedPage` → one full-res WebP q82 method 6; reader `?w=` on demand) |
+| Page ingest | jSquash WASM q82 method 6 (Worker `?module`; Coolify Node compile-from-file). Sharp is not used. | `storeIngestedPage` → one full-res WebP; reader `?w=` on demand |
 | `SYNC_QUEUE` | Queue (`skald-scan-<stage>-sync-control-queue`) | dashboard |
-| `SYNC_DOWNLOAD_QUEUE` | Queue (`skald-scan-<stage>-sync-download-queue`) | ingest consumer; dashboard produces |
+| `SYNC_DOWNLOAD_QUEUE` | Queue (`skald-scan-<stage>-sync-download-queue`) | dashboard produces. Local/preview: ingest Worker consumer. Prod Coolify: HTTP pull. One consumer type per queue — do not enable HTTP pull until Coolify is live, and do not run Worker + HTTP pull together. |
 | DLQs | `skald-scan-<stage>-sync-control-dlq` / `sync-download-dlq` | dashboard (control); ingest (download) |
 
 v2 CLI has no `--app`. Pass the stack file, and **always** set `--stage` explicitly (`prod` for production, `preview` for PR deploys). v2's default stage is `dev_$USER`, which would create new resources. Local: `pnpm dev` (simulators under `.alchemy/local`). Production-shaped deploy: `STAGE=prod pnpm deploy` (Alchemy profile via `ALCHEMY_PROFILE`). Production CI targets `skald-scan-prod-*`.

@@ -1,6 +1,7 @@
-import { buildPageR2Key } from '@skald-scan/shared'
-
 import type { D1Binding } from './drizzle.ts'
+import type { EncodeIngestedPage } from './store-ingested-page.ts'
+
+export type { EncodeIngestedPage }
 
 export type ExtractZipQueueMessage = {
   type: 'extract-zip'
@@ -21,6 +22,14 @@ export type DownloadPagesQueueMessage = {
 }
 
 export type IngestQueueMessage = ExtractZipQueueMessage | DownloadPagesQueueMessage
+
+export function isIngestQueueMessage(body: unknown): body is IngestQueueMessage {
+  if (body == null || typeof body !== 'object') {
+    return false
+  }
+  const type = (body as { type?: unknown }).type
+  return type === 'download-pages' || type === 'extract-zip'
+}
 
 export type ImportMangaQueueMessage = {
   type: 'import-manga'
@@ -126,6 +135,7 @@ export type IngestEnv = {
   SYNC_DOWNLOAD_QUEUE: QueueBinding
   CACHE?: CacheKvBinding
   BETTER_AUTH_URL?: string
+  encodeIngestedPage?: EncodeIngestedPage
 }
 
 export { buildPageR2Key, buildCoverR2Key, buildTempZipR2Key } from '@skald-scan/shared'

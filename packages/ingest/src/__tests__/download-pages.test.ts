@@ -9,7 +9,7 @@ const mockGetChapterPages = vi.hoisted(() => vi.fn())
 const mockAssertSourceRequestAllowed = vi.hoisted(() => vi.fn())
 
 vi.mock('../utils/download-wave.ts', () => ({
-  admitDownloadWave: (...args: unknown[]) => mockAdmitDownloadWave(...args)
+  admitDownloadWave: mockAdmitDownloadWave
 }))
 
 vi.mock('../utils/sources.ts', () => ({
@@ -33,7 +33,7 @@ vi.mock('../utils/cover.ts', () => ({
   fetchSourcePageImage: vi.fn()
 }))
 
-vi.mock('../utils/media-image.ts', () => ({
+vi.mock('../utils/store-ingested-page.ts', () => ({
   storeIngestedPage: vi.fn()
 }))
 
@@ -135,7 +135,7 @@ describe('handleDownloadPages source switch', () => {
 
     await handleDownloadPages(
       mangadexMessage,
-      { DB: db as never, STORAGE: {} as never },
+      { DB: db as never, STORAGE: {} as never, SYNC_DOWNLOAD_QUEUE: {} as never },
       createJobLog()
     )
 
@@ -162,7 +162,7 @@ describe('handleDownloadPages source switch', () => {
 
     await expect(handleDownloadPages(
       mangadexMessage,
-      { DB: db as never, STORAGE: {} as never },
+      { DB: db as never, STORAGE: {} as never, SYNC_DOWNLOAD_QUEUE: {} as never },
       createJobLog()
     )).rejects.toBeInstanceOf(QueueRetryAfterError)
 

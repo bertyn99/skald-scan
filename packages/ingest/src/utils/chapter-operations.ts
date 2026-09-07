@@ -1,7 +1,7 @@
 import { ChapterStatus, chapters, manga, pages } from '@skald-scan/shared'
 import { and, eq, inArray, isNotNull, ne } from 'drizzle-orm'
 import { type D1Binding, useDrizzle } from './drizzle.ts'
-import { pageVariantR2Keys } from './media-image.ts'
+import { pageVariantR2Keys } from './page-r2-keys.ts'
 import type { StorageBucketBinding } from './storage.ts'
 
 const R2_DELETE_CONCURRENCY = 5

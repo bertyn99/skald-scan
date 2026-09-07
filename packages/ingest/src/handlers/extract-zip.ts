@@ -6,7 +6,7 @@ import { findAvailableSibling } from '../queries/chapters.ts'
 import { useDrizzle } from '../utils/drizzle.ts'
 import { captureIngestError, type RequestLogger } from '../utils/logger.ts'
 import { decideChapterSlot } from '../utils/chapter-slot.ts'
-import { storeIngestedPage } from '../utils/media-image.ts'
+import { storeIngestedPage } from '../utils/store-ingested-page.ts'
 import {
   getMediaCdnPublicOrigin,
   purgeChapterPageMediaEdgeCache

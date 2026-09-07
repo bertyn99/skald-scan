@@ -16,7 +16,7 @@ import {
   createSourceRateLimitStore,
   handleSourceRateLimitResponse
 } from '../utils/source-rate-limit.ts'
-import { storeIngestedPage } from '../utils/media-image.ts'
+import { storeIngestedPage } from '../utils/store-ingested-page.ts'
 import {
   getMediaCdnPublicOrigin,
   purgeChapterPageMediaEdgeCache

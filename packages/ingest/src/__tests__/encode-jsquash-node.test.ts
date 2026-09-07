@@ -1,0 +1,28 @@
+import { describe, expect, it } from 'vitest'
+
+import { encodeJsquashNode } from '../encode-jsquash-node.ts'
+import { INGEST_WEBP_METHOD } from '../utils/store-ingested-page.ts'
+
+function oneByOnePng(): ArrayBuffer {
+  const bytes = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    'base64'
+  )
+  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
+}
+
+describe('encodeJsquashNode', () => {
+  it('keeps ingest WebP method 6', () => {
+    expect(INGEST_WEBP_METHOD).toBe(6)
+  })
+
+  it('encodes a tiny PNG to WebP', async () => {
+    const encoded = await encodeJsquashNode(oneByOnePng(), 'image/png')
+    expect(encoded.contentType).toBe('image/webp')
+    const view = new Uint8Array(encoded.bytes)
+    expect(view[8]).toBe(0x57)
+    expect(view[9]).toBe(0x45)
+    expect(view[10]).toBe(0x42)
+    expect(view[11]).toBe(0x50)
+  })
+})

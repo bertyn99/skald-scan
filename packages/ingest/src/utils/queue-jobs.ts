@@ -145,23 +145,21 @@ export const claimQueueJob = async (
   const now = Date.now()
   const cutoff = now - STUCK_CUTOFF_MS
   const claimMetadata = context ? buildJobClaimMetadata(context) : null
-  const result = await database
-    .prepare(
-      `INSERT INTO processed_jobs (job_id, processed_at, claimed_at, status, metadata)
-       VALUES (?1, ?2, ?2, 'processing', ?4)
-       ON CONFLICT (job_id) DO UPDATE
-         SET processed_at = ?2,
-             claimed_at = ?2,
-             status = 'processing',
-             metadata = ?4
-         WHERE processed_jobs.status = 'failed'
-            OR (processed_jobs.status = 'processing' AND processed_jobs.claimed_at < ?3)
-       RETURNING job_id`
-    )
-    .bind(jobId, now, cutoff, claimMetadata)
-    .first<{ job_id: string }>()
+  const db = useDrizzle(database)
+  const rows = await db.values(sql`
+    INSERT INTO processed_jobs (job_id, processed_at, claimed_at, status, metadata)
+    VALUES (${jobId}, ${now}, ${now}, 'processing', ${claimMetadata})
+    ON CONFLICT (job_id) DO UPDATE
+      SET processed_at = ${now},
+          claimed_at = ${now},
+          status = 'processing',
+          metadata = ${claimMetadata}
+      WHERE processed_jobs.status = 'failed'
+         OR (processed_jobs.status = 'processing' AND processed_jobs.claimed_at < ${cutoff})
+    RETURNING job_id
+  `)
 
-  return result?.job_id === jobId
+  return rows[0]?.[0] === jobId
 }
 
 /**

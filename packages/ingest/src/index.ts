@@ -1,4 +1,10 @@
 export { processIngestMessage, processIngestStream, type IngestMessage } from './dispatch.ts'
+export {
+  consumeIngestMessage,
+  ingestRetryDelaySeconds,
+  isDlqQueue,
+  type IngestAckMessage
+} from './consume.ts'
 export { handleDownloadPages } from './handlers/download-pages.ts'
 export { handleExtractZip } from './handlers/extract-zip.ts'
 export { QueueRetryAfterError } from './utils/queue-errors.ts'
@@ -13,3 +19,10 @@ export {
 } from './utils/logger.ts'
 export { failQueueJob } from './utils/storage.ts'
 export type { IngestEnv, IngestQueueMessage } from './utils/storage.ts'
+export {
+  INGEST_WEBP_METHOD,
+  INGEST_WEBP_QUALITY,
+  storeIngestedPage,
+  type EncodeIngestedPage,
+  type EncodedIngestPage
+} from './utils/store-ingested-page.ts'

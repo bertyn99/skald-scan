@@ -2,12 +2,29 @@
   "name": "ingest",
   "private": true,
   "type": "module",
+  "scripts": {
+    "start": "tsx src/server.ts",
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint ."
+  },
   "dependencies": {
+    "@hono/node-server": "^2.1.1",
     "@skald-scan/ingest": "workspace:*",
-    "effect": "4.0.0-beta.107"
+    "aws4fetch": "^1.0.20",
+    "evlog": "^2.19.1",
+    "hono": "^4.11.4",
+    "tsx": "^4.21.0",
+    "unstorage": "^1.17.5"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20250614.0",
-    "typescript": "^5.8.3"
+    "@types/node": "^22.19.0",
+    "oxlint": "^1.78.0",
+    "typescript": "^5.8.3",
+    "vitest": "3.2.4"
   }
 }

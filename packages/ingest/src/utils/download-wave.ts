@@ -233,7 +233,10 @@ export async function admitDownloadWave(
   const blockedSourceIds = new Set(sourceCooldownSeconds.keys())
 
   const picked = pickDownloadWave({
-    pending,
+    pending: pending.map(ch => ({
+      ...ch,
+      language: ch.language ?? ''
+    })),
     inFlightByManga: byManga,
     inFlightBySource: bySource,
     ...(priorityChapterIds.length > 0
