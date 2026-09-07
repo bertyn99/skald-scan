@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { ChapterStatus } from '@skald-scan/shared'
 
-import { chapterSlotKey, decideChapterSlot } from '../utils/chapter-slot'
+import { chapterSlotKey, decideChapterSlot, isStaleDownloadSource } from '../utils/chapter-slot'
 
 const STALE_MS = 16 * 60 * 1000
 
@@ -154,5 +154,28 @@ describe('decideChapterSlot replace', () => {
       })],
       jobs: [{ jobId: 'job-dl', claimedAt: Date.now() - STALE_MS }]
     })).toEqual({ action: 'proceed' })
+  })
+})
+
+describe('isStaleDownloadSource', () => {
+  it('is stale when the Chapter has moved to another Source', () => {
+    expect(isStaleDownloadSource(
+      { sourceId: 'mangapill', sourceChapterId: 'pill-4' },
+      { sourceId: 'mangadex', sourceChapterId: 'md-4' }
+    )).toBe(true)
+  })
+
+  it('is stale when the same Source rewrote the remote chapter id', () => {
+    expect(isStaleDownloadSource(
+      { sourceId: 'mangadex', sourceChapterId: 'md-new' },
+      { sourceId: 'mangadex', sourceChapterId: 'md-old' }
+    )).toBe(true)
+  })
+
+  it('is current when provenance matches the queue message', () => {
+    expect(isStaleDownloadSource(
+      { sourceId: 'mangapill', sourceChapterId: 'pill-4' },
+      { sourceId: 'mangapill', sourceChapterId: 'pill-4' }
+    )).toBe(false)
   })
 })

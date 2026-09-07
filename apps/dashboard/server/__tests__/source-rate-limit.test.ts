@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
-import { QueueRetryAfterError } from '../utils/queue-errors'
+import {
+  RATE_LIMITED_RETRY_REASON,
+  QueueRetryAfterError,
+  isRateLimitedQueueRetryPending
+} from '../utils/queue-errors'
 import {
   assertSourceRequestAllowed,
   handleSourceRateLimitResponse,
@@ -52,5 +56,27 @@ describe('handleSourceRateLimitResponse', () => {
     await expect(handleSourceRateLimitResponse('mangadex', store, 500, null))
       .resolves
       .toBeUndefined()
+  })
+})
+
+describe('isRateLimitedQueueRetryPending', () => {
+  const now = 1_000_000
+
+  it('holds the Chapter while Cloudflare still owes a 429 redelivery', () => {
+    expect(isRateLimitedQueueRetryPending({
+      status: 'failed',
+      retryReason: RATE_LIMITED_RETRY_REASON,
+      retryAfterSeconds: 60,
+      processedAt: now - 5_000
+    }, now)).toBe(true)
+  })
+
+  it('releases after the retry-after window so a lost message can be reclaimed', () => {
+    expect(isRateLimitedQueueRetryPending({
+      status: 'failed',
+      retryReason: RATE_LIMITED_RETRY_REASON,
+      retryAfterSeconds: 60,
+      processedAt: now - 61_000
+    }, now)).toBe(false)
   })
 })

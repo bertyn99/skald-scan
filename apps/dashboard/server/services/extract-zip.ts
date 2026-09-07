@@ -41,6 +41,8 @@ export type ExtractZipMessage = {
 
 const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'webp', 'gif'])
 const INSERT_CHUNK_SIZE = 10
+/** Reject compressed archives before unzipSync (Workers memory). */
+export const MAX_COMPRESSED_ZIP_BYTES = 25 * 1024 * 1024
 const MAX_UNCOMPRESSED_BYTES = 500_000_000
 
 function detectContentType(fileName: string): string {
@@ -206,6 +208,11 @@ export async function handleExtractZip(
     const arrayBuffer = zipObject.body
       ? await new Response(zipObject.body).arrayBuffer()
       : new ArrayBuffer(0)
+    if (arrayBuffer.byteLength > MAX_COMPRESSED_ZIP_BYTES) {
+      throw new Error(
+        `ZIP compressed size ${arrayBuffer.byteLength} exceeds ${MAX_COMPRESSED_ZIP_BYTES} bytes`
+      )
+    }
     const decompressed = unzipSync(new Uint8Array(arrayBuffer))
 
     let uncompressedBytes = 0

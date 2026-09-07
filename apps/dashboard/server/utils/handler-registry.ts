@@ -1,11 +1,11 @@
 import { handleBackfillTaxonomy } from '../services/backfill-taxonomy'
-import { handleDownloadPages } from '../services/download-pages'
-import { handleExtractZip } from '../services/extract-zip'
 import { handleImportManga } from '../services/import-manga'
 import { handleRecomputeMangaScores } from '../services/recompute-manga-scores'
 import { handleRefreshSourceSeed } from '../services/refresh-source-seed'
 import { handleResolveFallback } from '../services/resolve-fallback'
 import { handleSyncChapters } from '../services/sync-chapters'
+
+import { logger } from './logger'
 
 import type { D1Binding } from './drizzle'
 import type { CacheKvBinding, QueueBinding, StorageBucketBinding, SyncQueueMessage } from './storage'
@@ -35,8 +35,18 @@ const handlerRegistry: {
 } = {
   'import-manga': handleImportManga,
   'sync-chapters': handleSyncChapters,
-  'download-pages': handleDownloadPages,
-  'extract-zip': handleExtractZip,
+  'download-pages': async (message) => {
+    logger.error('Stale download-pages message on dashboard after ingest peel', {
+      jobId: message.jobId,
+      chapterId: message.chapterId
+    })
+  },
+  'extract-zip': async (message) => {
+    logger.error('Stale extract-zip message on dashboard after ingest peel', {
+      jobId: message.jobId,
+      chapterId: message.chapterId
+    })
+  },
   'resolve-fallback': handleResolveFallback,
   'backfill-taxonomy': handleBackfillTaxonomy,
   'refresh-source-seed': handleRefreshSourceSeed,

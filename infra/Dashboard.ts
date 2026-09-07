@@ -26,8 +26,7 @@ export const Dashboard = Effect.gen(function* () {
   const {
     syncControlQueue,
     syncControlDlq,
-    syncDownloadQueue,
-    syncDownloadDlq
+    syncDownloadQueue
   } = yield* Queues
 
   const dashboard = yield* Cloudflare.Website.Nuxt("dashboard", {
@@ -78,29 +77,8 @@ export const Dashboard = Effect.gen(function* () {
     }
   })
 
-  yield* Cloudflare.Queues.Consumer("sync-download-consumer", {
-    queueId: syncDownloadQueue.queueId,
-    scriptName: dashboard.workerName,
-    deadLetterQueue: syncDownloadDlq.queueName,
-    settings: {
-      batchSize: 5,
-      maxConcurrency: 20,
-      maxRetries: 3
-    }
-  })
-
   yield* Cloudflare.Queues.Consumer("sync-control-dlq-consumer", {
     queueId: syncControlDlq.queueId,
-    scriptName: dashboard.workerName,
-    settings: {
-      batchSize: 10,
-      maxConcurrency: 2,
-      maxRetries: 0
-    }
-  })
-
-  yield* Cloudflare.Queues.Consumer("sync-download-dlq-consumer", {
-    queueId: syncDownloadDlq.queueId,
     scriptName: dashboard.workerName,
     settings: {
       batchSize: 10,

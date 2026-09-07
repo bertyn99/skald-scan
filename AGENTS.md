@@ -9,13 +9,15 @@ pnpm + Turborepo monorepo for a self-hosted manga reader. Two Nuxt 4 apps deploy
 ## Layout
 
 ```
-apps/dashboard     Admin ops app (port 3000). Nuxt 4 + Better Auth + Drizzle. Owns all API routes.
+apps/dashboard     Admin ops app (port 3000). Nuxt 4 + Better Auth + Drizzle. Control-queue consumer + download producers.
+apps/ingest        Ingest Effect Worker — consumes SYNC_DOWNLOAD_QUEUE + DLQ (download-pages, extract-zip, encode).
 apps/reader        End-user reader (port 3001). Client auth via Bearer; proxies `/api/proxy/*` → dashboard `/api/*`.
-                   Keep two apps / two Workers (ADR 0003). Do not merge. Later peel a media Worker off dashboard.
+                   Three Workers (ADR 0003): dashboard, ingest, reader. Do not merge dashboard + ingest.
 packages/shared    @skald-scan/shared: Drizzle schema, enums, types. Source-of-truth for the DB.
 packages/sources   @skald-scan/sources: Multi-source manga provider library (13 providers + fallback orchestrator). Standalone.
+packages/ingest    @skald-scan/ingest: ingest domain (handlers, wave, encode). Used by apps/ingest Worker only (v1).
 packages/tmp       Gitignored reference clones (consumet.ts). Not tracked, not imported by app code.
-infra/             Alchemy units (D1, R2, KV, queues, dashboard, reader) + one-shot `infra/stacks/github.ts` CI credentials.
+infra/             Alchemy units (D1, R2, KV, queues, dashboard, ingest, reader) + one-shot `infra/stacks/github.ts` CI credentials.
 alchemy.run.ts     Composition root for the single `skald-scan` stack.
 ```
 
@@ -27,7 +29,7 @@ All run from repo root. `dev` / `deploy` / `destroy` are Alchemy (one stack). `b
 
 ```bash
 pnpm install          # also runs `nuxt prepare` in each app (postinstall)
-pnpm dev              # alchemy dev → local D1/R2/KV/queues + dashboard :3000 + reader :3001
+pnpm dev              # alchemy dev → local D1/R2/KV/queues + dashboard :3000 + ingest worker + reader :3001
 pnpm build            # turbo build (depends on ^build)
 pnpm typecheck        # turbo typecheck (depends on ^build) — run before lint
 pnpm lint             # turbo lint (depends on ^build)

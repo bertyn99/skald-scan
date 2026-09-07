@@ -6,10 +6,10 @@ import { logger } from '../utils/logger'
 import {
   cancelQueueJob,
   findJobsForChapter,
-  isJobClaimStale,
   QUEUE_PENDING_GRACE_MS,
   STUCK_JOB_CUTOFF_MS
 } from '../utils/queue-jobs'
+import { shouldReclaimChapter } from '../utils/reclaim-policy'
 import { purgeChapterStorage } from '../utils/chapter-operations'
 import { markSourceIdle } from '../utils/source-sync-phase'
 import type { StorageBucketBinding } from '../utils/storage'
@@ -19,64 +19,12 @@ const MAX_RECLAIM_PASSES = 20
 
 export { QUEUE_PENDING_GRACE_MS }
 
+export { shouldReclaimChapter } from '../utils/reclaim-policy'
+
 export type ReclaimStuckProcessingResult = {
   scanned: number
   reclaimed: number
   chapterIds: string[]
-}
-
-function toEpochMs(value: Date | number | null | undefined): number | null {
-  if (value == null) {
-    return null
-  }
-  const ms = value instanceof Date ? value.getTime() : Number(value)
-  return Number.isFinite(ms) ? ms : null
-}
-
-function shouldReclaimChapter(args: {
-  updatedAt: Date | number | null
-  jobs: Array<{
-    status: string
-    claimedAt: Date | number | null
-    processedAt?: Date | number | null
-  }>
-  now: number
-}): boolean {
-  const { updatedAt, jobs, now } = args
-  const updatedMs = toEpochMs(updatedAt)
-
-  const freshProcessing = jobs.some(
-    job => job.status === 'processing' && !isJobClaimStale(job.claimedAt, now)
-  )
-  if (freshProcessing) {
-    return false
-  }
-
-  const hasAbandonedJobEvidence = jobs.some((job) => {
-    if (job.status === ProcessedJobStatus.Processing) {
-      return isJobClaimStale(job.claimedAt, now)
-    }
-    if (
-      job.status !== ProcessedJobStatus.Failed
-      && job.status !== ProcessedJobStatus.Cancelled
-    ) {
-      return false
-    }
-    const jobMs = toEpochMs(job.processedAt) ?? toEpochMs(job.claimedAt)
-    // Chapter status was bumped after this Job died (wave re-admit). The new
-    // download-pages message may still be queued and unclaimed.
-    if (updatedMs != null && jobMs != null && jobMs < updatedMs) {
-      return false
-    }
-    return true
-  })
-  if (hasAbandonedJobEvidence) {
-    return true
-  }
-
-  // No live Job — a message may still be sitting in the CF queue.
-  const graceFrom = updatedMs ?? 0
-  return now - graceFrom >= QUEUE_PENDING_GRACE_MS
 }
 
 /**

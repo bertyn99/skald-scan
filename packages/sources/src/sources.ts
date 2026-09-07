@@ -9,7 +9,12 @@ import {
   type FallbackCandidatePayload,
   type FallbackNearMiss
 } from './fallback-discovery'
-import { assertStatus, HttpClient } from './http'
+import {
+  assertStatus,
+  DEFAULT_FETCH_ASSET_MAX_BYTES,
+  HttpClient,
+  readArrayBufferWithLimit
+} from './http'
 import {
   enrichSearchBatch,
   groupSearchResults,
@@ -108,7 +113,10 @@ export interface Sources {
   assetHeaders(url: string): Record<string, string>
   fetchAsset(
     url: string,
-    opts?: { onResponse?: (status: number, headers: Headers) => Promise<void> }
+    opts?: {
+      onResponse?: (status: number, headers: Headers) => Promise<void>
+      maxBytes?: number
+    }
   ): Promise<FetchAssetResult>
   describe(sourceId: string): SourceDescriptor
   circuitStatus(sourceId: string): CircuitBreakerStatus
@@ -379,18 +387,22 @@ class SourcesImpl implements Sources {
 
   async fetchAsset(
     url: string,
-    opts?: { onResponse?: (status: number, headers: Headers) => Promise<void> }
+    opts?: {
+      onResponse?: (status: number, headers: Headers) => Promise<void>
+      maxBytes?: number
+    }
   ): Promise<FetchAssetResult> {
-    const response = await this.pageHttp.get(url, {
-      headers: assetHeaders(url),
-      responseType: 'arrayBuffer'
+    const maxBytes = opts?.maxBytes ?? DEFAULT_FETCH_ASSET_MAX_BYTES
+    const response = await this.pageHttp.request(url, {
+      headers: assetHeaders(url)
     })
     await opts?.onResponse?.(response.status, response.headers)
     assertStatus(response.status, 'Source page', url)
+    const bytes = await readArrayBufferWithLimit(response, maxBytes)
     const rawType = response.headers.get('content-type') ?? 'application/octet-stream'
     const contentType = rawType.split(';')[0]?.trim().toLowerCase() || 'application/octet-stream'
     return {
-      bytes: response._data as ArrayBuffer,
+      bytes,
       contentType,
       status: response.status,
       headers: response.headers

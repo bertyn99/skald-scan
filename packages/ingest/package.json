@@ -1,0 +1,36 @@
+{
+  "name": "@skald-scan/ingest",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint": "oxlint ."
+  },
+  "dependencies": {
+    "@jsquash/jpeg": "^1.6.0",
+    "@jsquash/png": "^3.1.1",
+    "@jsquash/resize": "^2.1.1",
+    "@jsquash/webp": "^1.5.0",
+    "@skald-scan/shared": "workspace:*",
+    "@skald-scan/sources": "workspace:*",
+    "drizzle-orm": "1.0.0-rc.5-ab785fc",
+    "effect": "4.0.0-beta.107",
+    "evlog": "^2.19.1",
+    "fflate": "^0.8.3",
+    "wasm-feature-detect": "^1.9.0"
+  },
+  "devDependencies": {
+    "oxlint": "^1.78.0",
+    "typescript": "^5.8.3",
+    "vitest": "3.2.4"
+  }
+}

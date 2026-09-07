@@ -104,7 +104,7 @@ describe('processQueueBatch', () => {
     expect(message.ack).not.toHaveBeenCalled()
   })
 
-  it('acks terminal failures after recording exhausted retries', async () => {
+  it('retries terminal failures so Cloudflare DLQ can take delivery', async () => {
     const error = new Error('terminal')
     mockHandleImportManga.mockRejectedValueOnce(error)
     const message = createMessage({ attempts: 4 })
@@ -114,8 +114,14 @@ describe('processQueueBatch', () => {
       createEnv()
     )
 
-    expect(message.ack).toHaveBeenCalled()
-    expect(message.retry).not.toHaveBeenCalled()
+    expect(message.retry).toHaveBeenCalled()
+    expect(message.ack).not.toHaveBeenCalled()
+    expect(mockFailQueueJob).toHaveBeenCalledWith(
+      expect.anything(),
+      'job-1',
+      error,
+      expect.objectContaining({ exhaustedRetries: true })
+    )
   })
 
   it('retries rate-limit delays without acking', async () => {

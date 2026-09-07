@@ -4,6 +4,7 @@ import * as Output from "alchemy/Output"
 import * as Effect from "effect/Effect"
 
 import { Dashboard } from "./infra/Dashboard.ts"
+import { Ingest } from "./infra/Ingest.ts"
 import { GITHUB_OWNER, GITHUB_REPOSITORY } from "./infra/github-repo.ts"
 import { stackOptions } from "./infra/options.ts"
 import { Reader } from "./infra/Reader.ts"
@@ -17,6 +18,7 @@ export default Alchemy.Stack(
   stackOptions,
   Effect.gen(function* () {
     const dashboard = yield* Dashboard
+    const ingest = yield* Ingest
     const reader = yield* Reader
 
     if (process.env.PULL_REQUEST) {
@@ -40,6 +42,7 @@ export default Alchemy.Stack(
 
     return {
       dashboardUrl: dashboard.url,
+      ingestUrl: ingest.url,
       readerUrl: reader.url
     }
   })

@@ -273,6 +273,63 @@ export class HttpClient {
   }
 }
 
+/** Default cap for source page image downloads (matches dashboard decode budget). */
+export const DEFAULT_FETCH_ASSET_MAX_BYTES = 20 * 1024 * 1024
+
+/**
+ * Read a response body up to `maxBytes`, rejecting oversized payloads before
+ * materializing the full buffer in memory.
+ */
+export async function readArrayBufferWithLimit(
+  response: Response,
+  maxBytes: number
+): Promise<ArrayBuffer> {
+  const contentLength = response.headers.get('content-length')
+  if (contentLength) {
+    const declared = Number.parseInt(contentLength, 10)
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      throw new SourceError(
+        `Response exceeds maximum size of ${maxBytes} bytes (content-length ${declared})`,
+        'UPSTREAM_ERROR'
+      )
+    }
+  }
+
+  if (!response.body) {
+    return new ArrayBuffer(0)
+  }
+
+  const reader = response.body.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      if (!value) continue
+      total += value.byteLength
+      if (total > maxBytes) {
+        throw new SourceError(
+          `Response exceeds maximum size of ${maxBytes} bytes`,
+          'UPSTREAM_ERROR'
+        )
+      }
+      chunks.push(value)
+    }
+  } finally {
+    reader.releaseLock()
+  }
+
+  const out = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) {
+    out.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return out.buffer
+}
+
 // ─── Standard error mapping helpers ───────────────────────────────────────
 
 /** Context label prepended to error messages, e.g. "MangaDex", "ComicK". */

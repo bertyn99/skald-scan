@@ -300,6 +300,34 @@ describe('reclaimStuckProcessingChapters', () => {
     expect(mockPurge).toHaveBeenCalledWith(expect.anything(), ['ch-just-failed'])
   })
 
+  it('does not reclaim a chapter whose failed Job is waiting on rate-limit retry-after', async () => {
+    mockAll.mockResolvedValue([{
+      id: 'ch-429',
+      updatedAt: new Date(Date.now() - 20 * 1000)
+    }])
+    mockFindJobs.mockResolvedValue([
+      {
+        jobId: 'job-429',
+        claimedAt: Date.now() - 15 * 1000,
+        processedAt: Date.now() - 5 * 1000,
+        type: 'download-pages',
+        status: 'failed',
+        retryReason: 'rate-limited',
+        retryAfterSeconds: 60
+      }
+    ])
+
+    const { reclaimStuckProcessingChapters } = await import('../services/reclaim-stuck-chapters')
+
+    const result = await reclaimStuckProcessingChapters({
+      DB: {} as never,
+      STORAGE: {} as never
+    })
+
+    expect(result.reclaimed).toBe(0)
+    expect(mockPurge).not.toHaveBeenCalled()
+  })
+
   it('reclaims no-job orphans after extended queue-pending grace', async () => {
     mockAll.mockResolvedValue([{
       id: 'ch-orphan',

@@ -1,0 +1,13 @@
+{
+  "name": "ingest",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@skald-scan/ingest": "workspace:*",
+    "effect": "4.0.0-beta.107"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250614.0",
+    "typescript": "^5.8.3"
+  }
+}

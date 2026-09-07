@@ -556,6 +556,38 @@ describe('handleDownloadPages', () => {
     expect(mockGetChapterPages).not.toHaveBeenCalled()
   })
 
+  it('acks a queue message whose Source no longer matches the Chapter row', async () => {
+    const db = createMockD1([
+      { firstResult: { job_id: 'job-stale-src' } },
+      {
+        firstResult: {
+          chapter_number: 4,
+          language: 'en',
+          source_id: 'mangapill',
+          source_chapter_id: 'pill-4',
+          sourceId: 'mangapill',
+          sourceChapterId: 'pill-4'
+        }
+      },
+      { firstResult: null },
+      {}
+    ])
+
+    await handleDownloadPages(
+      {
+        type: 'download-pages',
+        jobId: 'job-stale-src',
+        mangaId: 'm-1',
+        chapterId: 'c-4',
+        sourceId: 'mangadex',
+        sourceChapterId: 'md-4'
+      },
+      { DB: db, STORAGE: createMockR2() }
+    )
+
+    expect(mockGetChapterPages).not.toHaveBeenCalled()
+  })
+
   it('releases the Chapter to Pending when skipConcurrent leaves no fresh Job', async () => {
     const now = Date.now()
     const capturedBinds: unknown[][] = []

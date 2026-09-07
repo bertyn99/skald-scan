@@ -9,7 +9,7 @@ import {
 import { fetchSourcePageImage } from '../utils/cover'
 import { type D1Binding, useDrizzle } from '../utils/drizzle'
 import { formatJobError } from '../utils/format-job-error'
-import { QueueRetryAfterError } from '../utils/queue-errors'
+import { QueueRetryAfterError, RATE_LIMITED_RETRY_REASON } from '../utils/queue-errors'
 import { getSources } from '../utils/sources'
 import {
   assertSourceRequestAllowed,
@@ -22,7 +22,7 @@ import {
   purgeChapterPageMediaEdgeCache
 } from '../utils/media-cdn-edge-cache'
 import { logger } from '../utils/logger'
-import { decideChapterSlot } from '../utils/chapter-slot'
+import { decideChapterSlot, isStaleDownloadSource } from '../utils/chapter-slot'
 import { admitDownloadWave } from '../utils/download-wave'
 import {
   isDownloadRetryExhausted,
@@ -71,16 +71,17 @@ export async function handleDownloadPages(
   const rateLimitStore = createSourceRateLimitStore(env.CACHE)
   const uploadedBaseKeys: string[] = []
   let pagesInserted = false
+  let admitWave = true
   let chapterAttemptCount = 0
   let chapterSlot: { chapterNumber: number, language: string | null } | null = null
 
   try {
-    await assertSourceRequestAllowed(message.sourceId, rateLimitStore)
-
     const chapterRow = await db.select({
       chapterNumber: chapters.chapterNumber,
       language: chapters.language,
-      downloadAttemptCount: chapters.downloadAttemptCount
+      downloadAttemptCount: chapters.downloadAttemptCount,
+      sourceId: chapters.sourceId,
+      sourceChapterId: chapters.sourceChapterId
     })
       .from(chapters)
       .where(eq(chapters.id, message.chapterId))
@@ -91,6 +92,27 @@ export async function handleDownloadPages(
       await failQueueJob(env.DB, message.jobId, missing)
       return
     }
+
+    if (isStaleDownloadSource(
+      { sourceId: chapterRow.sourceId, sourceChapterId: chapterRow.sourceChapterId },
+      { sourceId: message.sourceId, sourceChapterId: message.sourceChapterId }
+    )) {
+      await completeQueueJob(env.DB, message.jobId, {
+        skippedStaleSource: true,
+        messageSourceId: message.sourceId,
+        chapterSourceId: chapterRow.sourceId
+      })
+      logger.info('Skipped stale download-pages message', {
+        jobId: message.jobId,
+        chapterId: message.chapterId,
+        messageSourceId: message.sourceId,
+        chapterSourceId: chapterRow.sourceId
+      })
+      return
+    }
+
+    await assertSourceRequestAllowed(message.sourceId, rateLimitStore)
+
     chapterAttemptCount = chapterRow.downloadAttemptCount ?? 0
     chapterSlot = {
       chapterNumber: chapterRow.chapterNumber,
@@ -250,12 +272,14 @@ export async function handleDownloadPages(
     if (error instanceof QueueRetryAfterError) {
       // Release the job lock so claimQueueJob can re-claim on redelivery.
       // Without this, the row stays 'processing' and the retry silently no-ops.
+      // Do not admit a new wave: reclaim would clone this Chapter onto a new Job.
+      admitWave = false
       if (!pagesInserted && uploadedBaseKeys.length > 0) {
         await purgeR2BaseKeys(env, uploadedBaseKeys)
       }
       await failQueueJob(env.DB, message.jobId, error, {
         retryAfterSeconds: error.delaySeconds,
-        retryReason: 'rate-limited'
+        retryReason: RATE_LIMITED_RETRY_REASON
       })
       throw error
     }
@@ -319,6 +343,8 @@ export async function handleDownloadPages(
       nextAttemptAt: nextDownloadAttemptAt(attemptCount)
     })
   } finally {
-    await admitDownloadWave(env)
+    if (admitWave) {
+      await admitDownloadWave(env)
+    }
   }
 }

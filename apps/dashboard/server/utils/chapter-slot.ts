@@ -112,6 +112,23 @@ function decideReplace(input: DecideChapterSlotInput, now: number): ChapterSlotD
   return { action: 'defer' }
 }
 
+export function isStaleDownloadSource(
+  chapter: { sourceId: string | null, sourceChapterId: string | null },
+  message: { sourceId: string, sourceChapterId: string }
+): boolean {
+  if (chapter.sourceId && chapter.sourceId !== message.sourceId) {
+    return true
+  }
+  if (
+    chapter.sourceId === message.sourceId
+    && chapter.sourceChapterId
+    && chapter.sourceChapterId !== message.sourceChapterId
+  ) {
+    return true
+  }
+  return false
+}
+
 export function decideChapterSlot(input: DecideChapterSlotInput): ChapterSlotDecision {
   const now = input.now ?? Date.now()
   switch (input.intent) {

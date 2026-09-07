@@ -45,6 +45,8 @@ export async function findJobsForChapter(
   processedAt: Date | number | null
   type: string
   status: ProcessedJobStatusValue
+  retryReason?: string
+  retryAfterSeconds?: number
 }>> {
   const db = useDrizzle(database)
   // Query by chapterId in JSON metadata — do not scan a global newest-N window
@@ -70,6 +72,8 @@ export async function findJobsForChapter(
     processedAt: Date | number | null
     type: string
     status: ProcessedJobStatusValue
+    retryReason?: string
+    retryAfterSeconds?: number
   }> = []
 
   for (const row of rows) {
@@ -88,7 +92,9 @@ export async function findJobsForChapter(
       claimedAt: row.claimedAt ?? null,
       processedAt: row.processedAt ?? null,
       type: parsed.type,
-      status
+      status,
+      ...(parsed.retryReason ? { retryReason: parsed.retryReason } : {}),
+      ...(parsed.retryAfterSeconds != null ? { retryAfterSeconds: parsed.retryAfterSeconds } : {})
     })
   }
   return matches

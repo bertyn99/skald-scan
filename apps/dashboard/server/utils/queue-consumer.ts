@@ -82,18 +82,16 @@ async function handlePrimaryMessage(
       return
     }
 
-    logger.error('Queue message exhausted retries; dead-lettering', {
+    logger.error('Queue message exhausted retries; routing to DLQ', {
       jobId: message.body.jobId,
       type: message.body.type,
       attempts,
       error: String(error)
     })
 
-    // After retry exhaustion: permanently fail and stop delivery.
-    // The handler already called failQueueJob for the specific error;
-    // we call it again with exhausted-retries metadata as a safeguard.
-    // Ack removes the message from the primary queue to break the
-    // infinite retry loop that would otherwise occur from re-throwing.
+    // Record failure in D1, then retry so Cloudflare's consumer maxRetries +
+    // deadLetterQueue binding can deliver the message to the DLQ. Do not ack —
+    // that removed poison messages from the queue without ever reaching DLQ.
     try {
       await failQueueJob(env.DB, message.body.jobId, error, {
         exhaustedRetries: true,
@@ -101,14 +99,12 @@ async function handlePrimaryMessage(
         totalAttempts: attempts
       })
     } catch (markFailedError) {
-      // failQueueJob error is non-fatal — message must be acked regardless,
-      // but we log it so silent metadata-write failures are visible to operators.
       logger.warn('failQueueJob threw while marking exhausted message', {
         jobId: message.body.jobId,
         error: String(markFailedError)
       })
     }
-    message.ack()
+    message.retry()
   }
 }
 

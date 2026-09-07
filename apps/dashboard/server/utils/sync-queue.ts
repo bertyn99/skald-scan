@@ -2,7 +2,6 @@ import type { H3Event } from 'h3'
 
 import { dispatchMessage, type QueueHandlerEnv } from './handler-registry'
 
-import { createInlineQueuePool } from './inline-queue-pool'
 import { isDownloadQueueMessage, queueBindingForMessage } from './queue-routing'
 import {
   getCloudflareStorageEnv,
@@ -29,21 +28,9 @@ export function getSyncQueueRuntimeEnvFromEvent(event: H3Event): SyncQueueRuntim
   }
 }
 
-const DEFAULT_INLINE_QUEUE_CONCURRENCY = 3
-
 function shouldProcessQueueInline(): boolean {
   return import.meta.dev && process.env.NODE_ENV !== 'test'
 }
-
-function getInlineQueueConcurrency(): number {
-  const parsed = Number.parseInt(process.env.SKALD_QUEUE_INLINE_CONCURRENCY ?? '', 10)
-  if (Number.isFinite(parsed) && parsed > 0) {
-    return parsed
-  }
-  return DEFAULT_INLINE_QUEUE_CONCURRENCY
-}
-
-const downloadInlinePool = createInlineQueuePool(getInlineQueueConcurrency())
 
 export type DispatchQueueOptions = {
   delaySeconds?: number
@@ -73,18 +60,12 @@ export async function dispatchSyncQueueMessage(
     return
   }
 
-  const run = () => dispatchMessage(message, env)
-
+  // Download messages are consumed by the ingest Worker — never inline-dispatch.
   if (isDownloadQueueMessage(message)) {
-    if (delaySeconds && delaySeconds > 0) {
-      setTimeout(() => downloadInlinePool.schedule(run), delaySeconds * 1000)
-      return
-    }
-    downloadInlinePool.schedule(run)
     return
   }
 
-  await run()
+  await dispatchMessage(message, env)
 }
 
 // Re-export dispatchMessage for any callers that imported it via sync-queue
