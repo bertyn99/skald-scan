@@ -86,8 +86,9 @@ POST /api/manga/:id/fallback
 POST /api/manga/:id/sync-range
   → redownload range via Pending + Download wave (not a queue fast path)
 
-Scheduled (every 30 min via Nitro scheduledTasks)
-  → handleScheduledSync()   find due manga_sources rows, re-enqueue sync-chapters
+Scheduled (CF Cron Triggers on dashboard Worker)
+  → every 5 min: admitDownloadWave()
+  → every 30 min: handleScheduledSync()   find due manga_sources rows, re-enqueue sync-chapters
 ```
 
 Every queue worker checks the `processed_jobs` table for idempotency.

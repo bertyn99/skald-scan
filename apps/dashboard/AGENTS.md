@@ -27,8 +27,9 @@ server/queries/                 All Drizzle access. Handlers/services call these
   library.ts / progress.ts / preferences.ts
   popularity.ts / taxonomy.ts / engagement.ts
 server/services/                Queue worker implementations. Each checks processed_jobs for idempotency.
-server/tasks/                   Nitro tasks: sync-chapters (scheduled cron), seed-admin
-                                (invoked only by POST /api/admin/seed-admin — not scheduled).
+server/tasks/                   Nitro tasks: admit-download-wave, sync-chapters,
+                                maintain-popularity, prune-processed-jobs (CF Cron Triggers).
+                                seed-admin is POST /api/admin/seed-admin only — not scheduled.
 server/utils/storage.ts         Binding accessors + auth gates + readEventBody/Query/Param + Zod readValidatedBody/getValidatedQuery.
 server/schemas/                 Zod request schemas for API bodies and query strings.
 server/utils/sources.ts         getSources() singleton (`createSources()`). sourceDescriptor / isContentSource / requireRegisteredSource.
@@ -54,7 +55,7 @@ lib/auth.ts                     Browser Better Auth client (basePath: '/api/auth
 
 **Queue handler extension**: to support a new message type, add a `case` in both `server/plugins/queue-handler.ts` AND `server/utils/sync-queue.ts`, plus a handler in `server/services/`. Every handler must use `claimQueueJob` / `completeQueueJob` / `failQueueJob`. See `handleImportManga` for the canonical pattern.
 
-**Scheduled sync**: Nitro `scheduledTasks` in `nuxt.config.ts` (`*/30 * * * *`) calls `server/tasks/sync-chapters.ts` → `handleScheduledSync()`. There is no HTTP cron route.
+**Scheduled sync**: Cloudflare Cron Triggers on this Worker (`crons` via `infra/dashboard-scheduled.ts`) fire Nitro `scheduled()`. Keys must match `nitro.scheduledTasks`. `*/5` → `admit-download-wave`; `*/30` → `sync-chapters` → `handleScheduledSync()`. `scheduledTasks` alone does not register CF triggers. There is no HTTP cron route.
 
 **Source row selection**: use `getPrimarySourceRow(db, mangaId)` — picks lowest `syncPriority`, falls back to most recently synced.
 

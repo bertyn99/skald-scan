@@ -211,7 +211,7 @@ _Avoid_: treating completed as “Pages were stored”; conflating with Chapter 
 _Avoid_: Syncing (that is Source sync status); treating cancelled as failed
 
 **Scheduled Sync**:
-Periodic Admin-side run that finds Idle, due Source links and enqueues Sync Jobs (and reclaim stuck work first).
+Periodic Admin-side run that finds Idle, due Source links and enqueues Sync Jobs (and reclaim stuck work first). Cloudflare Cron Triggers on the dashboard Worker fire Nitro `scheduled()`; Nitro `scheduledTasks` alone does not register those triggers.
 _Avoid_: cron route (it is a Nitro scheduled task, not an HTTP endpoint)
 
 **Reclaim**:

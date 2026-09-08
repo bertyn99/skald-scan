@@ -30,7 +30,7 @@ The admin operations center and sole API backend. Owns every write path, the mul
 
 **Modules**: `@nuxt/eslint`, `@nuxt/ui`, `@nuxt/image`, `evlog/nuxt`.
 
-**Scheduled tasks**: `sync-chapters` runs every 30 minutes via Nitro `scheduledTasks` in `nuxt.config.ts` → `server/tasks/sync-chapters.ts`.
+**Scheduled tasks**: Cloudflare Cron Triggers on the dashboard Worker (`infra/Dashboard.ts` `crons`) fire Nitro `scheduled()`. Expressions live in `infra/dashboard-scheduled.ts` and must match `nitro.scheduledTasks`. `admit-download-wave` every 5 minutes; `sync-chapters` every 30 minutes → `server/tasks/sync-chapters.ts`.
 
 #### API tiers (~52 endpoints)
 
@@ -105,14 +105,12 @@ POST /api/manga/:id/sync-range
     replace source provenance, set Pending, admitDownloadWave (not a queue fast path)
   → `{ queued, admitted }` — Jobs UI is processed_jobs (claim time), not Pending
 
-Scheduled (every 30 min)
-  → server/tasks/sync-chapters.ts
+Scheduled (CF Cron Triggers on dashboard Worker → Nitro scheduledTasks)
+  → every 5 min: server/tasks/admit-download-wave.ts
+    → admitDownloadWave()       reclaim leaked Processing, then pick due Pending
+  → every 30 min: server/tasks/sync-chapters.ts
     → handleScheduledSync()     reclaim stuck Processing → Pending, admit wave,
                                 find up to 5 due manga_sources, enqueue sync-chapters
-
-Scheduled (every 5 min)
-  → server/tasks/admit-download-wave.ts
-    → admitDownloadWave()       reclaim leaked Processing, then pick due Pending
 ```
 
 **Queue message types**: `import-manga`, `sync-chapters`, `download-pages`, `extract-zip`, `resolve-fallback`.

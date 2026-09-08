@@ -91,7 +91,7 @@ Deploy secrets for dashboard: `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `READER_U
 
 **Queue handler**: dashboard `server/plugins/queue-handler.ts` handles control types (`import-manga`, `sync-chapters`, `resolve-fallback`, …). `download-pages` / `extract-zip` are consumed by `apps/ingest`. Dev inline processing is in `server/utils/sync-queue.ts` via `dispatchSyncQueueMessage` (download messages are never inlined).
 
-**Scheduled sync**: Nitro `scheduledTasks` in `apps/dashboard/nuxt.config.ts` runs `server/tasks/sync-chapters.ts` every 30 minutes and `server/tasks/admit-download-wave.ts` every 5 minutes (not HTTP cron routes).
+**Scheduled sync**: Cloudflare Cron Triggers on the dashboard Worker (`crons` in `infra/Dashboard.ts`, expressions in `infra/dashboard-scheduled.ts`) fire Nitro `scheduled()`. Keys must match `nitro.scheduledTasks` in `apps/dashboard/nuxt.config.ts`. `admit-download-wave` every 5 minutes, `sync-chapters` every 30 minutes, `maintain-popularity` at :15/:45, `prune-processed-jobs` at 03:00 UTC. `scheduledTasks` alone does not register CF triggers. Not HTTP cron routes.
 
 ## Runtime access pattern (dashboard server)
 
@@ -209,13 +209,11 @@ cache headers via `mediaCachePolicy(kind)`). Do not 302 page GETs to upstream `i
 Do not assemble `?w=` query strings in Vue. Covers must call `serveMediaOrThrow` (mirror/proxy
 fallback stays in the cover route after a 404).
 
-Scheduled (every 30 min via Nitro scheduledTasks)
-  → server/tasks/sync-chapters.ts → handleScheduledSync()
+Scheduled (CF Cron Triggers on dashboard Worker → Nitro scheduledTasks)
+  → every 5 min: server/tasks/admit-download-wave.ts → reclaim leaked Processing, then admitDownloadWave()
+  → every 30 min: server/tasks/sync-chapters.ts → handleScheduledSync()
     reclaim stuck Processing → Pending, admit Download wave,
     find up to 5 due manga_sources rows, enqueue sync-chapters
-
-Scheduled (every 5 min)
-  → server/tasks/admit-download-wave.ts → reclaim leaked Processing, then admitDownloadWave()
 ```
 
 Routine sync uses `getSources()` (dashboard isolate singleton around `createSources()`). Call `listing().manga()` / `listing().chapters()` / `pages()`. Fallback is `getSources().fallback()`. Import search is `getSources().search()` (groups Content Source listings; identity-trusted hits enrich in-process). Admin MangaDex search (`GET /api/mangadex/search`) is `getSources().search(q, { sourceIds: ['mangadex'] })`. Worker handlers must call `getSources()` — do not `createSources()` in a route.
@@ -253,6 +251,7 @@ Reader has no DB/auth of its own. `apps/reader/server/api/proxy/[...].ts` forwar
 - Crypto: handlers use global `crypto.randomUUID()` (available in Workers + Node 22). Don't import `node:crypto`.
 - Deploy scripts take `--stage ${STAGE:-prod}`. CI: `main` → `prod`, PRs into `main` → `preview`. Do not omit `--stage` (v2 default is `dev_$USER`). Local profile: `ALCHEMY_PROFILE`. CI credentials: `pnpm deploy:github` once.
 - Local D1 lives under `.alchemy/local/d1/` (repo root). `pnpm --filter dashboard dev` is Nuxt-only — no Cloudflare bindings. Use root `pnpm dev`.
+- Nitro `scheduledTasks` does not create Cloudflare Cron Triggers. Dashboard schedules live in `infra/dashboard-scheduled.ts` and must be passed as `crons` on `Cloudflare.Website.Nuxt`. Without that, Observability shows `scheduled: 0`.
 - `pnpm destroy` deletes the catalog D1. There is no separate infra stack to keep data alive.
 
 ## Documentation

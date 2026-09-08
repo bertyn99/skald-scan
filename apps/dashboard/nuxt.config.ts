@@ -1,4 +1,5 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
+import { DASHBOARD_SCHEDULED_TASKS } from '../../infra/dashboard-scheduled.ts'
 import { jsquashEmscriptenWasmUrlPlugin, wasmAsModulePlugin } from './build/jsquash-wasm.ts'
 
 export default defineNuxtConfig({
@@ -77,12 +78,7 @@ export default defineNuxtConfig({
         driver: 'memory'
       }
     },
-    scheduledTasks: {
-      '*/5 * * * *': ['admit-download-wave'],
-      '*/30 * * * *': ['sync-chapters'],
-      '15,45 * * * *': ['maintain-popularity'],
-      '0 3 * * *': ['prune-processed-jobs']
-    }
+    scheduledTasks: DASHBOARD_SCHEDULED_TASKS
   },
 
   $development: {

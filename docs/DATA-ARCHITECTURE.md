@@ -582,7 +582,7 @@ On failure: chapter `status = unavailable`, job `failed`.
 
 ### scheduled-sync
 
-Nitro `scheduledTasks` every 30 minutes → `server/tasks/sync-chapters.ts` → `handleScheduledSync`.
+Cloudflare Cron Trigger `*/30 * * * *` on the dashboard Worker → Nitro `scheduledTasks` → `server/tasks/sync-chapters.ts` → `handleScheduledSync`.
 
 ```mermaid
 flowchart TD
