@@ -1,3 +1,4 @@
+import { readJobFinish, type JobFinishTone } from '@skald-scan/shared'
 import { isDownloadQueueMessage } from './queue-routing'
 import { parseJobErrorFromMetadata } from './format-job-error'
 import type { SyncQueueMessage } from './storage'
@@ -13,6 +14,9 @@ export type ParsedJobMetadata = {
   chapterId?: string
   error?: string
   detail?: string
+  resultTone?: JobFinishTone
+  pagesListed?: number
+  pagesStored?: number
   retryReason?: string
   retryAfterSeconds?: number
 }
@@ -61,7 +65,7 @@ function inferJobType(parsed: Record<string, unknown>): JobType {
   if (parsed.newChapters !== undefined) {
     return 'sync-chapters'
   }
-  if (parsed.pagesCount !== undefined) {
+  if (parsed.pagesCount !== undefined || parsed.pagesListed !== undefined) {
     return 'download-pages'
   }
   if (typeof parsed.mangaId === 'string' && parsed.error === undefined) {
@@ -70,17 +74,25 @@ function inferJobType(parsed: Record<string, unknown>): JobType {
   return 'unknown'
 }
 
-function buildJobDetail(parsed: Record<string, unknown>): string | undefined {
-  if (typeof parsed.newChapters === 'number') {
-    return `${parsed.newChapters} new chapter${parsed.newChapters === 1 ? '' : 's'}`
+function applyFinish(
+  result: ParsedJobMetadata,
+  parsed: Record<string, unknown>,
+  status: JobStatus
+): ParsedJobMetadata {
+  const finish = readJobFinish(parsed, status)
+  if (finish.summary) {
+    result.detail = finish.summary
   }
-  if (typeof parsed.pagesCount === 'number') {
-    return `${parsed.pagesCount} page${parsed.pagesCount === 1 ? '' : 's'}`
+  if (finish.tone !== 'none') {
+    result.resultTone = finish.tone
   }
-  if (typeof parsed.sourcesDiscovered === 'number') {
-    return `${parsed.sourcesDiscovered} source${parsed.sourcesDiscovered === 1 ? '' : 's'} found`
+  if (finish.pagesListed != null) {
+    result.pagesListed = finish.pagesListed
   }
-  return undefined
+  if (finish.pagesStored != null) {
+    result.pagesStored = finish.pagesStored
+  }
+  return result
 }
 
 export function parseJobMetadata(
@@ -111,9 +123,10 @@ export function parseJobMetadata(
       ...(typeof parsed.retryReason === 'string' ? { retryReason: parsed.retryReason } : {}),
       ...(typeof parsed.retryAfterSeconds === 'number' && Number.isFinite(parsed.retryAfterSeconds)
         ? { retryAfterSeconds: parsed.retryAfterSeconds }
-        : {}),
-      ...(buildJobDetail(parsed) ? { detail: buildJobDetail(parsed) } : {})
+        : {})
     }
+
+    applyFinish(result, parsed, status)
 
     if (status === 'failed' || status === 'cancelled') {
       const error = parseJobErrorFromMetadata(metadata)

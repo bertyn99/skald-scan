@@ -8,6 +8,7 @@ import {
   jobTypeIcon,
   QUEUE_FILTER_ITEMS,
   queueColor,
+  resultToneColor,
   shortId,
   STATUS_FILTER_ITEMS,
   statusColor
@@ -142,6 +143,18 @@ const columns: TableColumn<JobRow>[] = [
           })
         : null
     ])
+  },
+  {
+    accessorKey: 'detail',
+    header: 'Result',
+    cell: ({ row }) => row.original.detail
+      ? h(UBadge, {
+          color: resultToneColor(row.original.resultTone) ?? 'neutral',
+          variant: 'subtle',
+          size: 'xs',
+          class: 'max-w-56 truncate'
+        }, () => row.original.detail)
+      : h('span', { class: 'text-muted' }, '—')
   },
   {
     accessorKey: 'mangaId',
@@ -331,8 +344,36 @@ const columns: TableColumn<JobRow>[] = [
             Result
           </dt>
           <dd class="mt-0.5">
-            {{ detailsTarget.detail }}
+            <UBadge
+              :color="resultToneColor(detailsTarget.resultTone) ?? 'neutral'"
+              variant="subtle"
+              size="xs"
+            >
+              {{ detailsTarget.detail }}
+            </UBadge>
           </dd>
+        </div>
+
+        <div
+          v-if="detailsTarget.pagesListed != null || detailsTarget.pagesStored != null"
+          class="flex flex-wrap gap-x-6 gap-y-2"
+        >
+          <div>
+            <dt class="text-muted text-xs">
+              Pages listed
+            </dt>
+            <dd class="mt-0.5 tabular-nums">
+              {{ detailsTarget.pagesListed ?? '—' }}
+            </dd>
+          </div>
+          <div>
+            <dt class="text-muted text-xs">
+              Pages stored
+            </dt>
+            <dd class="mt-0.5 tabular-nums">
+              {{ detailsTarget.pagesStored ?? '—' }}
+            </dd>
+          </div>
         </div>
 
         <div v-if="detailsTarget.error">

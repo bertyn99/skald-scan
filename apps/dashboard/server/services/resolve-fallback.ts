@@ -1,7 +1,8 @@
 import {
   manga,
   mangaSources,
-  mangaTranslations
+  mangaTranslations,
+  encodeJobFinish
 } from '@skald-scan/shared'
 import type { FallbackCandidatePayload } from '@skald-scan/sources'
 import { eq } from 'drizzle-orm'
@@ -130,7 +131,11 @@ export async function handleResolveFallback(
       mangaId: message.mangaId,
       autoLinked,
       candidates: discovered.mid,
-      libraryDescription: discovered.libraryDescription
+      libraryDescription: discovered.libraryDescription,
+      ...encodeJobFinish({
+        type: 'resolve-fallback',
+        sourcesDiscovered: autoLinked.length + discovered.mid.length
+      })
     })
   } catch (error) {
     await failQueueJob(env.DB, message.jobId, error)

@@ -27,7 +27,8 @@ describe('parseJobMetadata', () => {
     expect(parseJobMetadata(JSON.stringify({ newChapters: 2 }), 'completed')).toEqual({
       type: 'sync-chapters',
       queue: 'control',
-      detail: '2 new chapters'
+      detail: '2 new chapters',
+      resultTone: 'stored'
     })
   })
 
@@ -40,6 +41,45 @@ describe('parseJobMetadata', () => {
       type: 'download-pages',
       queue: 'download',
       error: 'Message moved to dead-letter queue'
+    })
+  })
+
+  it('surfaces listed vs stored pages on a completed download', () => {
+    expect(parseJobMetadata(JSON.stringify({
+      type: 'download-pages',
+      pagesCount: 18,
+      pagesListed: 18
+    }), 'completed')).toMatchObject({
+      type: 'download-pages',
+      detail: '18/18 pages stored',
+      resultTone: 'stored',
+      pagesListed: 18,
+      pagesStored: 18
+    })
+  })
+
+  it('explains a completed skip instead of implying pages were stored', () => {
+    expect(parseJobMetadata(JSON.stringify({
+      type: 'download-pages',
+      skippedDuplicate: true
+    }), 'completed')).toMatchObject({
+      detail: 'Skipped — slot already has readable pages',
+      resultTone: 'skipped'
+    })
+  })
+
+  it('flags a failed empty listing', () => {
+    expect(parseJobMetadata(JSON.stringify({
+      type: 'download-pages',
+      pagesCount: 0,
+      pagesListed: 0,
+      error: 'Source listed 0 pages'
+    }), 'failed')).toMatchObject({
+      detail: '0/0 pages listed',
+      resultTone: 'empty',
+      pagesListed: 0,
+      pagesStored: 0,
+      error: 'Source listed 0 pages'
     })
   })
 })

@@ -533,7 +533,7 @@ describe('handleDownloadPages', () => {
       { firstResult: { job_id: 'job-dl-skip' } },
       { firstResult: { chapter_number: 6, language: 'en' } },
       { allResult: { results: [] } }, // concurrent jobs check
-      { firstResult: { id: 'available-sibling' } },
+      { firstResult: { id: 'available-sibling', pages_count: 18, pagesCount: 18 } },
       {}, // mark Unavailable
       { allResult: { results: [] } }, // findProcessingJobsForChapter (cancel loop)
       { allResult: { results: [] } }, // purge SELECT

@@ -1,5 +1,5 @@
 import { unzipSync } from 'fflate'
-import { chapters, ChapterStatus, pages } from '@skald-scan/shared'
+import { chapters, ChapterStatus, encodeJobFinish, pages } from '@skald-scan/shared'
 import { eq } from 'drizzle-orm'
 
 import { findAvailableSibling } from '../queries/chapters'
@@ -176,10 +176,12 @@ export async function handleExtractZip(
         if (env.STORAGE.delete) {
           await env.STORAGE.delete(message.tempR2Key).catch(() => undefined)
         }
-        await completeQueueJob(env.DB, message.jobId, {
-          skippedDuplicate: true,
+        await completeQueueJob(env.DB, message.jobId, encodeJobFinish({
+          type: 'pages',
+          outcome: 'skipped',
+          reason: 'duplicate',
           availableChapterId: decision.availableChapterId
-        })
+        }))
         logger.info('Skipped ZIP extract for duplicate chapter', {
           chapterId: message.chapterId,
           availableChapterId: decision.availableChapterId
@@ -289,7 +291,12 @@ export async function handleExtractZip(
       await env.STORAGE.delete(message.tempR2Key)
     }
 
-    await completeQueueJob(env.DB, message.jobId, { pagesCount: pageRows.length })
+    await completeQueueJob(env.DB, message.jobId, encodeJobFinish({
+      type: 'pages',
+      outcome: 'stored',
+      listed: pageRows.length,
+      stored: pageRows.length
+    }))
   } catch (error) {
     await db.update(chapters)
       .set({ status: ChapterStatus.Unavailable })

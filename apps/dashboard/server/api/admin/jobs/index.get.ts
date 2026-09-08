@@ -1,4 +1,4 @@
-import { ProcessedJobStatus } from '@skald-scan/shared'
+import { ProcessedJobStatus, type JobFinishTone } from '@skald-scan/shared'
 import { defineEventHandler, getQuery } from 'h3'
 
 import {
@@ -15,6 +15,26 @@ import {
   type JobStatus
 } from '../../../utils/parse-job-metadata'
 import { requireAdminRole, useDrizzle } from '../../../utils/storage'
+
+function toResultTone(
+  tone: JobFinishTone | undefined
+): 'stored' | 'empty' | 'skipped' | 'partial' | 'unrecorded' | null {
+  switch (tone) {
+    case 'stored':
+    case 'empty':
+    case 'skipped':
+    case 'partial':
+    case 'unrecorded':
+      return tone
+    case 'none':
+    case undefined:
+      return null
+    default: {
+      const _exhaustive: never = tone
+      return _exhaustive
+    }
+  }
+}
 
 function isJobQueue(value: string | undefined): value is JobQueue {
   return value === 'control' || value === 'download'
@@ -75,6 +95,9 @@ export default defineEventHandler(async (event) => {
       mangaId: parsed.mangaId ?? null,
       chapterId: parsed.chapterId ?? null,
       detail: parsed.detail ?? null,
+      resultTone: toResultTone(parsed.resultTone),
+      pagesListed: parsed.pagesListed ?? null,
+      pagesStored: parsed.pagesStored ?? null,
       error: parsed.error ?? null,
       processedAt: job.processedAt,
       claimedAt: job.claimedAt

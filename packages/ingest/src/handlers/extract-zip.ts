@@ -1,5 +1,5 @@
 import { unzipSync } from 'fflate'
-import { chapters, ChapterStatus, pages } from '@skald-scan/shared'
+import { chapters, ChapterStatus, encodeJobFinish, jobFinishLogFields, pages } from '@skald-scan/shared'
 import { eq } from 'drizzle-orm'
 
 import { findAvailableSibling } from '../queries/chapters.ts'
@@ -132,6 +132,8 @@ export async function handleExtractZip(
 
   const uploadedBaseKeys: string[] = []
   let pagesInserted = false
+  let pagesListed: number | null = null
+  let pagesStored = 0
 
   try {
     const sibling = await findAvailableSibling(db, {
@@ -174,10 +176,12 @@ export async function handleExtractZip(
         if (env.STORAGE.delete) {
           await env.STORAGE.delete(message.tempR2Key).catch(() => undefined)
         }
-        await completeQueueJob(env.DB, message.jobId, {
-          skippedDuplicate: true,
+        await completeQueueJob(env.DB, message.jobId, encodeJobFinish({
+          type: 'pages',
+          outcome: 'skipped',
+          reason: 'duplicate',
           availableChapterId: decision.availableChapterId
-        })
+        }))
         log.set({
           skip: {
             reason: 'duplicate',
@@ -229,6 +233,7 @@ export async function handleExtractZip(
       Object.entries(decompressed).filter(([fileName]) => isImageFile(fileName)),
       message.pageOrder
     )
+    pagesListed = imageEntries.length
 
     if (imageEntries.length === 0) {
       throw new Error(`No image files found in ZIP: ${message.tempR2Key}`)
@@ -289,8 +294,15 @@ export async function handleExtractZip(
       await env.STORAGE.delete(message.tempR2Key)
     }
 
-    await completeQueueJob(env.DB, message.jobId, { pagesCount: pageRows.length })
-    log.set({ pages: { count: pageRows.length } })
+    pagesStored = pageRows.length
+    const finish = {
+      type: 'pages' as const,
+      outcome: 'stored' as const,
+      listed: pagesListed ?? 0,
+      stored: pagesStored
+    }
+    await completeQueueJob(env.DB, message.jobId, encodeJobFinish(finish))
+    log.set(jobFinishLogFields(finish))
   } catch (error) {
     await db.update(chapters)
       .set({ status: ChapterStatus.Unavailable })
@@ -305,7 +317,14 @@ export async function handleExtractZip(
       await env.STORAGE.delete(message.tempR2Key).catch(() => undefined)
     }
 
-    await failQueueJob(env.DB, message.jobId, error)
+    await failQueueJob(env.DB, message.jobId, error, pagesListed != null
+      ? encodeJobFinish({
+          type: 'pages',
+          outcome: 'stored',
+          listed: pagesListed,
+          stored: pagesStored
+        })
+      : undefined)
     captureIngestError(log, error)
     throw error
   }

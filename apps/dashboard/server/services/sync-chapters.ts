@@ -3,7 +3,8 @@ import {
   mangaSources,
   normalizeChapterTitle,
   parseLanguageList,
-  ChapterStatus
+  ChapterStatus,
+  encodeJobFinish
 } from '@skald-scan/shared'
 import { and, eq, inArray } from 'drizzle-orm'
 
@@ -268,13 +269,14 @@ export async function handleSyncChapters(
       }
     })
 
-    await completeQueueJob(env.DB, message.jobId, {
+    await completeQueueJob(env.DB, message.jobId, encodeJobFinish({
+      type: 'sync-chapters',
       newChapters: chapterRecords.length,
       skippedDuplicates: Math.max(0, skippedDuplicates),
       prunedDuplicates: duplicateProcessingIds.length,
       downloadWaveDispatched: dispatched,
       downloadWaveFailures: dispatchedFailures.length
-    })
+    }))
   } catch (error) {
     if (error instanceof QueueRetryAfterError) {
       // Release the job lock so claimQueueJob can re-claim on redelivery.

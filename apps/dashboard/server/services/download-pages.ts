@@ -1,4 +1,4 @@
-import { chapters, ChapterStatus, pages } from '@skald-scan/shared'
+import { chapters, ChapterStatus, encodeJobFinish, pages } from '@skald-scan/shared'
 import { eq } from 'drizzle-orm'
 
 import {
@@ -74,6 +74,8 @@ export async function handleDownloadPages(
   let admitWave = true
   let chapterAttemptCount = 0
   let chapterSlot: { chapterNumber: number, language: string | null } | null = null
+  let pagesListed: number | null = null
+  let pagesStored = 0
 
   try {
     const chapterRow = await db.select({
@@ -97,11 +99,13 @@ export async function handleDownloadPages(
       { sourceId: chapterRow.sourceId, sourceChapterId: chapterRow.sourceChapterId },
       { sourceId: message.sourceId, sourceChapterId: message.sourceChapterId }
     )) {
-      await completeQueueJob(env.DB, message.jobId, {
-        skippedStaleSource: true,
+      await completeQueueJob(env.DB, message.jobId, encodeJobFinish({
+        type: 'pages',
+        outcome: 'skipped',
+        reason: 'stale-source',
         messageSourceId: message.sourceId,
         chapterSourceId: chapterRow.sourceId
-      })
+      }))
       logger.info('Skipped stale download-pages message', {
         jobId: message.jobId,
         chapterId: message.chapterId,
@@ -147,7 +151,11 @@ export async function handleDownloadPages(
 
     switch (decision.action) {
       case 'skipConcurrent': {
-        await completeQueueJob(env.DB, message.jobId, { skippedConcurrent: true })
+        await completeQueueJob(env.DB, message.jobId, encodeJobFinish({
+          type: 'pages',
+          outcome: 'skipped',
+          reason: 'concurrent'
+        }))
         const remaining = await findProcessingJobsForChapter(env.DB, message.chapterId)
         const otherFresh = remaining.some(
           job => job.jobId !== message.jobId && !isJobClaimStale(job.claimedAt)
@@ -175,10 +183,12 @@ export async function handleDownloadPages(
         }
 
         await purgeChapterPartialPages(env, [message.chapterId])
-        await completeQueueJob(env.DB, message.jobId, {
-          skippedDuplicate: true,
+        await completeQueueJob(env.DB, message.jobId, encodeJobFinish({
+          type: 'pages',
+          outcome: 'skipped',
+          reason: 'duplicate',
           availableChapterId: decision.availableChapterId
-        })
+        }))
         logger.info('Skipped download for duplicate chapter', {
           chapterId: message.chapterId,
           availableChapterId: decision.availableChapterId,
@@ -200,6 +210,10 @@ export async function handleDownloadPages(
       .where(eq(chapters.id, message.chapterId))
 
     const pagesData = await getSources().pages(message.sourceId, message.sourceChapterId)
+    pagesListed = pagesData.length
+    if (pagesListed === 0) {
+      throw new Error('Source listed 0 pages')
+    }
 
     const pageValues: Array<{
       id: string
@@ -265,7 +279,13 @@ export async function handleDownloadPages(
       })
       .where(eq(chapters.id, message.chapterId))
 
-    await completeQueueJob(env.DB, message.jobId, { pagesCount: pageValues.length })
+    pagesStored = pageValues.length
+    await completeQueueJob(env.DB, message.jobId, encodeJobFinish({
+      type: 'pages',
+      outcome: 'stored',
+      listed: pagesListed ?? 0,
+      stored: pagesStored
+    }))
   } catch (error) {
     if (error instanceof QueueRetryAfterError) {
       // Release the job lock so claimQueueJob can re-claim on redelivery.
@@ -276,6 +296,14 @@ export async function handleDownloadPages(
         await purgeR2BaseKeys(env, uploadedBaseKeys)
       }
       await failQueueJob(env.DB, message.jobId, error, {
+        ...(pagesListed != null
+          ? encodeJobFinish({
+              type: 'pages',
+              outcome: 'stored',
+              listed: pagesListed,
+              stored: pagesStored
+            })
+          : {}),
         retryAfterSeconds: error.delaySeconds,
         retryReason: RATE_LIMITED_RETRY_REASON
       })
@@ -287,7 +315,14 @@ export async function handleDownloadPages(
     }
     await purgeChapterPartialPages(env, [message.chapterId])
 
-    await failQueueJob(env.DB, message.jobId, error)
+    await failQueueJob(env.DB, message.jobId, error, pagesListed != null
+      ? encodeJobFinish({
+          type: 'pages',
+          outcome: 'stored',
+          listed: pagesListed,
+          stored: pagesStored
+        })
+      : undefined)
     logger.error('Page download job failed', {
       jobId: message.jobId,
       chapterId: message.chapterId,

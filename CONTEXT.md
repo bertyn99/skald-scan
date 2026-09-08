@@ -199,6 +199,10 @@ _Avoid_: charge, split, load balancing as the product noun; treating weight as e
 - **Error** — last Sync Job failed or download dispatch from that Job failed; needs attention or reclaim
 _Avoid_: conflating with Chapter status, Job status, or “whole Sync still downloading”
 
+**Job result**:
+The recorded outcome of a finished Job (listed vs stored Pages, skip reason, Sync admits). Distinct from Job status: a Job can be **completed** because it skipped a filled Chapter slot, or **failed** with `0/0 pages listed`. Admins inspect this on the Jobs page.
+_Avoid_: treating completed as “Pages were stored”; conflating with Chapter status
+
 **Job status**:
 - **processing** — claimed and running (or stuck until reclaim)
 - **completed** — finished successfully

@@ -1,5 +1,6 @@
 export type JobStatus = 'processing' | 'completed' | 'failed' | 'cancelled'
 export type JobQueue = 'control' | 'download'
+export type JobResultTone = 'stored' | 'empty' | 'skipped' | 'partial' | 'unrecorded'
 
 export type JobRow = {
   jobId: string
@@ -11,6 +12,9 @@ export type JobRow = {
   mangaId: string | null
   chapterId: string | null
   detail: string | null
+  resultTone: JobResultTone | null
+  pagesListed: number | null
+  pagesStored: number | null
   error: string | null
   processedAt: number | null
   claimedAt: number | null

@@ -1,4 +1,4 @@
-import type { JobQueue, JobStatus } from '~/types/admin-jobs'
+import type { JobQueue, JobResultTone, JobStatus } from '~/types/admin-jobs'
 
 export function statusColor(status: JobStatus): 'warning' | 'success' | 'error' | 'neutral' {
   switch (status) {
@@ -13,6 +13,25 @@ export function statusColor(status: JobStatus): 'warning' | 'success' | 'error' 
     default: {
       const unhandled: never = status
       throw new Error(`Unknown job status: ${unhandled}`)
+    }
+  }
+}
+
+export function resultToneColor(tone: JobResultTone | null): 'success' | 'warning' | 'error' | 'neutral' | undefined {
+  switch (tone) {
+    case 'stored':
+      return 'success'
+    case 'skipped':
+    case 'unrecorded':
+      return 'warning'
+    case 'empty':
+    case 'partial':
+      return 'error'
+    case null:
+      return undefined
+    default: {
+      const unhandled: never = tone
+      throw new Error(`Unknown job result tone: ${unhandled}`)
     }
   }
 }
