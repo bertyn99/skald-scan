@@ -8,7 +8,7 @@
       "commands": ["pnpm install --frozen-lockfile"]
     },
     "build": {
-      "commands": ["pnpm --filter @skald-scan/shared build", "pnpm --filter @skald-scan/ingest build"]
+      "commands": ["pnpm --filter @skald-scan/shared build"]
     }
   },
   "deploy": {
