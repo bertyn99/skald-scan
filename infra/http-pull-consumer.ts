@@ -75,7 +75,7 @@ export async function ensureDownloadQueueHttpPull(input: {
     accountId,
     token,
     queueId: input.downloadQueueId,
-    batchSize: 1,
+    batchSize: 3,
     maxRetries: 3,
     visibilityTimeoutMs: 15 * 60 * 1000
   })

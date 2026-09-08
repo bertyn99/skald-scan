@@ -30,48 +30,50 @@ async function consumePulled(
   deadLetter: boolean
 ): Promise<boolean> {
   const pulled = await pullQueueMessages(client, queueId, {
-    batchSize: 1,
+    batchSize: runtime.config.pullBatchSize,
     visibilityTimeoutMs: runtime.config.visibilityTimeoutMs
   })
-  const message = pulled[0]
-  if (!message) {
+  if (pulled.length === 0) {
     return false
   }
 
-  if (!message.body) {
-    createRequestLogger({
-      method: 'PULL',
-      path: '/ingest-pull'
-    }).error(createError({
-      message: 'Dropped ingest queue payload that is not download-pages or extract-zip',
-      status: 400,
-      code: 'INVALID_QUEUE_MESSAGE',
-      why: 'HTTP pull returned a lease with a body ingest cannot consume'
-    }))
-    await ackQueueMessages(client, queueId, {
-      acks: [{ leaseId: message.leaseId }]
+  for (const message of pulled) {
+    if (!message.body) {
+      createRequestLogger({
+        method: 'PULL',
+        path: '/ingest-pull'
+      }).error(createError({
+        message: 'Dropped ingest queue payload that is not download-pages or extract-zip',
+        status: 400,
+        code: 'INVALID_QUEUE_MESSAGE',
+        why: 'HTTP pull returned a lease with a body ingest cannot consume'
+      }))
+      await ackQueueMessages(client, queueId, {
+        acks: [{ leaseId: message.leaseId }]
+      })
+      continue
+    }
+
+    await consumeIngestMessage({
+      env: runtime.env,
+      deadLetter,
+      message: {
+        attempts: message.attempts,
+        body: message.body,
+        ack: async () => {
+          await ackQueueMessages(client, queueId, {
+            acks: [{ leaseId: message.leaseId }]
+          })
+        },
+        retry: async (options) => {
+          await ackQueueMessages(client, queueId, {
+            retries: [{ leaseId: message.leaseId, delaySeconds: options?.delaySeconds }]
+          })
+        }
+      }
     })
-    return true
   }
 
-  await consumeIngestMessage({
-    env: runtime.env,
-    deadLetter,
-    message: {
-      attempts: message.attempts,
-      body: message.body,
-      ack: async () => {
-        await ackQueueMessages(client, queueId, {
-          acks: [{ leaseId: message.leaseId }]
-        })
-      },
-      retry: async (options) => {
-        await ackQueueMessages(client, queueId, {
-          retries: [{ leaseId: message.leaseId, delaySeconds: options?.delaySeconds }]
-        })
-      }
-    }
-  })
   return true
 }
 

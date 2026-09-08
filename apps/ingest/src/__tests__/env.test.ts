@@ -21,6 +21,15 @@ describe('parseIngestRuntimeEnv', () => {
     expect(parsed.downloadQueueId).toBe('queue-id')
     expect(parsed.r2Endpoint).toBe('https://acct.r2.cloudflarestorage.com')
     expect(parsed.visibilityTimeoutMs).toBe(15 * 60 * 1000)
+    expect(parsed.pullBatchSize).toBe(3)
+  })
+
+  it('reads INGEST_PULL_BATCH_SIZE when set', () => {
+    const parsed = parseIngestRuntimeEnv({
+      ...validEnv,
+      INGEST_PULL_BATCH_SIZE: '5'
+    })
+    expect(parsed.pullBatchSize).toBe(5)
   })
 
   it('uses explicit R2 endpoint and account when set', () => {
