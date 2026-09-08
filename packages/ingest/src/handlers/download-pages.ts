@@ -140,7 +140,7 @@ export async function handleDownloadPages(
             id: sibling.id,
             status: ChapterStatus.Available,
             sourceId: null,
-            pagesCount: null
+            pagesCount: sibling.pagesCount
           }]
         : [],
       jobs: concurrentJobs

@@ -83,6 +83,15 @@ describe('collectDuplicateChapterIdsToPrune', () => {
     expect(pruneIds).toEqual(['ghost'])
   })
 
+  it('prunes empty Available stubs instead of keeping them over a Pending row', () => {
+    const pruneIds = collectDuplicateChapterIdsToPrune([
+      row({ id: 'ghost', chapterNumber: 21, status: ChapterStatus.Available, pagesCount: 0 }),
+      row({ id: 'fill', chapterNumber: 21, status: ChapterStatus.Pending, pagesCount: 0, sourceId: 'mangahere' })
+    ])
+
+    expect(pruneIds).toEqual(['ghost'])
+  })
+
   it('ignores unique slots', () => {
     const pruneIds = collectDuplicateChapterIdsToPrune([
       row({ id: 'a', chapterNumber: 1 }),

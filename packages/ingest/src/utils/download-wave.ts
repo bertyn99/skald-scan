@@ -276,7 +276,7 @@ export async function admitDownloadWave(
             id: sibling.id,
             status: ChapterStatus.Available,
             sourceId: null,
-            pagesCount: null
+            pagesCount: sibling.pagesCount
           }]
         : [],
       jobs: existingJobs

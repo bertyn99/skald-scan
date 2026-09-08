@@ -17,9 +17,10 @@ export function rankChapterForSlotKeep(row: {
   status: string | null
   pagesCount: number | null
 }): number {
+  const hasPages = (row.pagesCount ?? 0) > 0
   const statusScore = (() => {
     switch (row.status) {
-      case ChapterStatus.Available: return 4
+      case ChapterStatus.Available: return hasPages ? 4 : 0
       case ChapterStatus.Processing: return 3
       case ChapterStatus.Pending: return 2
       case ChapterStatus.Unavailable: return 1

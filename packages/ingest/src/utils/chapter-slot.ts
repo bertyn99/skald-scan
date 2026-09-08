@@ -50,12 +50,16 @@ function hasFreshConcurrentJob(
   )
 }
 
+function isReadableAvailable(occupant: ChapterSlotOccupant): boolean {
+  return occupant.status === ChapterStatus.Available && (occupant.pagesCount ?? 0) > 0
+}
+
 function findAvailableSibling(
   occupants: ChapterSlotOccupant[],
   actingChapterId: string | undefined
 ): ChapterSlotOccupant | undefined {
   return occupants.find(occupant =>
-    occupant.id !== actingChapterId && occupant.status === ChapterStatus.Available
+    occupant.id !== actingChapterId && isReadableAvailable(occupant)
   )
 }
 
@@ -73,7 +77,7 @@ function decideFill(input: DecideChapterSlotInput, now: number): ChapterSlotDeci
 }
 
 function decideCover(input: DecideChapterSlotInput): ChapterSlotDecision {
-  const available = input.occupants.find(occupant => occupant.status === ChapterStatus.Available)
+  const available = input.occupants.find(occupant => isReadableAvailable(occupant))
   if (available) {
     return { action: 'supersedeSibling', availableChapterId: available.id }
   }

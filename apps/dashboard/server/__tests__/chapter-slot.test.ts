@@ -33,7 +33,7 @@ describe('decideChapterSlot fill', () => {
       intent: 'fill',
       actingChapterId: 'clone',
       actingJobId: 'job-1',
-      occupants: [occupant('kept', ChapterStatus.Available)],
+      occupants: [occupant('kept', ChapterStatus.Available, { pagesCount: 24 })],
       jobs: []
     })).toEqual({
       action: 'supersedeSibling',
@@ -52,6 +52,16 @@ describe('decideChapterSlot fill', () => {
         { jobId: 'job-other', claimedAt: Date.now() }
       ]
     })).toEqual({ action: 'skipConcurrent' })
+  })
+
+  it('proceeds when the only Available sibling has no pages', () => {
+    expect(decideChapterSlot({
+      intent: 'fill',
+      actingChapterId: 'clone',
+      actingJobId: 'job-1',
+      occupants: [occupant('ghost', ChapterStatus.Available, { pagesCount: 0 })],
+      jobs: []
+    })).toEqual({ action: 'proceed' })
   })
 
   it('proceeds when the slot is empty and this Job is the only fresh claim', () => {
@@ -82,7 +92,7 @@ describe('decideChapterSlot cover', () => {
   it('does not insert when the slot already has an Available Chapter', () => {
     expect(decideChapterSlot({
       intent: 'cover',
-      occupants: [occupant('kept', ChapterStatus.Available)],
+      occupants: [occupant('kept', ChapterStatus.Available, { pagesCount: 24 })],
       jobs: []
     })).toEqual({
       action: 'supersedeSibling',
@@ -96,6 +106,14 @@ describe('decideChapterSlot cover', () => {
       occupants: [occupant('waiting', ChapterStatus.Pending)],
       jobs: []
     })).toEqual({ action: 'defer' })
+  })
+
+  it('proceeds when Available occupants have no pages', () => {
+    expect(decideChapterSlot({
+      intent: 'cover',
+      occupants: [occupant('ghost', ChapterStatus.Available, { pagesCount: 0 })],
+      jobs: []
+    })).toEqual({ action: 'proceed' })
   })
 
   it('proceeds when the slot has only Unavailable Chapters', () => {

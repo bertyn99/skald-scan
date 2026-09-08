@@ -4,7 +4,7 @@ import {
   type Chapter,
   type InsertChapter
 } from '@skald-scan/shared'
-import { and, asc, between, count, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, or, type SQL } from 'drizzle-orm'
+import { and, asc, between, count, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, or, type SQL } from 'drizzle-orm'
 
 import type { DrizzleD1Database } from '../utils/drizzle.ts'
 import { QUEUE_PENDING_GRACE_MS } from '../utils/queue-jobs.ts'
@@ -119,14 +119,18 @@ export async function findAvailableSibling(
     language: string | null | undefined
     excludeChapterId: string
   }
-): Promise<{ id: string } | null> {
-  const row = await db.select({ id: chapters.id })
+): Promise<{ id: string, pagesCount: number | null } | null> {
+  const row = await db.select({
+    id: chapters.id,
+    pagesCount: chapters.pagesCount
+  })
     .from(chapters)
     .where(and(
       eq(chapters.mangaId, input.mangaId),
       eq(chapters.chapterNumber, input.chapterNumber),
       eq(chapters.language, input.language ?? 'en'),
       eq(chapters.status, ChapterStatus.Available),
+      gt(chapters.pagesCount, 0),
       ne(chapters.id, input.excludeChapterId)
     ))
     .get()

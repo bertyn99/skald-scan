@@ -6,7 +6,7 @@ import { createMockD1 } from './fixtures'
 
 describe('findAvailableSibling', () => {
   it('returns the Available sibling in the same Chapter slot', async () => {
-    const db = useDrizzle(createMockD1([{ firstResult: { id: 'kept' } }]))
+    const db = useDrizzle(createMockD1([{ firstResult: { id: 'kept', pagesCount: 24 } }]))
 
     const sibling = await findAvailableSibling(db, {
       mangaId: 'm-1',
@@ -15,7 +15,7 @@ describe('findAvailableSibling', () => {
       excludeChapterId: 'clone'
     })
 
-    expect(sibling).toEqual({ id: 'kept' })
+    expect(sibling).toEqual({ id: 'kept', pagesCount: 24 })
   })
 
   it('returns null when the Chapter slot has no Available sibling', async () => {
