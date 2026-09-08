@@ -230,6 +230,13 @@ describe('FlameComicsSource', () => {
     expect(pages[2]!.url).toBe('https://cdn.flamecomics.xyz/uploads/images/series/1/ch-001-xyz/03.webp?v1704067200')
   })
 
+  it('getChapterPages appends numeric edit_time as a query string', async () => {
+    const numericEditHtml = CHAPTER_PAGE_HTML.replace('"edit_time": "v1704067200"', '"edit_time": 1695081600')
+    const s = new FlameComicsSource({ fetch: mockFetch({ '/series/1/ch-001-xyz': () => html(numericEditHtml) }) })
+    const pages = await s.getChapterPages('1_ch-001-xyz')
+    expect(pages[0]!.url).toBe('https://cdn.flamecomics.xyz/uploads/images/series/1/ch-001-xyz/01.webp?1695081600')
+  })
+
   it('getChapterPages throws NOT_FOUND for malformed chapter id (no separator)', async () => {
     const s = new FlameComicsSource({ fetch: mockFetch({}) })
     await expect(s.getChapterPages('no-separator-here')).rejects.toMatchObject({ code: 'NOT_FOUND' })
@@ -297,6 +304,11 @@ describe('FlameComicsSource', () => {
   it('maps 404 to NOT_FOUND on chapter pages fetch', async () => {
     const s = new FlameComicsSource({ fetch: mockFetch({ '/series/1/abc': () => new Response('', { status: 404 }) }) })
     await expect(s.getChapterPages('1_abc')).rejects.toMatchObject({ code: 'NOT_FOUND' })
+  })
+
+  it('maps 403 to UPSTREAM_ERROR on chapter pages fetch', async () => {
+    const s = new FlameComicsSource({ fetch: mockFetch({ '/series/1/abc': () => new Response('', { status: 403 }) }) })
+    await expect(s.getChapterPages('1_abc')).rejects.toMatchObject({ code: 'UPSTREAM_ERROR' })
   })
 
   // ── Constructor options ───────────────────────────────────────────────────

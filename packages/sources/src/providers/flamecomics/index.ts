@@ -5,11 +5,12 @@
 // detail metadata is embedded as JSON-LD in the `/series/<id>` HTML page; and
 // chapter pages are rendered into `__NEXT_DATA__` on the chapter HTML page.
 //
-// All HTTP goes through the shared `HttpClient` (constructor-injectable for
-// tests). HTML parsing uses the thin `node-html-parser` wrapper (`../../html`).
+// All HTTP goes through ofetch via `fetchText` / `fetchJson` (constructor-
+// injectable `fetch` for tests). HTML parsing uses the thin `node-html-parser`
+// wrapper (`../../html`).
 
 import { absolutize, load } from '../../html'
-import { assertOk, HttpClient, SKALD_USER_AGENT } from '../../http'
+import { BROWSER_USER_AGENT, HttpClient, fetchJson, fetchText } from '../../http'
 
 import { MangaStatus } from '../../constants'
 import type { MangaSource } from '../../interface'
@@ -159,7 +160,7 @@ export class FlameComicsSource implements MangaSource {
       timeoutMs: options.timeoutMs,
       headers: {
         Accept: 'application/json, text/html, */*',
-        'User-Agent': SKALD_USER_AGENT,
+        'User-Agent': BROWSER_USER_AGENT,
         Referer: this.baseUrl,
       },
     })
@@ -191,7 +192,7 @@ export class FlameComicsSource implements MangaSource {
     options: SourceSearchOptions = {},
   ): Promise<{ data: SourceSearchResult[]; total: number }> {
     const url = `${this.baseUrl}/api/series?page=1`
-    const all = await this.fetchJson<FlameSeriesListItem[]>(url, 'FlameComics')
+    const all = await fetchJson<FlameSeriesListItem[]>(this.client, url, { label: 'FlameComics' })
 
     const needle = query.trim().toLowerCase()
     const matched: SourceSearchResult[] = []
@@ -243,7 +244,7 @@ export class FlameComicsSource implements MangaSource {
    */
   async getManga(mangaId: string): Promise<SourceManga> {
     const seriesUrl = `${this.baseUrl}/series/${encodeURIComponent(mangaId)}`
-    const html = await this.fetchHtml(seriesUrl)
+    const html = await fetchText(this.client, seriesUrl, { label: 'FlameComics' })
     const $ = load(html)
 
     const ldNode = $.find('script[type="application/ld+json"]').first()
@@ -346,7 +347,7 @@ export class FlameComicsSource implements MangaSource {
     options: SourceChapterOptions = {},
   ): Promise<{ data: SourceChapter[]; total: number }> {
     const url = `${this.baseUrl}/api/series/chapter/list?series_id=${encodeURIComponent(mangaId)}`
-    const body = await this.fetchJson<FlameChapterListResponse>(url, 'FlameComics')
+    const body = await fetchJson<FlameChapterListResponse>(this.client, url, { label: 'FlameComics' })
     const raw = Array.isArray(body?.chapters) ? body.chapters : []
 
     const langs = normalizeLanguages(options.language)
@@ -422,7 +423,7 @@ export class FlameComicsSource implements MangaSource {
     const chapterToken = chapterId.slice(sep + 1)
 
     const url = `${this.baseUrl}/series/${encodeURIComponent(seriesId)}/${encodeURIComponent(chapterToken)}`
-    const html = await this.fetchHtml(url)
+    const html = await fetchText(this.client, url, { label: 'FlameComics' })
     const $ = load(html)
 
     const ndNode = $.find('script#__NEXT_DATA__').first()
@@ -448,7 +449,7 @@ export class FlameComicsSource implements MangaSource {
     const props = (nd.props as Record<string, unknown> | undefined) ?? {}
     const pageProps = (props.pageProps as Record<string, unknown> | undefined) ?? {}
     const chapter = (pageProps.chapter as Record<string, unknown> | undefined) ?? {}
-    const editTime = typeof chapter.edit_time === 'string' ? chapter.edit_time : ''
+    const editTime = formatFlameEditTime(chapter.edit_time)
     const images = chapter.images as Record<string, FlameChapterImage> | undefined
 
     const pages: SourceChapterPage[] = []
@@ -486,7 +487,7 @@ export class FlameComicsSource implements MangaSource {
   private async resolveStatus(mangaId: string): Promise<MangaStatus> {
     try {
       const url = `${this.baseUrl}/api/series?page=1`
-      const list = await this.fetchJson<FlameSeriesListItem[]>(url, 'FlameComics')
+      const list = await fetchJson<FlameSeriesListItem[]>(this.client, url, { label: 'FlameComics' })
       if (Array.isArray(list)) {
         const match = list.find(s => String(s.id) === String(mangaId))
         if (match) return mapFlameStatus(match.status)
@@ -497,51 +498,16 @@ export class FlameComicsSource implements MangaSource {
     return MangaStatus.Ongoing
   }
 
-  /**
-   * GET a URL and return the response body as HTML text.
-   *
-   * @throws {SourceError} 'UPSTREAM_ERROR' on network failure / non-2xx,
-   *   'RATE_LIMITED' on HTTP 429, 'PARSE_ERROR' on unreadable body.
-   */
-  private async fetchHtml(url: string): Promise<string> {
-    const response = await this.client.request(url)
-    assertOk(response, 'FlameComics', url)
+}
 
-    let text: string
-    try {
-      text = await response.text()
-    } catch (err) {
-      throw new SourceError(
-        `FlameComics: failed to read body from ${url}`,
-        'PARSE_ERROR',
-        err,
-      )
-    }
-    if (text.length === 0) {
-      throw new SourceError(`FlameComics: empty body from ${url}`, 'PARSE_ERROR')
-    }
-    return text
-  }
-
-  /**
-   * GET a URL and return the response body parsed as JSON.
-   *
-   * @throws {SourceError} 'UPSTREAM_ERROR' on network failure / non-2xx,
-   *   'RATE_LIMITED' on HTTP 429, 'PARSE_ERROR' on unreadable / non-JSON body.
-   */
-  private async fetchJson<T>(url: string, label: string): Promise<T> {
-    const response = await this.client.get(url, { responseType: 'json' })
-    assertOk(response, label, url)
-
-    const data = response._data
-    if (data === undefined || data === null) {
-      throw new SourceError(
-        `${label}: empty JSON body from ${url}`,
-        'PARSE_ERROR',
-      )
-    }
-    return data as T
-  }
+/**
+ * FlameComics `edit_time` is a unix timestamp (number) on live pages, and a
+ * version string in older fixtures. Either form is appended as `?<value>`.
+ */
+function formatFlameEditTime(value: unknown): string {
+  if (typeof value === 'number' && Number.isFinite(value)) return String(Math.trunc(value))
+  if (typeof value === 'string' && value.trim()) return value.trim()
+  return ''
 }
 
 /**
