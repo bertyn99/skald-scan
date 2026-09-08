@@ -1,5 +1,6 @@
 import { handleDownloadPages } from './handlers/download-pages.ts'
 import { handleExtractZip } from './handlers/extract-zip.ts'
+import { createChapterGate } from './utils/chapter-gate.ts'
 import { QueueRetryAfterError } from './utils/queue-errors.ts'
 import {
   captureIngestError,
@@ -13,6 +14,8 @@ import { failQueueJob, type IngestEnv, type IngestQueueMessage } from './utils/s
 export const MAX_RETRIES_BEFORE_DEAD_LETTER = 3
 export const RETRY_BASE_DELAY_SECONDS = 30
 export const DLQ_QUEUE_SUFFIX = '-dlq'
+
+const runExclusiveChapter = createChapterGate()
 
 export type IngestAckMessage = {
   attempts: number
@@ -102,7 +105,9 @@ export async function consumeIngestMessage(input: {
   }
 
   try {
-    await handleMessage(message, env, log)
+    await runExclusiveChapter(message.body.chapterId, async () => {
+      await handleMessage(message, env, log)
+    })
     emitIngestJob(log)
     await message.ack()
   } catch (error) {

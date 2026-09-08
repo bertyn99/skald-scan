@@ -37,4 +37,17 @@ describe('ingest health', () => {
     expect(body.pulling).toBe(true)
     expect(body.queue).toBe('89abcdef')
   })
+
+  it('returns 503 while draining', async () => {
+    const runtime = createIngestRuntime(env)
+    const state = createPullState()
+    state.running = true
+    state.shuttingDown = true
+    const app = createIngestApp(runtime, state)
+    const res = await app.request('/health')
+    expect(res.status).toBe(503)
+    const body = await res.json() as { draining: boolean, pulling: boolean }
+    expect(body.draining).toBe(true)
+    expect(body.pulling).toBe(true)
+  })
 })

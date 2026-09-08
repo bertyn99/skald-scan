@@ -25,14 +25,16 @@ export function createIngestApp(runtime: IngestRuntime, state: PullLoopState) {
   })
 
   app.get('/health', (c) => {
+    const ready = state.running && !state.shuttingDown
     return c.json({
-      ok: state.running,
+      ok: ready,
       pulling: state.running,
+      draining: state.shuttingDown,
       lastPullAt: state.lastPullAt,
       lastQueue: state.lastQueue,
       lastError: state.lastError,
       queue: runtime.config.downloadQueueId.slice(-8)
-    }, state.running ? 200 : 503)
+    }, ready ? 200 : 503)
   })
 
   return app

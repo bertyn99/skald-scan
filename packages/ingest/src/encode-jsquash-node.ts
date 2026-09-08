@@ -122,8 +122,7 @@ export async function encodeJsquashNode(
     if (!isRecoverableCodecError(error)) {
       throw error
     }
-    return { bytes: originalBytes, contentType }
-  } finally {
     resetNodeJsquashInit()
+    return { bytes: originalBytes, contentType }
   }
 }

@@ -2,6 +2,7 @@ import { consumeIngestMessage, createRequestLogger } from '@skald-scan/ingest'
 import { createError, parseError } from 'evlog'
 
 import type { CloudflareApiClient } from './cloudflare-api.ts'
+import { mapLimit } from './map-limit.ts'
 import { ackQueueMessages, pullQueueMessages } from './queue.ts'
 import { createPullState, type PullLoopState } from './pull-state.ts'
 import type { IngestRuntime } from './runtime.ts'
@@ -37,7 +38,7 @@ async function consumePulled(
     return false
   }
 
-  for (const message of pulled) {
+  await mapLimit(pulled, runtime.config.pullConcurrency, async (message) => {
     if (!message.body) {
       createRequestLogger({
         method: 'PULL',
@@ -51,7 +52,7 @@ async function consumePulled(
       await ackQueueMessages(client, queueId, {
         acks: [{ leaseId: message.leaseId }]
       })
-      continue
+      return
     }
 
     await consumeIngestMessage({
@@ -72,15 +73,17 @@ async function consumePulled(
         }
       }
     })
-  }
+  })
 
   return true
 }
 
+export type StopPullLoop = () => Promise<void>
+
 export function startPullLoop(
   runtime: IngestRuntime,
   state: PullLoopState
-): () => void {
+): StopPullLoop {
   const controller = new AbortController()
   const client: CloudflareApiClient = {
     accountId: runtime.config.accountId,
@@ -90,8 +93,8 @@ export function startPullLoop(
 
   state.running = true
 
-  const run = async () => {
-    while (!controller.signal.aborted) {
+  const running = (async () => {
+    while (!controller.signal.aborted && !state.shuttingDown) {
       try {
         const hadDownload = await consumePulled(
           runtime,
@@ -138,12 +141,12 @@ export function startPullLoop(
       }
     }
     state.running = false
-  }
+  })()
 
-  void run()
-
-  return () => {
+  return async () => {
+    state.shuttingDown = true
     controller.abort()
+    await running
     state.running = false
   }
 }

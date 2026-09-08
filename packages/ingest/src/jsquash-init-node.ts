@@ -47,6 +47,10 @@ export function ensureNodeJsquashInit(): Promise<void> {
   return ready
 }
 
+export function isNodeJsquashReady(): boolean {
+  return ready !== null
+}
+
 /** After a WASM trap the module can be poisoned; next encode must re-init. */
 export function resetNodeJsquashInit(): void {
   ready = null

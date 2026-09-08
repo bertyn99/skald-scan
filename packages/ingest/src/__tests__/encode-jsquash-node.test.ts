@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { encodeJsquashNode } from '../encode-jsquash-node.ts'
+import { isNodeJsquashReady } from '../jsquash-init-node.ts'
 import { INGEST_WEBP_METHOD } from '../utils/store-ingested-page.ts'
 
 function oneByOnePng(): ArrayBuffer {
@@ -16,7 +17,9 @@ describe('encodeJsquashNode', () => {
     expect(INGEST_WEBP_METHOD).toBe(6)
   })
 
-  it('encodes a tiny PNG to WebP', async () => {
+  it('keeps compiled codecs ready after a successful encode', async () => {
+    await encodeJsquashNode(oneByOnePng(), 'image/png')
+    expect(isNodeJsquashReady()).toBe(true)
     const encoded = await encodeJsquashNode(oneByOnePng(), 'image/png')
     expect(encoded.contentType).toBe('image/webp')
     const view = new Uint8Array(encoded.bytes)
@@ -24,5 +27,6 @@ describe('encodeJsquashNode', () => {
     expect(view[9]).toBe(0x45)
     expect(view[10]).toBe(0x42)
     expect(view[11]).toBe(0x50)
+    expect(isNodeJsquashReady()).toBe(true)
   })
 })

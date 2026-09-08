@@ -7,6 +7,7 @@ import {
   releaseChapterToPending,
   scheduleChapterDownloadRetry
 } from '../queries/chapters.ts'
+import { ingestListedPages } from '../utils/ingest-listed-pages.ts'
 import { fetchSourcePageImage } from '../utils/cover.ts'
 import { useDrizzle } from '../utils/drizzle.ts'
 import { QueueRetryAfterError, RATE_LIMITED_RETRY_REASON } from '../utils/queue-errors.ts'
@@ -16,7 +17,6 @@ import {
   createSourceRateLimitStore,
   handleSourceRateLimitResponse
 } from '../utils/source-rate-limit.ts'
-import { storeIngestedPage } from '../utils/store-ingested-page.ts'
 import {
   getMediaCdnPublicOrigin,
   purgeChapterPageMediaEdgeCache
@@ -31,7 +31,6 @@ import {
 } from '../utils/download-retry.ts'
 import { trySlotFailover } from '../utils/slot-failover.ts'
 import {
-  buildPageR2Key,
   cancelQueueJob,
   claimQueueJob,
   completeQueueJob,
@@ -223,21 +222,13 @@ export async function handleDownloadPages(
       })
     }
 
-    const pageValues: Array<{
-      id: string
-      chapterId: string
-      pageNumber: number
-      imageUrl: string
-      r2Key: string
-      fileSize: number
-      sourceId: string
-    }> = []
-
-    for (const [index, page] of pagesData.entries()) {
-      const pageNumber = index + 1
-      const r2Key = buildPageR2Key(message.mangaId, message.chapterId, pageNumber)
-
-      const { buffer: imageBuffer, contentType } = await fetchSourcePageImage(page.url, {
+    const pageValues = await ingestListedPages({
+      env,
+      mangaId: message.mangaId,
+      chapterId: message.chapterId,
+      sourceId: message.sourceId,
+      pages: pagesData,
+      fetchPage: async (url) => fetchSourcePageImage(url, {
         beforeAssert: async (status, headers) => {
           await handleSourceRateLimitResponse(
             message.sourceId,
@@ -246,28 +237,17 @@ export async function handleDownloadPages(
             headers.get('retry-after')
           )
         }
-      })
-
-      const stored = await storeIngestedPage(env, r2Key, imageBuffer, contentType)
-      uploadedBaseKeys.push(r2Key)
-
-      await purgeChapterPageMediaEdgeCache(
-        getMediaCdnPublicOrigin(env),
-        message.mangaId,
-        message.chapterId,
-        pageNumber
-      )
-
-      pageValues.push({
-        id: crypto.randomUUID(),
-        chapterId: message.chapterId,
-        pageNumber,
-        imageUrl: page.url,
-        r2Key,
-        fileSize: stored.byteLength,
-        sourceId: message.sourceId
-      })
-    }
+      }),
+      onStored: async (pageNumber, r2Key) => {
+        uploadedBaseKeys.push(r2Key)
+        await purgeChapterPageMediaEdgeCache(
+          getMediaCdnPublicOrigin(env),
+          message.mangaId,
+          message.chapterId,
+          pageNumber
+        )
+      }
+    })
 
     // D1 hard limit is 100 bound parameters per statement. pages has 10 columns
     // → 9 rows × 10 cols = 90 params (headroom for future column additions).

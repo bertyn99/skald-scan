@@ -22,6 +22,7 @@ describe('parseIngestRuntimeEnv', () => {
     expect(parsed.r2Endpoint).toBe('https://acct.r2.cloudflarestorage.com')
     expect(parsed.visibilityTimeoutMs).toBe(15 * 60 * 1000)
     expect(parsed.pullBatchSize).toBe(3)
+    expect(parsed.pullConcurrency).toBe(3)
   })
 
   it('reads INGEST_PULL_BATCH_SIZE when set', () => {
@@ -30,6 +31,17 @@ describe('parseIngestRuntimeEnv', () => {
       INGEST_PULL_BATCH_SIZE: '5'
     })
     expect(parsed.pullBatchSize).toBe(5)
+    expect(parsed.pullConcurrency).toBe(5)
+  })
+
+  it('reads INGEST_PULL_CONCURRENCY independently of batch size', () => {
+    const parsed = parseIngestRuntimeEnv({
+      ...validEnv,
+      INGEST_PULL_BATCH_SIZE: '5',
+      INGEST_PULL_CONCURRENCY: '2'
+    })
+    expect(parsed.pullBatchSize).toBe(5)
+    expect(parsed.pullConcurrency).toBe(2)
   })
 
   it('uses explicit R2 endpoint and account when set', () => {

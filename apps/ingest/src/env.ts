@@ -14,6 +14,7 @@ export type IngestRuntimeEnv = {
   betterAuthUrl: string
   pullIdleMs: number
   pullBatchSize: number
+  pullConcurrency: number
   visibilityTimeoutMs: number
 }
 
@@ -49,6 +50,11 @@ export function parseIngestRuntimeEnv(
   const r2Endpoint = env.R2_ENDPOINT?.trim()
     || `https://${r2AccountId}.r2.cloudflarestorage.com`
 
+  const pullBatchSize = optionalNumber(env, 'INGEST_PULL_BATCH_SIZE', 3)
+  const pullConcurrency = env.INGEST_PULL_CONCURRENCY?.trim()
+    ? optionalNumber(env, 'INGEST_PULL_CONCURRENCY', pullBatchSize)
+    : pullBatchSize
+
   return {
     port: optionalNumber(env, 'PORT', 3000),
     accountId,
@@ -64,7 +70,8 @@ export function parseIngestRuntimeEnv(
     r2Endpoint: r2Endpoint.replace(/\/+$/, ''),
     betterAuthUrl: env.BETTER_AUTH_URL?.trim() || 'http://localhost:3000',
     pullIdleMs: optionalNumber(env, 'INGEST_PULL_IDLE_MS', 2000),
-    pullBatchSize: optionalNumber(env, 'INGEST_PULL_BATCH_SIZE', 3),
+    pullBatchSize,
+    pullConcurrency,
     visibilityTimeoutMs: optionalNumber(env, 'INGEST_VISIBILITY_TIMEOUT_MS', 15 * 60 * 1000)
   }
 }
