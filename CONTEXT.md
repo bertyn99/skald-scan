@@ -174,7 +174,7 @@ Transport that carries Jobs to workers. Ops name two Queues (plus DLQs): the **S
 _Avoid_: bus, topic; treating Sync queue vs Download queue as separate product concepts; calling consumer grouping a Download wave
 
 **Download wave**:
-At most ten Chapter slots per Manga that may be Processing at once (the Fill-order window — so a 134-Chapter Import does not dump every Chapter onto the Download queue). Completing a Job admits the next Pending Chapter in Fill order. Distinct from Cloudflare consumer grouping and from D1 insert chunking. The in-flight count is **live** Processing only (`updatedAt` within `QUEUE_PENDING_GRACE_MS`); older Processing with no live Job is a leaked slot and must not block admit (Reclaim returns it to Pending). A one-Source Import is usually bound by Source courtesy (three), not this ten.
+At most ten Chapter slots per Manga that may be Processing at once (the Fill-order window — so a 134-Chapter Import does not dump every Chapter onto the Download queue). Completing a Job admits the next Pending Chapter in Fill order. Distinct from Cloudflare consumer grouping and from D1 insert chunking. The in-flight count is **live** Processing only (`updatedAt` within `QUEUE_PENDING_GRACE_MS`); older Processing with no live Job is a leaked slot and must not block admit (Reclaim returns it to Pending). A one-Source Import is usually bound by Source courtesy (six), not this ten.
 _Avoid_: batch, batching, queue batch, consumer batchSize; treating this 10 as 10 parallel fetches from one Source; calling 21 unfinished Chapters “Processing”
 
 **Download backlog**:
@@ -182,7 +182,7 @@ The Pending Chapters of a Manga still waiting for a Download wave slot, in Fill 
 _Avoid_: cursor, checkpoint, offset, watermark, remaining batch, trap; treating a Sync Job as resume-from-N
 
 **Source courtesy**:
-At most three Page download Jobs in flight for one Source across the whole Catalog — even when several Manga Import from that Source at once. Admits from the same Source are staggered with a delay so we do not burst listing calls on the same origin. A Source that is in **cooldown** (CACHE KV) is skipped at admit when other Sources can fill the wave; if the remaining work is only that Source, new `download-pages` Jobs are still admitted but `send({ delaySeconds })` waits out the cooldown (plus stagger). Already-queued Jobs for the hot Source retry-after instead of Slot-failover.
+At most six Page download Jobs in flight for one Source across the whole Catalog — even when several Manga Import from that Source at once. The 5-minute admit round-robins that budget across Manga (Fill order within a title) so one backlog does not starve the others. Admits from the same Source are staggered with a delay so we do not burst listing calls on the same origin. A Source that is in **cooldown** (CACHE KV) is skipped at admit when other Sources can fill the wave; if the remaining work is only that Source, new `download-pages` Jobs are still admitted but `send({ delaySeconds })` waits out the cooldown (plus stagger). Already-queued Jobs for the hot Source retry-after instead of Slot-failover.
 _Avoid_: a catalog-global cap (FlameComics and MangaDex do not share a budget); firing ten delayed Jobs that all start together; Source weight (that picks who fills which slot, not the in-flight cap); counting page-image CDN fetches against the listing window
 
 **Source cooldown**:

@@ -23,7 +23,10 @@ import { dispatchSyncQueueMessage, type SyncQueueRuntimeEnv } from './sync-queue
 export const DOWNLOAD_WAVE_SIZE = 10
 
 /** Max Page download Jobs in flight for one Source across the Catalog. */
-export const SOURCE_DOWNLOAD_IN_FLIGHT = 3
+export const SOURCE_DOWNLOAD_IN_FLIGHT = 6
+
+/** Pending rows the global admit looks at (Fill-order look-ahead, not a cap). */
+export const DOWNLOAD_PENDING_LOOKAHEAD = 80
 
 /** Seconds between admits to the same Source in one wave. */
 export const SOURCE_ADMIT_STAGGER_SECONDS = 10
@@ -47,6 +50,7 @@ export type DownloadWaveCandidate = {
   language: string
   sourceId: string | null
   sourceChapterId: string | null
+  syncPriority?: number | null
 }
 
 type PickDownloadWaveInput<T extends DownloadWaveCandidate> = {
@@ -57,6 +61,68 @@ type PickDownloadWaveInput<T extends DownloadWaveCandidate> = {
   sourceInFlightCap?: number
   priorityChapterIds?: ReadonlySet<string>
   blockedSourceIds?: ReadonlySet<string>
+}
+
+function pendingSourceRank(ch: DownloadWaveCandidate): number {
+  return ch.syncPriority ?? Number.POSITIVE_INFINITY
+}
+
+function bestPendingSourceRankByManga<T extends DownloadWaveCandidate>(
+  pending: readonly T[]
+): Map<string, number> {
+  const best = new Map<string, number>()
+  for (const ch of pending) {
+    if (!ch.sourceId || !ch.sourceChapterId) {
+      continue
+    }
+    const rank = pendingSourceRank(ch)
+    const current = best.get(ch.mangaId)
+    if (current === undefined || rank < current) {
+      best.set(ch.mangaId, rank)
+    }
+  }
+  return best
+}
+
+function fillOrderCompare<T extends DownloadWaveCandidate>(a: T, b: T): number {
+  if (a.chapterNumber !== b.chapterNumber) {
+    return a.chapterNumber - b.chapterNumber
+  }
+  const languageOrder = a.language.localeCompare(b.language)
+  if (languageOrder !== 0) {
+    return languageOrder
+  }
+  return a.id.localeCompare(b.id)
+}
+
+function roundRobinByManga<T extends DownloadWaveCandidate>(pending: readonly T[]): T[] {
+  const queues = new Map<string, T[]>()
+  for (const ch of pending) {
+    const queue = queues.get(ch.mangaId)
+    if (queue) {
+      queue.push(ch)
+    } else {
+      queues.set(ch.mangaId, [ch])
+    }
+  }
+  for (const queue of queues.values()) {
+    queue.sort(fillOrderCompare)
+  }
+  const mangaIds = [...queues.keys()].sort((a, b) => a.localeCompare(b))
+  const sequenced: T[] = []
+  let added = true
+  while (added) {
+    added = false
+    for (const mangaId of mangaIds) {
+      const next = queues.get(mangaId)?.shift()
+      if (!next) {
+        continue
+      }
+      sequenced.push(next)
+      added = true
+    }
+  }
+  return sequenced
 }
 
 function pickDownloadWaveOnce<T extends DownloadWaveCandidate>(
@@ -70,31 +136,27 @@ function pickDownloadWaveOnce<T extends DownloadWaveCandidate>(
   const picked: T[] = []
   const priority = input.priorityChapterIds
   const blocked = input.blockedSourceIds
+  const bestRankByManga = bestPendingSourceRankByManga(input.pending)
 
-  const ordered = [...input.pending]
-    .filter(ch => Boolean(ch.sourceChapterId) && Boolean(ch.sourceId))
-    .sort((a, b) => {
-      const aPriority = priority?.has(a.id) ? 0 : 1
-      const bPriority = priority?.has(b.id) ? 0 : 1
-      if (aPriority !== bPriority) {
-        return aPriority - bPriority
-      }
-      if (a.chapterNumber !== b.chapterNumber) {
-        return a.chapterNumber - b.chapterNumber
-      }
-      const languageOrder = a.language.localeCompare(b.language)
-      if (languageOrder !== 0) {
-        return languageOrder
-      }
-      return a.mangaId.localeCompare(b.mangaId)
-    })
+  const eligible = input.pending.filter(ch => {
+    if (!ch.sourceChapterId || !ch.sourceId) {
+      return false
+    }
+    if (skipBlocked && blocked?.has(ch.sourceId)) {
+      return false
+    }
+    if (pendingSourceRank(ch) > (bestRankByManga.get(ch.mangaId) ?? Number.POSITIVE_INFINITY)) {
+      return false
+    }
+    return true
+  })
+  const priorityRows = eligible.filter(ch => priority?.has(ch.id))
+  const rest = eligible.filter(ch => !priority?.has(ch.id))
+  const sequenced = [...roundRobinByManga(priorityRows), ...roundRobinByManga(rest)]
 
-  for (const ch of ordered) {
+  for (const ch of sequenced) {
     const sourceId = ch.sourceId
     if (!sourceId) {
-      continue
-    }
-    if (skipBlocked && blocked?.has(sourceId)) {
       continue
     }
     const mangaCount = mangaCounts.get(ch.mangaId) ?? 0
@@ -165,7 +227,7 @@ function hasDownloadQueue(
 
 /**
  * Admit Pending Chapters onto the Download queue in Fill order, respecting
- * the per-Manga Download wave and per-Source courtesy cap.
+ * the per-Manga Download wave and catalog-wide per-Source courtesy cap.
  */
 export async function admitDownloadWave(
   env: Partial<SyncQueueRuntimeEnv>,
@@ -193,7 +255,10 @@ export async function admitDownloadWave(
     // Processing with no live job must not fill the wave (leaked slots).
     listInFlightDownloadCounts(db),
     listPendingDownloads(db, {
-      ...(mangaId ? { mangaId, limit: 200 } : {}),
+      limit: DOWNLOAD_PENDING_LOOKAHEAD,
+      ...(mangaId
+        ? { mangaId }
+        : { perMangaLimit: DOWNLOAD_WAVE_SIZE }),
       now,
       extraChapterIds: priorityChapterIds
     })
@@ -213,7 +278,10 @@ export async function admitDownloadWave(
   const blockedSourceIds = new Set(sourceCooldownSeconds.keys())
 
   const picked = pickDownloadWave({
-    pending,
+    pending: pending.map(ch => ({
+      ...ch,
+      language: ch.language ?? ''
+    })),
     inFlightByManga: byManga,
     inFlightBySource: bySource,
     ...(priorityChapterIds.length > 0

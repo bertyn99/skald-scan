@@ -153,7 +153,7 @@ POST /api/sources/import
     → handleImportManga()       fetch listing via getSources().listing().manga(), insert manga + manga_sources + translations
     → queue(sync-chapters)
       → handleSyncChapters()    diff remote chapters; skip chapterNumber+lang already Available/Processing/Pending
-      → admit Download wave     Fill order, at most 10 Processing per Manga, at most 3 in-flight per Source with stagger.
+      → admit Download wave     Fill order, at most 10 Processing per Manga, at most 6 in-flight per Source with stagger.
                                 Skip a Source in CACHE cooldown when other Sources can fill; if the
                                 wave is only that Source, send download-pages with delaySeconds =
                                 remaining cooldown (plus stagger). Already-queued Jobs retry-after.

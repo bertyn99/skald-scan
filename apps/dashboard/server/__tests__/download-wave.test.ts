@@ -11,7 +11,13 @@ import {
 
 function chapter(
   chapterNumber: number,
-  extras?: { id?: string, language?: string, sourceId?: string | null, mangaId?: string }
+  extras?: {
+    id?: string
+    language?: string
+    sourceId?: string | null
+    mangaId?: string
+    syncPriority?: number | null
+  }
 ) {
   const language = extras?.language ?? 'en'
   const mangaId = extras?.mangaId ?? 'manga-a'
@@ -21,7 +27,8 @@ function chapter(
     chapterNumber,
     language,
     sourceId: extras?.sourceId === undefined ? 'flamecomics' : extras.sourceId,
-    sourceChapterId: `src-${chapterNumber}-${language}`
+    sourceChapterId: `src-${chapterNumber}-${language}`,
+    ...(extras && 'syncPriority' in extras ? { syncPriority: extras.syncPriority } : {})
   }
 }
 
@@ -31,7 +38,9 @@ describe('pickDownloadWave', () => {
 
     const picked = pickDownloadWave({ pending })
 
-    expect(picked.map(ch => ch.chapterNumber)).toEqual([1, 2, 3])
+    expect(picked.map(ch => ch.chapterNumber)).toEqual(
+      Array.from({ length: SOURCE_DOWNLOAD_IN_FLIGHT }, (_, i) => i + 1)
+    )
     expect(picked).toHaveLength(SOURCE_DOWNLOAD_IN_FLIGHT)
   })
 
@@ -43,7 +52,9 @@ describe('pickDownloadWave', () => {
       inFlightByManga: new Map([['manga-a', 0]])
     })
 
-    expect(picked.map(ch => ch.chapterNumber)).toEqual([1, 2, 3])
+    expect(picked.map(ch => ch.chapterNumber)).toEqual(
+      Array.from({ length: SOURCE_DOWNLOAD_IN_FLIGHT }, (_, i) => i + 1)
+    )
   })
 
   it('does not admit more Chapters while a Manga already holds a full wave', () => {
@@ -56,7 +67,8 @@ describe('pickDownloadWave', () => {
   it('admits the next unfinished Chapters after some of the wave complete', () => {
     const picked = pickDownloadWave({
       pending: [chapter(20), chapter(9), chapter(10), chapter(11)],
-      inFlightBySource: new Map([['flamecomics', 1]])
+      inFlightBySource: new Map([['flamecomics', 1]]),
+      sourceInFlightCap: 3
     })
 
     expect(picked.map(ch => ch.chapterNumber)).toEqual([9, 10])
@@ -102,7 +114,28 @@ describe('pickDownloadWave', () => {
     expect(picked.map(ch => `${ch.mangaId}:${ch.chapterNumber}`)).toEqual([
       'manga-a:1',
       'manga-b:1',
-      'manga-a:2'
+      'manga-a:2',
+      'manga-b:2',
+      'manga-a:3',
+      'manga-b:3'
+    ])
+  })
+
+  it('shares Source courtesy across Manga instead of filling one title first', () => {
+    const pending = [
+      ...Array.from({ length: 10 }, (_, i) => chapter(i + 1, { mangaId: 'manga-a' })),
+      ...Array.from({ length: 10 }, (_, i) => chapter(100 + i, { mangaId: 'manga-b' }))
+    ]
+
+    const picked = pickDownloadWave({ pending })
+
+    expect(picked.map(ch => `${ch.mangaId}:${ch.chapterNumber}`)).toEqual([
+      'manga-a:1',
+      'manga-b:100',
+      'manga-a:2',
+      'manga-b:101',
+      'manga-a:3',
+      'manga-b:102'
     ])
   })
 
@@ -138,7 +171,8 @@ describe('pickDownloadWave', () => {
       'flamecomics:2',
       'mangadex:2',
       'flamecomics:3',
-      'mangadex:3'
+      'mangadex:3',
+      'flamecomics:4'
     ])
   })
 
@@ -159,6 +193,40 @@ describe('pickDownloadWave', () => {
     ])
   })
 
+  it('does not fill leftover Manga wave slots from a worse-ranked Source', () => {
+    const pending = [
+      ...Array.from({ length: 10 }, (_, i) => chapter(i + 1, {
+        sourceId: 'mangahere',
+        syncPriority: 0
+      })),
+      chapter(11, { sourceId: 'mangadex', syncPriority: 2 }),
+      chapter(12, { sourceId: 'mangadex', syncPriority: 2 })
+    ]
+
+    const picked = pickDownloadWave({
+      pending,
+      mangaWaveSize: 10
+    })
+
+    expect(picked.map(ch => `${ch.sourceId}:${ch.chapterNumber}`)).toEqual(
+      Array.from({ length: SOURCE_DOWNLOAD_IN_FLIGHT }, (_, i) => `mangahere:${i + 1}`)
+    )
+  })
+
+  it('admits a worse-ranked Source once no better-ranked Pending remains', () => {
+    const picked = pickDownloadWave({
+      pending: [
+        chapter(11, { sourceId: 'mangadex', syncPriority: 2 }),
+        chapter(12, { sourceId: 'mangadex', syncPriority: 2 })
+      ]
+    })
+
+    expect(picked.map(ch => `${ch.sourceId}:${ch.chapterNumber}`)).toEqual([
+      'mangadex:11',
+      'mangadex:12'
+    ])
+  })
+
   it('still admits a cooled-down Source when it is the only remaining work', () => {
     const picked = pickDownloadWave({
       pending: [
@@ -170,7 +238,7 @@ describe('pickDownloadWave', () => {
       blockedSourceIds: new Set(['mangapill'])
     })
 
-    expect(picked.map(ch => ch.chapterNumber)).toEqual([1, 2, 3])
+    expect(picked.map(ch => ch.chapterNumber)).toEqual([1, 2, 3, 4])
   })
 })
 

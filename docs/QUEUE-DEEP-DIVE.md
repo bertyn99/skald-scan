@@ -155,7 +155,7 @@ When a chapter in range is **Processing from another source**:
 | Rule | Behavior |
 |---|---|
 | Per Manga | At most 10 live Processing Chapters |
-| Per Source | At most 3 in-flight across the Catalog, staggered 10s apart on **send** (`delaySeconds`) |
+| Per Source | At most 6 in-flight across the Catalog, staggered 10s apart on **send** (`delaySeconds`) |
 | Listing window | `CACHE` KV `rl:window:<sourceId>:<minute>` — one acquire per Chapter, not per page image |
 | Cooldown | `CACHE` KV `rl:cooldown:<sourceId>` — set on a full window or HTTP 429 |
 | Admit skip | A cooled-down Source is not picked when other Sources can fill the wave |
@@ -294,7 +294,7 @@ First import of C chapters: `N ≈ C`. Routine re-sync: only chapters still miss
 
 1. Download `maxConcurrency: 20` (control stays at 3) — still below CF limit of 250
 2. Sequential page fetch inside `download-pages`
-3. Source courtesy (3 in-flight + stagger) and Source cooldown (429 / listing window)
+3. Source courtesy (6 in-flight + stagger) and Source cooldown (429 / listing window)
 4. Worker CPU time (default 30s)
 5. D1 write pressure per page insert
 6. `extract-zip` — full ZIP in memory (`fflate`)

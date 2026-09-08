@@ -1,10 +1,11 @@
 import {
   ChapterStatus,
   chapters,
+  mangaSources,
   type Chapter,
   type InsertChapter
 } from '@skald-scan/shared'
-import { and, asc, between, count, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, or, type SQL } from 'drizzle-orm'
+import { and, asc, between, count, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql, type SQL } from 'drizzle-orm'
 
 import type { DrizzleD1Database } from '../utils/drizzle.ts'
 import { QUEUE_PENDING_GRACE_MS } from '../utils/queue-jobs.ts'
@@ -316,7 +317,9 @@ export async function listInFlightDownloadCounts(
 
 export type PendingDownloadRow = Pick<Chapter,
   'id' | 'mangaId' | 'sourceChapterId' | 'chapterNumber' | 'language' | 'sourceId'
->
+> & {
+  syncPriority: number | null
+}
 
 const pendingDownloadColumns = {
   id: chapters.id,
@@ -324,7 +327,8 @@ const pendingDownloadColumns = {
   sourceChapterId: chapters.sourceChapterId,
   chapterNumber: chapters.chapterNumber,
   language: chapters.language,
-  sourceId: chapters.sourceId
+  sourceId: chapters.sourceId,
+  syncPriority: mangaSources.syncPriority
 }
 
 function pendingDownloadDueFilter(now: Date) {
@@ -339,11 +343,12 @@ export async function listPendingDownloads(
   options: {
     mangaId?: string
     limit?: number
+    perMangaLimit?: number
     now?: Date
     extraChapterIds?: readonly string[]
   } = {}
 ): Promise<PendingDownloadRow[]> {
-  const limit = options.limit ?? 40
+  const limit = options.limit ?? 80
   const now = options.now ?? new Date()
   const due = pendingDownloadDueFilter(now)
   const whereClause = options.mangaId
@@ -359,12 +364,21 @@ export async function listPendingDownloads(
         due
       )
 
-  const pending = await db.select(pendingDownloadColumns)
-    .from(chapters)
-    .where(whereClause)
-    .orderBy(asc(chapters.chapterNumber), asc(chapters.language), asc(chapters.mangaId))
-    .limit(limit)
-    .all()
+  const pending = options.perMangaLimit && !options.mangaId
+    ? await listPendingDownloadsFair(db, whereClause, limit, options.perMangaLimit)
+    : await db.select(pendingDownloadColumns)
+      .from(chapters)
+      .leftJoin(
+        mangaSources,
+        and(
+          eq(mangaSources.mangaId, chapters.mangaId),
+          eq(mangaSources.sourceId, chapters.sourceId)
+        )
+      )
+      .where(whereClause)
+      .orderBy(asc(chapters.chapterNumber), asc(chapters.language), asc(chapters.mangaId))
+      .limit(limit)
+      .all()
 
   const extraIds = [...new Set((options.extraChapterIds ?? []).filter(id => id.length > 0))]
     .filter(id => !pending.some(row => row.id === id))
@@ -374,6 +388,13 @@ export async function listPendingDownloads(
 
   const extra = await db.select(pendingDownloadColumns)
     .from(chapters)
+    .leftJoin(
+      mangaSources,
+      and(
+        eq(mangaSources.mangaId, chapters.mangaId),
+        eq(mangaSources.sourceId, chapters.sourceId)
+      )
+    )
     .where(and(
       inArray(chapters.id, extraIds),
       eq(chapters.status, ChapterStatus.Pending),
@@ -383,6 +404,45 @@ export async function listPendingDownloads(
     .all()
 
   return pending.concat(extra)
+}
+
+async function listPendingDownloadsFair(
+  db: DrizzleD1Database,
+  whereClause: SQL | undefined,
+  limit: number,
+  perMangaLimit: number
+): Promise<PendingDownloadRow[]> {
+  const ranked = db
+    .select({
+      ...pendingDownloadColumns,
+      rn: sql<number>`row_number() over (partition by ${chapters.mangaId} order by ${chapters.chapterNumber} asc, ${chapters.language} asc)`.as('rn')
+    })
+    .from(chapters)
+    .leftJoin(
+      mangaSources,
+      and(
+        eq(mangaSources.mangaId, chapters.mangaId),
+        eq(mangaSources.sourceId, chapters.sourceId)
+      )
+    )
+    .where(whereClause)
+    .as('pending_ranked')
+
+  return db
+    .select({
+      id: ranked.id,
+      mangaId: ranked.mangaId,
+      sourceChapterId: ranked.sourceChapterId,
+      chapterNumber: ranked.chapterNumber,
+      language: ranked.language,
+      sourceId: ranked.sourceId,
+      syncPriority: ranked.syncPriority
+    })
+    .from(ranked)
+    .where(sql`${ranked.rn} <= ${perMangaLimit}`)
+    .orderBy(asc(ranked.chapterNumber), asc(ranked.language), asc(ranked.mangaId))
+    .limit(limit)
+    .all()
 }
 
 export async function listPendingDownloadsForManga(

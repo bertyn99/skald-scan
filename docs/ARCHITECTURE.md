@@ -81,7 +81,7 @@ POST /api/sources/import
     → handleImportManga()       enrich metadata via getSources().listing().manga(), update manga + translations
     → queue("sync-chapters")
       → handleSyncChapters()    diff remote chapters, insert new ones as Pending
-      → admitDownloadWave()     at most 10 Processing per Manga / 3 per Source;
+      → admitDownloadWave()     at most 10 Processing per Manga / 6 per Source;
                                 skip Sources in cooldown so other Sources fill the wave;
                                 if the wave is only a cooled Source, send with delaySeconds
         → queue("download-pages")
