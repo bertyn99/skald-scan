@@ -5,7 +5,7 @@
   },
   "steps": {
     "install": {
-      "commands": ["pnpm install --frozen-lockfile"]
+      "commands": ["pnpm install --frozen-lockfile --filter ingest..."]
     },
     "build": {
       "commands": ["pnpm --filter @skald-scan/shared build"]
