@@ -37,6 +37,42 @@ import { syncRangeBodySchema } from '../../../schemas/body'
 
 type ExistingChapter = ExistingChapterRow
 
+type SourceChapterRef = {
+  id: string
+  title: string | null
+  chapterNumber: number
+  language: string
+  pagesCount: number
+  isUnavailable: boolean
+  scanlatorId: string | null
+  volume: null
+  externalUrl: null
+}
+
+function hasLocalProvenance(row: ExistingChapter, sourceId: string): boolean {
+  return row.sourceId === sourceId
+    && typeof row.sourceChapterId === 'string'
+    && row.sourceChapterId.length > 0
+}
+
+function canSkipRemoteListing(rows: ExistingChapter[], sourceId: string): boolean {
+  return rows.length > 0 && rows.every(row => hasLocalProvenance(row, sourceId))
+}
+
+function sourceChapterFromExisting(row: ExistingChapter): SourceChapterRef {
+  return {
+    id: row.sourceChapterId as string,
+    title: null,
+    chapterNumber: row.chapterNumber,
+    language: row.language ?? 'en',
+    pagesCount: row.pagesCount ?? 0,
+    isUnavailable: false,
+    scanlatorId: null,
+    volume: null,
+    externalUrl: null
+  }
+}
+
 function occupantOf(existing: ExistingChapter, pageRowCount?: number) {
   return {
     id: existing.id,
@@ -100,14 +136,9 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, statusMessage: 'Source not linked to this manga' })
   }
 
-  const chaptersResult = await getSources().listing({
-    sourceId,
-    listingId: sourceRow.sourceMangaId
-  }).chapters(language ? { language } : undefined)
-
   type WorkItem = {
     existing: ExistingChapter | null
-    sourceChapter: (typeof chaptersResult.data)[number]
+    sourceChapter: SourceChapterRef
   }
 
   const workItems: WorkItem[] = []
@@ -117,59 +148,17 @@ export default defineEventHandler(async (event) => {
     reason: string
   }> = []
 
-  if (selectedChapterIds && selectedChapterIds.length > 0) {
-    const selectedRows = await listExistingChaptersByIds(db, mangaId, selectedChapterIds)
+  async function listRemoteChapters(): Promise<SourceChapterRef[]> {
+    const chaptersResult = await getSources().listing({
+      sourceId,
+      listingId: sourceRow.sourceMangaId
+    }).chapters(language ? { language } : undefined)
+    return chaptersResult.data
+  }
 
-    if (selectedRows.length === 0) {
-      throw createError({ statusCode: 404, statusMessage: 'No selected chapters found for this manga' })
-    }
-
-    const availableSource = chaptersResult.data.filter(ch => !ch.isUnavailable)
-
-    for (const row of selectedRows) {
-      const sameNumber = availableSource.filter(ch => ch.chapterNumber === row.chapterNumber)
-      const lang = (row.language ?? 'en').toLowerCase()
-      const preferred = sameNumber.find(ch => (ch.language ?? 'en').toLowerCase() === lang)
-        ?? sameNumber[0]
-
-      if (!preferred) {
-        skipped.push({
-          chapterNumber: row.chapterNumber,
-          sourceChapterId: '',
-          reason: 'No matching chapter on selected source'
-        })
-        continue
-      }
-
-      workItems.push({ existing: row, sourceChapter: preferred })
-    }
-  } else {
-    const selectedSet = selectedNumbers ? new Set(selectedNumbers) : null
-    const rangeChapters = selectPreferredSourceChaptersBySlot(
-      chaptersResult.data.filter((ch) => {
-        if (ch.isUnavailable) return false
-        if (language && (ch.language ?? 'en').toLowerCase() !== language) return false
-        if (selectedSet) return selectedSet.has(ch.chapterNumber)
-        return ch.chapterNumber >= fromChapter && ch.chapterNumber <= toChapter
-      })
-    )
-
-    if (rangeChapters.length > 50) {
-      throw createError({ statusCode: 400, statusMessage: 'Range too large: max 50 chapters per sync' })
-    }
-
-    fromChapter = rangeChapters.length
-      ? Math.min(...rangeChapters.map(ch => ch.chapterNumber))
-      : fromChapter
-    toChapter = rangeChapters.length
-      ? Math.max(...rangeChapters.map(ch => ch.chapterNumber))
-      : toChapter
-
-    const existingChapters = await listExistingChaptersInRange(db, mangaId, fromChapter, toChapter)
-
-    // Prefer Available rows for a number+lang; otherwise the first Processing/etc.
+  function existingBySlot(rows: ExistingChapter[]): Map<string, ExistingChapter> {
     const existingByKey = new Map<string, ExistingChapter>()
-    for (const row of existingChapters) {
+    for (const row of rows) {
       const key = chapterSlotKey(row.chapterNumber, row.language)
       const current = existingByKey.get(key)
       if (!current) {
@@ -180,13 +169,83 @@ export default defineEventHandler(async (event) => {
         existingByKey.set(key, row)
       }
     }
+    return existingByKey
+  }
 
-    for (const sourceChapter of rangeChapters) {
-      const key = chapterSlotKey(sourceChapter.chapterNumber, sourceChapter.language)
-      workItems.push({
-        existing: existingByKey.get(key) ?? null,
-        sourceChapter
-      })
+  if (selectedChapterIds && selectedChapterIds.length > 0) {
+    const selectedRows = await listExistingChaptersByIds(db, mangaId, selectedChapterIds)
+
+    if (selectedRows.length === 0) {
+      throw createError({ statusCode: 404, statusMessage: 'No selected chapters found for this manga' })
+    }
+
+    if (canSkipRemoteListing(selectedRows, sourceId)) {
+      for (const row of selectedRows) {
+        workItems.push({ existing: row, sourceChapter: sourceChapterFromExisting(row) })
+      }
+    } else {
+      const availableSource = (await listRemoteChapters()).filter(ch => !ch.isUnavailable)
+
+      for (const row of selectedRows) {
+        const sameNumber = availableSource.filter(ch => ch.chapterNumber === row.chapterNumber)
+        const lang = (row.language ?? 'en').toLowerCase()
+        const preferred = sameNumber.find(ch => (ch.language ?? 'en').toLowerCase() === lang)
+          ?? sameNumber[0]
+
+        if (!preferred) {
+          skipped.push({
+            chapterNumber: row.chapterNumber,
+            sourceChapterId: '',
+            reason: 'No matching chapter on selected source'
+          })
+          continue
+        }
+
+        workItems.push({ existing: row, sourceChapter: preferred })
+      }
+    }
+  } else {
+    const selectedSet = selectedNumbers ? new Set(selectedNumbers) : null
+    const existingChapters = await listExistingChaptersInRange(
+      db,
+      mangaId,
+      fromChapter,
+      toChapter,
+      language
+    )
+    const localRows = selectedSet
+      ? existingChapters.filter(row => selectedSet.has(row.chapterNumber))
+      : existingChapters
+
+    if (canSkipRemoteListing(localRows, sourceId)) {
+      if (localRows.length > 50) {
+        throw createError({ statusCode: 400, statusMessage: 'Range too large: max 50 chapters per sync' })
+      }
+      for (const row of localRows) {
+        workItems.push({ existing: row, sourceChapter: sourceChapterFromExisting(row) })
+      }
+    } else {
+      const rangeChapters = selectPreferredSourceChaptersBySlot(
+        (await listRemoteChapters()).filter((ch) => {
+          if (ch.isUnavailable) return false
+          if (language && (ch.language ?? 'en').toLowerCase() !== language) return false
+          if (selectedSet) return selectedSet.has(ch.chapterNumber)
+          return ch.chapterNumber >= fromChapter && ch.chapterNumber <= toChapter
+        })
+      )
+
+      if (rangeChapters.length > 50) {
+        throw createError({ statusCode: 400, statusMessage: 'Range too large: max 50 chapters per sync' })
+      }
+
+      const existingByKey = existingBySlot(existingChapters)
+      for (const sourceChapter of rangeChapters) {
+        const key = chapterSlotKey(sourceChapter.chapterNumber, sourceChapter.language)
+        workItems.push({
+          existing: existingByKey.get(key) ?? null,
+          sourceChapter
+        })
+      }
     }
   }
 
@@ -198,6 +257,16 @@ export default defineEventHandler(async (event) => {
     cancelledJobs?: string[]
     error?: string
   }> = []
+
+  type PendingWrite = {
+    chapterId: string
+    sourceChapter: SourceChapterRef
+    existing: ExistingChapter | null
+    action: 'updated' | 'created' | 'replaced'
+    cancelledJobs: string[]
+  }
+
+  const pendingWrites: PendingWrite[] = []
 
   for (const { existing, sourceChapter } of workItems) {
     const chapterId = existing?.id ?? crypto.randomUUID()
@@ -244,9 +313,37 @@ export default defineEventHandler(async (event) => {
         if (existing.sourceId !== sourceId) {
           action = 'replaced'
         }
+      }
 
-        await purgeChapterStorage(queueEnv, [chapterId])
+      pendingWrites.push({
+        chapterId,
+        sourceChapter,
+        existing,
+        action,
+        cancelledJobs
+      })
+    } catch (error) {
+      result.push({
+        id: chapterId,
+        chapterNumber: sourceChapter.chapterNumber,
+        sourceId,
+        action,
+        error: error instanceof Error ? error.message : String(error)
+      })
+    }
+  }
 
+  const idsToPurge = pendingWrites
+    .filter(row => row.existing)
+    .map(row => row.chapterId)
+  if (idsToPurge.length > 0) {
+    await purgeChapterStorage(queueEnv, idsToPurge)
+  }
+
+  for (const pending of pendingWrites) {
+    const { chapterId, sourceChapter, existing, action, cancelledJobs } = pending
+    try {
+      if (existing) {
         try {
           await updateChapterById(db, chapterId, {
             sourceId,

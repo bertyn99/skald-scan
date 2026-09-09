@@ -187,6 +187,67 @@ describe('POST /api/manga/:mangaId/sync-range', () => {
   beforeEach(() => {
     mockAdmitDownloadWave.mockClear()
     mockAdmitDownloadWave.mockResolvedValue({ dispatched: 1, failures: [] })
+    mockGetMangaChapters.mockClear()
+    mockGetMangaChapters.mockImplementation(async () => ({
+      data: [...mockSourceChapters],
+      total: mockSourceChapters.length
+    }))
+  })
+
+  it('redownloads a range from local provenance without listing every remote chapter', async () => {
+    const queue = createMockQueue()
+    const downloadQueue = createMockQueue()
+    const db = createMockD1([
+      { firstResult: { id: 'manga-1' } },
+      { firstResult: { id: 'src-1', source_manga_id: 'mh-one-piece' } },
+      {
+        allResult: {
+          results: [
+            {
+              id: 'ch-1',
+              chapter_number: 1,
+              language: 'en',
+              status: 'available',
+              source_id: 'mangahere',
+              source_chapter_id: 'one-piece/c001',
+              pages_count: 20
+            },
+            {
+              id: 'ch-2',
+              chapter_number: 2,
+              language: 'en',
+              status: 'available',
+              source_id: 'mangahere',
+              source_chapter_id: 'one-piece/c002',
+              pages_count: 18
+            }
+          ]
+        }
+      },
+      { allResult: { results: [] } },
+      { runResult: { success: true } },
+      { runResult: { success: true } },
+      { runResult: { success: true } }
+    ])
+    const event = createAdminEvent({
+      env: { DB: db, STORAGE: createMockR2(), SYNC_QUEUE: queue, SYNC_DOWNLOAD_QUEUE: downloadQueue },
+      params: { mangaId: 'manga-1' },
+      body: { sourceId: 'mangahere', fromChapter: 1, toChapter: 10, language: 'en' }
+    })
+
+    const result = await syncRangeHandler(event)
+
+    expect(mockGetMangaChapters).not.toHaveBeenCalled()
+    expect(result.queued).toBe(2)
+    expect(result.chapters).toEqual([
+      expect.objectContaining({ id: 'ch-1', chapterNumber: 1, action: 'updated' }),
+      expect.objectContaining({ id: 'ch-2', chapterNumber: 2, action: 'updated' })
+    ])
+    expect(mockAdmitDownloadWave).toHaveBeenCalledWith(
+      expect.anything(),
+      'manga-1',
+      { priorityChapterIds: ['ch-1', 'ch-2'] }
+    )
   })
 
   it('creates new chapters and updates existing ones within the range', async () => {
@@ -292,7 +353,6 @@ describe('POST /api/manga/:mangaId/sync-range', () => {
           })
         }
       },
-      { firstResult: null }, // readJobMetadata before cancel
       { runResult: { success: true } }, // cancelQueueJob update
       { allResult: { results: [] } }, // purge pages select
       { runResult: { success: true } }, // purge delete
@@ -543,7 +603,8 @@ describe('POST /api/manga/:mangaId/sync-range', () => {
 
     const db = createMockD1([
       { firstResult: { id: 'manga-1' } },
-      { firstResult: { id: 'src-1', source_manga_id: 'md-123' } }
+      { firstResult: { id: 'src-1', source_manga_id: 'md-123' } },
+      { allResult: { results: [] } }
     ])
     const event = createAdminEvent({
       env: { DB: db },

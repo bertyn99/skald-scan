@@ -517,7 +517,7 @@ export async function countStuckProcessingChapters(
 }
 
 export type ExistingChapterRow = Pick<Chapter,
-  'id' | 'chapterNumber' | 'language' | 'status' | 'sourceId' | 'pagesCount'
+  'id' | 'chapterNumber' | 'language' | 'status' | 'sourceId' | 'sourceChapterId' | 'pagesCount'
 >
 
 const existingChapterColumns = {
@@ -526,6 +526,7 @@ const existingChapterColumns = {
   language: chapters.language,
   status: chapters.status,
   sourceId: chapters.sourceId,
+  sourceChapterId: chapters.sourceChapterId,
   pagesCount: chapters.pagesCount
 }
 
@@ -548,13 +549,15 @@ export async function listExistingChaptersInRange(
   db: DrizzleD1Database,
   mangaId: string,
   fromChapter: number,
-  toChapter: number
+  toChapter: number,
+  language?: string | null
 ): Promise<ExistingChapterRow[]> {
   return db.select(existingChapterColumns)
     .from(chapters)
     .where(and(
       eq(chapters.mangaId, mangaId),
-      between(chapters.chapterNumber, fromChapter, toChapter)
+      between(chapters.chapterNumber, fromChapter, toChapter),
+      language ? eq(chapters.language, language) : undefined
     ))
     .all()
 }

@@ -262,7 +262,7 @@ export async function admitDownloadWave(
   await reclaimStuckProcessingChapters({
     DB: env.DB,
     ...(env.STORAGE ? { STORAGE: env.STORAGE } : {})
-  })
+  }, Date.now(), mangaId ? { mangaId } : undefined)
 
   const db = useDrizzle(env.DB)
   const failures: Array<{ chapterId: string, error: string }> = []

@@ -16,6 +16,9 @@ export const processedJobs = sqliteTable('processed_jobs', {
     ]
   }).notNull(),
   metadata: text('metadata'), // JSON string
+  // Denormalized from metadata.chapterId so findJobsForChapter / reclaim can
+  // use an index instead of json_extract on every admit and sync-range.
+  chapterId: text('chapter_id'),
   // H1 fix: timestamp set by claimQueueJob so stuck 'processing' rows
   // can be reclaimed after STUCK_CUTOFF_MS (default 15 min).
   claimedAt: integer('claimed_at', { mode: 'timestamp_ms' })
@@ -25,6 +28,7 @@ export const processedJobs = sqliteTable('processed_jobs', {
     // Composite with status so the planner can filter+scan in one pass.
     index('processed_jobs_claim_idx').on(table.claimedAt, table.status),
     // Admin jobs page + pruneProcessedJobs: WHERE status = ? ORDER BY processed_at DESC.
-    index('processed_jobs_status_processed_idx').on(table.status, table.processedAt)
+    index('processed_jobs_status_processed_idx').on(table.status, table.processedAt),
+    index('processed_jobs_chapter_status_idx').on(table.chapterId, table.status)
   ]
   )

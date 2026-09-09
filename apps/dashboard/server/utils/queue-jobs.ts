@@ -1,5 +1,5 @@
 import { processedJobs, ProcessedJobStatus } from '@skald-scan/shared'
-import { and, desc, eq, inArray, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray } from 'drizzle-orm'
 import { formatJobError } from './format-job-error'
 import { buildJobClaimMetadata, parseJobMetadata, type ParsedJobMetadata } from './parse-job-metadata'
 import { type D1Binding, useDrizzle } from './drizzle'
@@ -49,8 +49,6 @@ export async function findJobsForChapter(
   retryAfterSeconds?: number
 }>> {
   const db = useDrizzle(database)
-  // Query by chapterId in JSON metadata — do not scan a global newest-N window
-  // (that misses active jobs under load and breaks coalesce / reclaim / sync-range).
   const rows = await db.select({
     jobId: processedJobs.jobId,
     claimedAt: processedJobs.claimedAt,
@@ -61,7 +59,7 @@ export async function findJobsForChapter(
     .from(processedJobs)
     .where(and(
       inArray(processedJobs.status, statuses),
-      sql`json_extract(${processedJobs.metadata}, '$.chapterId') = ${chapterId}`
+      eq(processedJobs.chapterId, chapterId)
     ))
     .orderBy(desc(processedJobs.claimedAt))
     .all()
@@ -147,18 +145,19 @@ export const claimQueueJob = async (
   const claimMetadata = context ? buildJobClaimMetadata(context) : null
   const result = await database
     .prepare(
-      `INSERT INTO processed_jobs (job_id, processed_at, claimed_at, status, metadata)
-       VALUES (?1, ?2, ?2, 'processing', ?4)
+      `INSERT INTO processed_jobs (job_id, processed_at, claimed_at, status, metadata, chapter_id)
+       VALUES (?1, ?2, ?2, 'processing', ?4, ?5)
        ON CONFLICT (job_id) DO UPDATE
          SET processed_at = ?2,
              claimed_at = ?2,
              status = 'processing',
-             metadata = ?4
+             metadata = ?4,
+             chapter_id = ?5
          WHERE processed_jobs.status = 'failed'
             OR (processed_jobs.status = 'processing' AND processed_jobs.claimed_at < ?3)
        RETURNING job_id`
     )
-    .bind(jobId, now, cutoff, claimMetadata)
+    .bind(jobId, now, cutoff, claimMetadata, context?.chapterId ?? null)
     .first<{ job_id: string }>()
 
   return result?.job_id === jobId
@@ -264,7 +263,14 @@ export const cancelQueueJob = async (
   }
 
   const metadata = parseJobMetadata(row.metadata, ProcessedJobStatus.Processing)
-  const existing = await readJobMetadata(database, jobId)
+  let existing: Record<string, unknown> = {}
+  if (row.metadata) {
+    try {
+      existing = JSON.parse(row.metadata) as Record<string, unknown>
+    } catch {
+      existing = {}
+    }
+  }
   await db.update(processedJobs)
     .set({
       status: ProcessedJobStatus.Cancelled,

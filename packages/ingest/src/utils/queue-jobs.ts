@@ -49,8 +49,6 @@ export async function findJobsForChapter(
   retryAfterSeconds?: number
 }>> {
   const db = useDrizzle(database)
-  // Query by chapterId in JSON metadata — do not scan a global newest-N window
-  // (that misses active jobs under load and breaks coalesce / reclaim / sync-range).
   const rows = await db.select({
     jobId: processedJobs.jobId,
     claimedAt: processedJobs.claimedAt,
@@ -61,7 +59,7 @@ export async function findJobsForChapter(
     .from(processedJobs)
     .where(and(
       inArray(processedJobs.status, statuses),
-      sql`json_extract(${processedJobs.metadata}, '$.chapterId') = ${chapterId}`
+      eq(processedJobs.chapterId, chapterId)
     ))
     .orderBy(desc(processedJobs.claimedAt))
     .all()
@@ -146,14 +144,16 @@ export const claimQueueJob = async (
   const cutoff = now - STUCK_CUTOFF_MS
   const claimMetadata = context ? buildJobClaimMetadata(context) : null
   const db = useDrizzle(database)
+  const chapterId = context?.chapterId ?? null
   const rows = await db.values(sql`
-    INSERT INTO processed_jobs (job_id, processed_at, claimed_at, status, metadata)
-    VALUES (${jobId}, ${now}, ${now}, 'processing', ${claimMetadata})
+    INSERT INTO processed_jobs (job_id, processed_at, claimed_at, status, metadata, chapter_id)
+    VALUES (${jobId}, ${now}, ${now}, 'processing', ${claimMetadata}, ${chapterId})
     ON CONFLICT (job_id) DO UPDATE
       SET processed_at = ${now},
           claimed_at = ${now},
           status = 'processing',
-          metadata = ${claimMetadata}
+          metadata = ${claimMetadata},
+          chapter_id = ${chapterId}
       WHERE processed_jobs.status = 'failed'
          OR (processed_jobs.status = 'processing' AND processed_jobs.claimed_at < ${cutoff})
     RETURNING job_id
@@ -262,7 +262,14 @@ export const cancelQueueJob = async (
   }
 
   const metadata = parseJobMetadata(row.metadata, ProcessedJobStatus.Processing)
-  const existing = await readJobMetadata(database, jobId)
+  let existing: Record<string, unknown> = {}
+  if (row.metadata) {
+    try {
+      existing = JSON.parse(row.metadata) as Record<string, unknown>
+    } catch {
+      existing = {}
+    }
+  }
   await db.update(processedJobs)
     .set({
       status: ProcessedJobStatus.Cancelled,

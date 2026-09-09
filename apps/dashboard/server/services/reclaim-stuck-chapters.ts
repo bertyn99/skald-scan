@@ -46,13 +46,14 @@ export type ReclaimStuckProcessingResult = {
  */
 export async function reclaimStuckProcessingChapters(
   env: { DB: D1Binding, STORAGE?: StorageBucketBinding },
-  now = Date.now()
+  now = Date.now(),
+  options?: { mangaId?: string }
 ): Promise<ReclaimStuckProcessingResult> {
   const scannedIds = new Set<string>()
   const reclaimedIds: string[] = []
 
   for (let pass = 0; pass < MAX_RECLAIM_PASSES; pass++) {
-    const batch = await reclaimStuckProcessingBatch(env, now)
+    const batch = await reclaimStuckProcessingBatch(env, now, options?.mangaId)
     if (batch.scannedIds.length === 0) {
       break
     }
@@ -84,7 +85,8 @@ export async function reclaimStuckProcessingChapters(
 
 async function reclaimStuckProcessingBatch(
   env: { DB: D1Binding, STORAGE?: StorageBucketBinding },
-  now: number
+  now: number,
+  mangaId?: string
 ): Promise<{ scannedIds: string[], chapterIds: string[] }> {
   const db = useDrizzle(env.DB)
   const cutoff = new Date(now - STUCK_JOB_CUTOFF_MS)
@@ -98,12 +100,13 @@ async function reclaimStuckProcessingBatch(
     .where(and(
       isNull(manga.deletedAt),
       eq(chapters.status, ChapterStatus.Processing),
+      mangaId ? eq(chapters.mangaId, mangaId) : undefined,
       or(
         lt(chapters.updatedAt, cutoff),
         // Job already terminal — do not wait for the 15m updatedAt cutoff.
         sql`exists (
           select 1 from processed_jobs
-          where json_extract(processed_jobs.metadata, '$.chapterId') = ${chapters.id}
+          where processed_jobs.chapter_id = ${chapters.id}
             and processed_jobs.status in ('failed', 'cancelled')
             and processed_jobs.processed_at >= ${chapters.updatedAt}
         )`

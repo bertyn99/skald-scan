@@ -137,7 +137,15 @@ export const chapters = sqliteTable(
     index('chapters_published_idx').on(table.mangaId, table.published, table.sortOrder),
     // chapters/index.get.ts: WHERE manga_id = ? AND language = ? ORDER BY chapter_number.
     index('chapters_manga_lang_num_idx').on(table.mangaId, table.language, table.chapterNumber),
-    index('chapters_pending_admit_idx').on(table.status, table.nextAttemptAt)
+    index('chapters_pending_admit_idx').on(table.status, table.nextAttemptAt),
+    index('chapters_manga_num_idx').on(table.mangaId, table.chapterNumber),
+    index('chapters_manga_status_updated_idx').on(table.mangaId, table.status, table.updatedAt),
+    index('chapters_manga_pending_admit_idx').on(
+      table.mangaId,
+      table.status,
+      table.nextAttemptAt,
+      table.chapterNumber
+    )
   ]
 )
 
