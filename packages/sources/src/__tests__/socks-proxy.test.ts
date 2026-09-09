@@ -3,7 +3,9 @@ import {
   createSocksRoutedFetch,
   DEFAULT_SOCKS_PROXY_HOSTS,
   hostnameUsesSocksProxy,
-  resolveFetchFromEnv
+  normalizeSocksProxyUrl,
+  resolveFetchFromEnv,
+  resolveSocksProxyUrl
 } from '../socks-proxy'
 
 function createRecordingFetch(label: string): typeof fetch {
@@ -37,6 +39,50 @@ describe('createSocksRoutedFetch', () => {
     expect(await md.text()).toBe('direct')
     expect(proxied).toHaveBeenCalledTimes(1)
     expect(direct).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('normalizeSocksProxyUrl', () => {
+  it('upgrades socks5 to socks5h for remote DNS', () => {
+    expect(normalizeSocksProxyUrl('socks5://user:pass@proxy.test:1080'))
+      .toBe('socks5h://user:pass@proxy.test:1080')
+  })
+
+  it('fixes socks5 URLs missing // after the scheme', () => {
+    expect(normalizeSocksProxyUrl('socks5:user:pass@stockholm.se.socks.nordhold.net:1080'))
+      .toBe('socks5h://user:pass@stockholm.se.socks.nordhold.net:1080')
+  })
+})
+
+describe('resolveSocksProxyUrl', () => {
+  it('builds URL from discrete env vars with encoding', () => {
+    expect(resolveSocksProxyUrl({
+      SOURCE_SOCKS_PROXY_HOST: 'stockholm.se.socks.nordhold.net',
+      SOURCE_SOCKS_PROXY_PORT: '1080',
+      SOURCE_SOCKS_PROXY_USER: 'svc user',
+      SOURCE_SOCKS_PROXY_PASSWORD: 'p@ss'
+    })).toBe('socks5h://svc%20user:p%40ss@stockholm.se.socks.nordhold.net:1080')
+  })
+})
+
+describe('createSocksRoutedFetch with Request input', () => {
+  it('routes Request objects through the proxied fetch', async () => {
+    const direct = createRecordingFetch('direct')
+    const proxied = vi.fn(async () => new Response('proxied', { status: 200 })) as typeof fetch
+
+    const fetch = createSocksRoutedFetch({
+      proxyUrl: 'socks5h://user:pass@proxy.test:1080',
+      hostnames: ['weebcentral.com'],
+      baseFetch: direct,
+      createProxiedFetch: () => proxied
+    })
+
+    const request = new Request('https://weebcentral.com/chapters/abc/images')
+    const response = await fetch(request)
+    expect(await response.text()).toBe('proxied')
+    expect(proxied).toHaveBeenCalledTimes(1)
+    const [url] = proxied.mock.calls[0]!
+    expect(url).toBe('https://weebcentral.com/chapters/abc/images')
   })
 })
 

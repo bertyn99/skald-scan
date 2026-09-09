@@ -1,7 +1,11 @@
 export {
   createSocksRoutedFetch,
   DEFAULT_SOCKS_PROXY_HOSTS,
+  describeSocksProxyUrl,
+  getSocksProxyStatus,
   hostnameUsesSocksProxy,
-  resolveFetchFromEnv
+  normalizeSocksProxyUrl,
+  resolveFetchFromEnv,
+  resolveSocksProxyUrl
 } from './socks-proxy'
-export type { SocksRoutedFetchOptions } from './socks-proxy'
+export type { SocksProxyStatus, SocksRoutedFetchOptions } from './socks-proxy'

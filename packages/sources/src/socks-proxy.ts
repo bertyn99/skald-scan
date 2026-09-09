@@ -1,5 +1,78 @@
 import { asFreeFetch } from './http'
 
+function toFetchUrl(input: RequestInfo | URL): string {
+  if (typeof input === 'string') return input
+  if (input instanceof URL) return input.href
+  return input.url
+}
+
+function mergeRequestInit(input: RequestInfo | URL, init?: RequestInit): RequestInit {
+  const merged: RequestInit = { ...init }
+  if (input instanceof Request) {
+    if (!merged.method) merged.method = input.method
+    if (!merged.headers) merged.headers = input.headers
+    if (!merged.signal) merged.signal = input.signal
+    if (!merged.redirect) merged.redirect = input.redirect
+  }
+  return merged
+}
+
+/**
+ * Normalize a SOCKS URL for Nord-style proxies. Uses `socks5h` so hostnames
+ * resolve on the proxy (required for many HTTPS targets through SOCKS).
+ */
+export function normalizeSocksProxyUrl(url: string): string {
+  let trimmed = url.trim()
+  // Coolify users often paste `socks5:user:pass@host:1080` (missing `//`).
+  if (/^socks5h?:[^/]/i.test(trimmed)) {
+    trimmed = trimmed.replace(/^socks5h?:/i, (scheme) => `${scheme}//`)
+  }
+  if (/^socks5h:\/\//i.test(trimmed)) return trimmed
+  if (/^socks5:\/\//i.test(trimmed)) {
+    return trimmed.replace(/^socks5:\/\//i, 'socks5h://')
+  }
+  if (/^socks:\/\//i.test(trimmed)) {
+    return trimmed.replace(/^socks:\/\//i, 'socks5h://')
+  }
+  return `socks5h://${trimmed}`
+}
+
+/**
+ * Build a SOCKS URL from `SOURCE_SOCKS_PROXY_URL` or discrete host/user/pass env vars.
+ */
+export function resolveSocksProxyUrl(
+  env: Record<string, string | undefined>
+): string | undefined {
+  const direct = env.SOURCE_SOCKS_PROXY_URL?.trim()
+  if (direct) return normalizeSocksProxyUrl(direct)
+
+  const host = env.SOURCE_SOCKS_PROXY_HOST?.trim()
+  if (!host) return undefined
+
+  const port = env.SOURCE_SOCKS_PROXY_PORT?.trim() || '1080'
+  const user = env.SOURCE_SOCKS_PROXY_USER?.trim()
+  const password = env.SOURCE_SOCKS_PROXY_PASSWORD?.trim()
+  if (!user || !password) {
+    console.warn(
+      '[sources] SOURCE_SOCKS_PROXY_HOST is set but SOURCE_SOCKS_PROXY_USER/PASSWORD are missing'
+    )
+    return undefined
+  }
+
+  return `socks5h://${encodeURIComponent(user)}:${encodeURIComponent(password)}@${host}:${port}`
+}
+
+/** Redacted proxy endpoint for logs (no credentials). */
+export function describeSocksProxyUrl(url: string): string {
+  try {
+    const parsed = new URL(url)
+    const port = parsed.port || '1080'
+    return `${parsed.protocol}//${parsed.hostname}:${port}`
+  } catch {
+    return 'invalid-socks-url'
+  }
+}
+
 /** Hostnames routed through SOCKS when {@link resolveFetchFromEnv} is used. */
 export const DEFAULT_SOCKS_PROXY_HOSTS = [
   'weebcentral.com',
@@ -76,26 +149,31 @@ export function createSocksRoutedFetch(options: SocksRoutedFetchOptions): typeof
       return base(input, init)
     }
 
+    const requestInit = mergeRequestInit(input, init)
+    const requestUrl = toFetchUrl(input)
+
     if (hostnameUsesSocksProxy(hostname, hostnames)) {
       const proxied = await getProxiedFetch()
-      return proxied(input, init)
+      return proxied(requestUrl, requestInit)
     }
-    return base(input, init)
+    return base(requestUrl, requestInit)
   })
 }
 
 async function createNodeSocksFetch(
   proxyUrl: string,
-  baseFetch: typeof fetch
+  _baseFetch: typeof fetch
 ): Promise<typeof fetch> {
+  const { fetch: undiciFetch } = await import('undici')
   const { SocksProxyAgent } = await import('socks-proxy-agent')
   const agent = new SocksProxyAgent(proxyUrl)
   return asFreeFetch((input: RequestInfo | URL, init?: RequestInit) => {
-    return baseFetch(input, {
-      ...init,
-      // Node 22 fetch (undici) accepts `dispatcher` for proxy agents.
+    const url = toFetchUrl(input)
+    const merged = mergeRequestInit(input, init)
+    return undiciFetch(url, {
+      ...merged,
       dispatcher: agent
-    } as RequestInit)
+    } as Parameters<typeof undiciFetch>[1])
   })
 }
 
@@ -108,16 +186,54 @@ export function resolveFetchFromEnv(
     ? process.env
     : {}
 ): typeof fetch | undefined {
-  const proxyUrl = env.SOURCE_SOCKS_PROXY_URL?.trim()
+  const proxyUrl = resolveSocksProxyUrl(env)
   if (!proxyUrl) return undefined
 
   if (typeof process === 'undefined' || !process.versions?.node) {
-    console.warn('[sources] SOURCE_SOCKS_PROXY_URL is set but SOCKS proxy requires Node (Coolify ingest)')
+    console.warn('[sources] SOCKS proxy env is set but SOCKS requires Node (Coolify ingest)')
     return undefined
   }
 
   const hostnames = parseHostList(env.SOURCE_SOCKS_PROXY_HOSTS)
     ?? DEFAULT_SOCKS_PROXY_HOSTS
 
+  console.info(
+    `[sources] SOCKS proxy ${describeSocksProxyUrl(proxyUrl)} → ${hostnames.join(', ')}`
+  )
+
   return createSocksRoutedFetch({ proxyUrl, hostnames })
+}
+
+export type SocksProxyStatus = {
+  enabled: boolean
+  endpoint?: string
+  hostnames?: readonly string[]
+  invalidUrl?: boolean
+}
+
+/** Non-secret SOCKS config for health checks / startup logs. */
+export function getSocksProxyStatus(
+  env: Record<string, string | undefined> = typeof process !== 'undefined'
+    ? process.env
+    : {}
+): SocksProxyStatus {
+  const raw = env.SOURCE_SOCKS_PROXY_URL?.trim()
+    || env.SOURCE_SOCKS_PROXY_HOST?.trim()
+  if (!raw && !env.SOURCE_SOCKS_PROXY_HOST?.trim()) {
+    return { enabled: false }
+  }
+
+  const proxyUrl = resolveSocksProxyUrl(env)
+  if (!proxyUrl) {
+    return { enabled: false, invalidUrl: Boolean(raw) }
+  }
+
+  const hostnames = parseHostList(env.SOURCE_SOCKS_PROXY_HOSTS)
+    ?? DEFAULT_SOCKS_PROXY_HOSTS
+
+  return {
+    enabled: true,
+    endpoint: describeSocksProxyUrl(proxyUrl),
+    hostnames
+  }
 }

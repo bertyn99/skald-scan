@@ -162,6 +162,9 @@ importers:
       '@skald-scan/ingest':
         specifier: workspace:*
         version: link:../../packages/ingest
+      '@skald-scan/sources':
+        specifier: workspace:*
+        version: link:../../packages/sources
       aws4fetch:
         specifier: ^1.0.20
         version: 1.0.20
@@ -382,6 +385,9 @@ importers:
       socks-proxy-agent:
         specifier: ^8.0.5
         version: 8.0.5
+      undici:
+        specifier: ^7.16.0
+        version: 7.24.8
       valibot:
         specifier: ^1.0.0
         version: 1.4.1(typescript@5.9.3)
