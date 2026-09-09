@@ -1,6 +1,7 @@
 import {
   createSources,
   IDENTITY_TRUSTED_SOURCE_IDS,
+  resolveIngestSourceHopFetch,
   SourceError,
   type SourceDescriptor,
   type Sources
@@ -11,10 +12,13 @@ let _sources: Sources | null = null
 /**
  * Isolate singleton for `@skald-scan/sources`.
  * Worker handlers must use this — do not call createSources() in a route.
+ * WeebCentral / FlameComics hop through Coolify ingest when
+ * `INGEST_SOURCE_PROXY_URL` + `INGEST_SOURCE_PROXY_SECRET` are set.
  */
 export function getSources(): Sources {
   if (!_sources) {
-    _sources = createSources()
+    const fetch = resolveIngestSourceHopFetch()
+    _sources = createSources(fetch ? { fetch } : {})
   }
   return _sources
 }

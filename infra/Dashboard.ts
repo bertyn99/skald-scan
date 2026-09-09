@@ -69,6 +69,12 @@ export const Dashboard = Effect.gen(function* () {
       ),
       SEED_ADMIN_NAME: Config.string("SEED_ADMIN_NAME").pipe(
         Config.withDefault("Skald Admin")
+      ),
+      INGEST_SOURCE_PROXY_URL: Config.string("INGEST_SOURCE_PROXY_URL").pipe(
+        Config.withDefault("")
+      ),
+      INGEST_SOURCE_PROXY_SECRET: Config.redacted("INGEST_SOURCE_PROXY_SECRET").pipe(
+        Config.withDefault(Redacted.make(""))
       )
     }
   })

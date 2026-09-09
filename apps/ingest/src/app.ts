@@ -3,20 +3,32 @@ import { evlog, type EvlogVariables } from 'evlog/hono'
 import { Hono } from 'hono'
 import type { ContentfulStatusCode } from 'hono/utils/http-status'
 
+import { INGEST_SOURCE_PROXY_PATH, type IngestSourceProxyRequest } from '@skald-scan/sources'
 import type { SocksProxyStatus } from '@skald-scan/sources/node'
 
 import type { PullLoopState } from './pull-state.ts'
 import type { IngestRuntime } from './runtime.ts'
+import {
+  proxySourceRequest,
+  sourceProxyHostnames,
+  sourceProxySecretsMatch
+} from './source-proxy.ts'
 
 initLogger({
   env: { service: 'skald-scan-ingest' },
   pretty: true
 })
 
+export type IngestSourceProxyOptions = {
+  sourceFetch?: typeof fetch
+  sourceProxySecret?: string
+}
+
 export function createIngestApp(
   runtime: IngestRuntime,
   state: PullLoopState,
-  socks: SocksProxyStatus = { enabled: false }
+  socks: SocksProxyStatus = { enabled: false },
+  proxy: IngestSourceProxyOptions = {}
 ) {
   const app = new Hono<EvlogVariables>()
   app.use(evlog())
@@ -44,8 +56,35 @@ export function createIngestApp(
         ? { endpoint: socks.endpoint, hostnames: socks.hostnames }
         : socks.invalidUrl
           ? { error: 'invalid SOURCE_SOCKS_PROXY_URL' }
-          : null
+          : null,
+      sourceProxy: Boolean(proxy.sourceProxySecret)
     }, ready ? 200 : 503)
+  })
+
+  app.post(INGEST_SOURCE_PROXY_PATH, async (c) => {
+    const expected = proxy.sourceProxySecret?.trim()
+    if (!expected) {
+      return c.json({ message: 'not found' }, 404)
+    }
+
+    const auth = c.req.header('authorization') ?? ''
+    const provided = auth.startsWith('Bearer ') ? auth.slice(7) : ''
+    if (!sourceProxySecretsMatch(expected, provided)) {
+      return c.json({ message: 'unauthorized' }, 401)
+    }
+
+    let body: IngestSourceProxyRequest
+    try {
+      body = await c.req.json<IngestSourceProxyRequest>()
+    } catch {
+      return c.json({ message: 'invalid json' }, 400)
+    }
+    if (!body?.url || typeof body.url !== 'string') {
+      return c.json({ message: 'url required' }, 400)
+    }
+
+    const sourceFetch = proxy.sourceFetch ?? globalThis.fetch
+    return proxySourceRequest(body, sourceFetch, sourceProxyHostnames())
   })
 
   return app

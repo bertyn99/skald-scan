@@ -1,7 +1,7 @@
 import { serve } from '@hono/node-server'
 import { encodeJsquashNode } from '@skald-scan/ingest/encode-node'
-import { getSources } from '@skald-scan/ingest'
-import { getSocksProxyStatus } from '@skald-scan/sources/node'
+import { configureSources, getSources } from '@skald-scan/ingest'
+import { getSocksProxyStatus, resolveFetchFromEnv } from '@skald-scan/sources/node'
 import closeWithGrace from 'close-with-grace'
 
 import { createIngestApp } from './app.ts'
@@ -12,22 +12,34 @@ import { createIngestRuntime } from './runtime.ts'
 
 loadMonorepoEnv()
 
+let socksFetch: typeof fetch | undefined
+try {
+  socksFetch = resolveFetchFromEnv()
+  configureSources(socksFetch ? { fetch: socksFetch } : {})
+} catch (err) {
+  console.error('[ingest] SOCKS proxy failed to start', err)
+  process.exit(1)
+}
+
 const socks = getSocksProxyStatus()
 if (socks.enabled) {
   console.info(
     `[ingest] SOCKS ${socks.endpoint} → ${socks.hostnames?.join(', ')}`
   )
 } else if (socks.invalidUrl) {
-  console.warn('[ingest] SOURCE_SOCKS_PROXY_* is set but the proxy URL is invalid')
+  console.error('[ingest] SOURCE_SOCKS_PROXY_* is set but the proxy URL is invalid')
+  process.exit(1)
 }
 
-// Warm the sources singleton so SOCKS-backed fetch is ready before the first job.
 getSources()
 
 const config = parseIngestRuntimeEnv()
 const runtime = createIngestRuntime(config, fetch, encodeJsquashNode)
 const pullState = createPullState()
-const app = createIngestApp(runtime, pullState, socks)
+const app = createIngestApp(runtime, pullState, socks, {
+  sourceFetch: socksFetch ?? globalThis.fetch,
+  sourceProxySecret: process.env.INGEST_SOURCE_PROXY_SECRET?.trim()
+})
 
 let stopPull: () => Promise<void> = async () => {}
 

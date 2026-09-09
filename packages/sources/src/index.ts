@@ -22,6 +22,18 @@ export type { SourceKind } from './registry'
 export type { EnrichedSearchResult } from './import-search'
 export type { MangaSource } from './interface'
 export { assetHeaders } from './asset-headers'
+export {
+  DEFAULT_SOCKS_PROXY_HOSTS,
+  hostnameUsesSocksProxy,
+  resolveSocksProxyHosts
+} from './socks-hosts'
+export {
+  createIngestSourceHopFetch,
+  INGEST_SOURCE_PROXY_HEADER,
+  INGEST_SOURCE_PROXY_PATH,
+  resolveIngestSourceHopFetch
+} from './socks-hop'
+export type { IngestSourceHopOptions, IngestSourceProxyRequest } from './socks-hop'
 export { SourceError } from './types'
 export type {
   SourceErrorCode,

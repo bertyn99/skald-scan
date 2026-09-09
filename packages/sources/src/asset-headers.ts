@@ -1,4 +1,5 @@
 import { BROWSER_USER_AGENT, SKALD_USER_AGENT } from './http'
+import { hostnameUsesSocksProxy, DEFAULT_SOCKS_PROXY_HOSTS } from './socks-hosts'
 
 const SCRAPER_CDN_HOST_FRAGMENTS = [
   'mangahere',
@@ -6,16 +7,15 @@ const SCRAPER_CDN_HOST_FRAGMENTS = [
   'manganato',
   'chapmanganato',
   'mangareader',
-  'weebcentral',
   'asuracomic',
   'asurascans',
-  'flamecomics',
   'readdetectiveconan',
   'mangapill'
 ] as const
 
 function usesBrowserUserAgent(hostname: string): boolean {
-  return SCRAPER_CDN_HOST_FRAGMENTS.some(fragment => hostname.includes(fragment))
+  return hostnameUsesSocksProxy(hostname, DEFAULT_SOCKS_PROXY_HOSTS)
+    || SCRAPER_CDN_HOST_FRAGMENTS.some(fragment => hostname.includes(fragment))
 }
 
 /** Origin Referer / UA headers for cover and Page image fetches. */
@@ -40,7 +40,7 @@ export function assetHeaders(url: string): Record<string, string> {
       headers.Referer = 'https://mangakakalot.com/'
     } else if (host.includes('mangareader')) {
       headers.Referer = 'https://mangareader.to/'
-    } else if (host.includes('weebcentral')) {
+    } else if (hostnameUsesSocksProxy(host, ['weebcentral.com'])) {
       headers.Referer = 'https://weebcentral.com/'
     } else if (host.includes('readdetectiveconan') || url.includes('/file/mangap/')) {
       headers.Referer = 'https://mangapill.com/'

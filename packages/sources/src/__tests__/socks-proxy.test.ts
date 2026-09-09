@@ -6,6 +6,7 @@ import {
   hostnameUsesSocksProxy,
   normalizeSocksProxyUrl,
   resolveFetchFromEnv,
+  resolveSocksProxyHosts,
   resolveSocksProxyUrl
 } from '../socks-proxy'
 
@@ -14,10 +15,23 @@ function createRecordingFetch(label: string): typeof fetch {
 }
 
 describe('hostnameUsesSocksProxy', () => {
-  it('matches configured hosts case-insensitively', () => {
+  it('matches listed hosts and their subdomains', () => {
     expect(hostnameUsesSocksProxy('WeebCentral.com', DEFAULT_SOCKS_PROXY_HOSTS)).toBe(true)
     expect(hostnameUsesSocksProxy('cdn.flamecomics.xyz', DEFAULT_SOCKS_PROXY_HOSTS)).toBe(true)
+    expect(hostnameUsesSocksProxy('images.weebcentral.com', DEFAULT_SOCKS_PROXY_HOSTS)).toBe(true)
     expect(hostnameUsesSocksProxy('api.mangadex.org', DEFAULT_SOCKS_PROXY_HOSTS)).toBe(false)
+    expect(hostnameUsesSocksProxy('weebcentral.com.evil.test', DEFAULT_SOCKS_PROXY_HOSTS)).toBe(false)
+  })
+})
+
+describe('resolveSocksProxyHosts', () => {
+  it('merges extras onto defaults instead of replacing them', () => {
+    const hosts = resolveSocksProxyHosts({
+      SOURCE_SOCKS_PROXY_HOSTS: 'weebcentral.com,other.example'
+    })
+    expect(hosts).toContain('weebcentral.com')
+    expect(hosts).toContain('flamecomics.xyz')
+    expect(hosts).toContain('other.example')
   })
 })
 
@@ -34,11 +48,13 @@ describe('createSocksRoutedFetch', () => {
     })
 
     const wc = await fetch('https://weebcentral.com/chapters/abc/images')
+    const cdn = await fetch('https://cdn.weebcentral.com/page1.jpg')
     const md = await fetch('https://api.mangadex.org/manga')
 
     expect(await wc.text()).toBe('proxied')
+    expect(await cdn.text()).toBe('proxied')
     expect(await md.text()).toBe('direct')
-    expect(proxied).toHaveBeenCalledTimes(1)
+    expect(proxied).toHaveBeenCalledTimes(2)
     expect(direct).toHaveBeenCalledTimes(1)
   })
 })
@@ -102,6 +118,12 @@ describe('createSocksRoutedFetch with Request input', () => {
 describe('resolveFetchFromEnv', () => {
   it('returns undefined when SOURCE_SOCKS_PROXY_URL is unset', () => {
     expect(resolveFetchFromEnv({})).toBeUndefined()
+  })
+
+  it('throws when HOST is set without credentials', () => {
+    expect(() => resolveFetchFromEnv({
+      SOURCE_SOCKS_PROXY_HOST: 'stockholm.se.socks.nordhold.net'
+    })).toThrow(/incomplete/)
   })
 
   it('returns routed fetch when proxy URL is set on Node', () => {

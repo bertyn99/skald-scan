@@ -3,11 +3,21 @@ import {
   IDENTITY_TRUSTED_SOURCE_IDS,
   SourceError,
   type SourceDescriptor,
-  type Sources
+  type Sources,
+  type SourcesConfig
 } from '@skald-scan/sources'
-import { resolveFetchFromEnv } from '@skald-scan/sources/node'
 
+let _config: SourcesConfig = {}
 let _sources: Sources | null = null
+
+/**
+ * Coolify ingest calls this before `getSources()` to inject SOCKS fetch.
+ * The Cloudflare ingest Worker never calls it — keep `/node` out of this module.
+ */
+export function configureSources(config: SourcesConfig = {}): void {
+  _config = config
+  _sources = null
+}
 
 /**
  * Isolate singleton for `@skald-scan/sources`.
@@ -15,8 +25,7 @@ let _sources: Sources | null = null
  */
 export function getSources(): Sources {
   if (!_sources) {
-    const fetch = resolveFetchFromEnv()
-    _sources = createSources(fetch ? { fetch } : {})
+    _sources = createSources(_config)
   }
   return _sources
 }

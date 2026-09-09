@@ -17,7 +17,7 @@ export {
   log,
   type RequestLogger
 } from './utils/logger.ts'
-export { getSources } from './utils/sources.ts'
+export { configureSources, getSources } from './utils/sources.ts'
 export { failQueueJob } from './utils/storage.ts'
 export type { IngestEnv, IngestQueueMessage } from './utils/storage.ts'
 export {
