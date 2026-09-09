@@ -1,6 +1,5 @@
-import http from 'node:http'
-import https from 'node:https'
-import type { RequestOptions } from 'node:https'
+import { fetch as undiciFetch, Socks5ProxyAgent } from 'undici'
+import type { RequestInit as UndiciRequestInit } from 'undici'
 
 import { asFreeFetch } from './http'
 
@@ -17,13 +16,16 @@ function mergeRequestInit(input: RequestInfo | URL, init?: RequestInit): Request
     if (!merged.headers) merged.headers = input.headers
     if (!merged.signal) merged.signal = input.signal
     if (!merged.redirect) merged.redirect = input.redirect
+    if (merged.body === undefined && input.body) merged.body = input.body
   }
   return merged
 }
 
 /**
- * Normalize a SOCKS URL for Nord-style proxies. Uses `socks5h` so hostnames
- * resolve on the proxy (required for many HTTPS targets through SOCKS).
+ * Normalize a SOCKS URL for undici `Socks5ProxyAgent`.
+ *
+ * The agent only accepts `socks5:` / `socks:` (not `socks5h:`). Remote DNS is
+ * built in — hostnames are sent to the proxy as domain names.
  */
 export function normalizeSocksProxyUrl(url: string): string {
   let trimmed = url.trim()
@@ -31,14 +33,14 @@ export function normalizeSocksProxyUrl(url: string): string {
   if (/^socks5h?:[^/]/i.test(trimmed)) {
     trimmed = trimmed.replace(/^socks5h?:/i, (scheme) => `${scheme}//`)
   }
-  if (/^socks5h:\/\//i.test(trimmed)) return trimmed
-  if (/^socks5:\/\//i.test(trimmed)) {
-    return trimmed.replace(/^socks5:\/\//i, 'socks5h://')
+  if (/^socks5h:\/\//i.test(trimmed)) {
+    return trimmed.replace(/^socks5h:\/\//i, 'socks5://')
   }
+  if (/^socks5:\/\//i.test(trimmed)) return trimmed
   if (/^socks:\/\//i.test(trimmed)) {
-    return trimmed.replace(/^socks:\/\//i, 'socks5h://')
+    return trimmed.replace(/^socks:\/\//i, 'socks5://')
   }
-  return `socks5h://${trimmed}`
+  return `socks5://${trimmed}`
 }
 
 /**
@@ -63,7 +65,7 @@ export function resolveSocksProxyUrl(
     return undefined
   }
 
-  return `socks5h://${encodeURIComponent(user)}:${encodeURIComponent(password)}@${host}:${port}`
+  return `socks5://${encodeURIComponent(user)}:${encodeURIComponent(password)}@${host}:${port}`
 }
 
 /** Redacted proxy endpoint for logs (no credentials). */
@@ -90,9 +92,9 @@ export type SocksRoutedFetchOptions = {
   proxyUrl: string
   /** Lowercase hostnames (exact match) that use the proxy. */
   hostnames: readonly string[]
-  /** Direct fetch for non-matching hosts and as the proxied transport base. */
+  /** Direct fetch for non-matching hosts. */
   baseFetch?: typeof fetch
-  /** Test hook — avoids loading `socks-proxy-agent` in unit tests. */
+  /** Test hook — avoids constructing `Socks5ProxyAgent` in unit tests. */
   createProxiedFetch?: (proxyUrl: string, baseFetch: typeof fetch) => typeof fetch
 }
 
@@ -118,28 +120,25 @@ function parseHostList(raw: string | undefined): readonly string[] | undefined {
 
 /**
  * Build a fetch that sends matching hostnames through SOCKS5 (Node / Coolify).
- * Other hosts use `baseFetch` unchanged.
+ * Other hosts use `baseFetch` unchanged. ofetch keeps using this as its
+ * `fetch` implementation; proxied calls go through undici `Socks5ProxyAgent`.
  */
 export function createSocksRoutedFetch(options: SocksRoutedFetchOptions): typeof fetch {
   const base = asFreeFetch(options.baseFetch ?? globalThis.fetch)
   const hostnames = options.hostnames.map(host => host.toLowerCase())
   let proxiedFetch: typeof fetch | null = null
-  let proxiedFetchPromise: Promise<typeof fetch> | null = null
 
-  const getProxiedFetch = async (): Promise<typeof fetch> => {
+  const getProxiedFetch = (): typeof fetch => {
     if (proxiedFetch) return proxiedFetch
     if (options.createProxiedFetch) {
       proxiedFetch = options.createProxiedFetch(options.proxyUrl, base)
       return proxiedFetch
     }
-    if (!proxiedFetchPromise) {
-      proxiedFetchPromise = createNodeSocksFetch(options.proxyUrl, base)
-    }
-    proxiedFetch = await proxiedFetchPromise
+    proxiedFetch = createUndiciSocksFetch(options.proxyUrl)
     return proxiedFetch
   }
 
-  return asFreeFetch(async (input: RequestInfo | URL, init?: RequestInit) => {
+  return asFreeFetch((input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === 'string'
       ? input
       : input instanceof URL
@@ -153,89 +152,54 @@ export function createSocksRoutedFetch(options: SocksRoutedFetchOptions): typeof
       return base(input, init)
     }
 
+    // undici ignores `dispatcher` when the first argument is a Request.
     const requestInit = mergeRequestInit(input, init)
     const requestUrl = toFetchUrl(input)
 
     if (hostnameUsesSocksProxy(hostname, hostnames)) {
-      const proxied = await getProxiedFetch()
-      return proxied(requestUrl, requestInit)
+      return getProxiedFetch()(requestUrl, requestInit)
     }
     return base(requestUrl, requestInit)
   })
 }
 
-function headersToRecord(headers?: HeadersInit): http.OutgoingHttpHeaders {
-  if (!headers) return {}
+function headersToUndici(headers?: HeadersInit): UndiciRequestInit['headers'] {
+  if (!headers) return undefined
   if (headers instanceof Headers) {
-    const out: http.OutgoingHttpHeaders = {}
+    const out: [string, string][] = []
     headers.forEach((value, key) => {
-      out[key] = value
+      out.push([key, value])
     })
-    return out
-  }
-  if (Array.isArray(headers)) {
-    const out: http.OutgoingHttpHeaders = {}
-    for (const [key, value] of headers) {
-      out[key] = value
-    }
     return out
   }
   return headers
 }
 
-function socksNodeRequest(url: string, init: RequestInit, agent: http.Agent): Promise<Response> {
-  return new Promise((resolve, reject) => {
-    const parsed = new URL(url)
-    const transport = parsed.protocol === 'https:' ? https : http
-    const options: RequestOptions = {
-      method: init.method ?? 'GET',
-      headers: headersToRecord(init.headers),
-      agent
-    }
-
-    const req = transport.request(url, options, (res) => {
-      const chunks: Buffer[] = []
-      res.on('data', (chunk: Buffer) => chunks.push(chunk))
-      res.on('end', () => {
-        const body = Buffer.concat(chunks)
-        resolve(new Response(body, {
-          status: res.statusCode ?? 502,
-          statusText: res.statusMessage ?? '',
-          headers: res.headers as HeadersInit
-        }))
-      })
-      res.on('error', reject)
-    })
-
-    req.on('error', reject)
-
-    const signal = init.signal
-    if (signal) {
-      if (signal.aborted) {
-        req.destroy()
-        reject(signal.reason ?? new Error('Aborted'))
-        return
-      }
-      signal.addEventListener('abort', () => {
-        req.destroy()
-        reject(signal.reason ?? new Error('Aborted'))
-      }, { once: true })
-    }
-
-    req.end()
-  })
+function toUndiciInit(init: RequestInit, dispatcher: Socks5ProxyAgent): UndiciRequestInit {
+  return {
+    method: init.method,
+    headers: headersToUndici(init.headers),
+    body: init.body as UndiciRequestInit['body'],
+    redirect: init.redirect,
+    signal: init.signal ?? undefined,
+    dispatcher
+  }
 }
 
-async function createNodeSocksFetch(
-  proxyUrl: string,
-  _baseFetch: typeof fetch
-): Promise<typeof fetch> {
-  const { SocksProxyAgent } = await import('socks-proxy-agent')
-  const agent = new SocksProxyAgent(proxyUrl)
+/**
+ * ofetch's Node proxy path is `dispatcher` + an undici Dispatcher
+ * (https://github.com/unjs/ofetch#nodejs-proxy).
+ * SOCKS5 is `Socks5ProxyAgent`, not HTTP `ProxyAgent` and not `socks-proxy-agent`.
+ */
+function createUndiciSocksFetch(proxyUrl: string): typeof fetch {
+  const agent = new Socks5ProxyAgent(normalizeSocksProxyUrl(proxyUrl), {
+    connectTimeout: 15_000
+  })
   return asFreeFetch((input: RequestInfo | URL, init?: RequestInit) => {
     const url = toFetchUrl(input)
     const merged = mergeRequestInit(input, init)
-    return socksNodeRequest(url, merged, agent)
+    // Same undici module as Socks5ProxyAgent. Cast: undici Response ≠ DOM Response.
+    return undiciFetch(url, toUndiciInit(merged, agent)) as unknown as Promise<Response>
   })
 }
 

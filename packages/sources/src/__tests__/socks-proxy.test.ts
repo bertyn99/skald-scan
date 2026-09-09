@@ -1,3 +1,4 @@
+import { Socks5ProxyAgent } from 'undici'
 import { describe, expect, it, vi } from 'vitest'
 import {
   createSocksRoutedFetch,
@@ -43,14 +44,24 @@ describe('createSocksRoutedFetch', () => {
 })
 
 describe('normalizeSocksProxyUrl', () => {
-  it('upgrades socks5 to socks5h for remote DNS', () => {
+  it('keeps socks5 URLs for undici Socks5ProxyAgent', () => {
     expect(normalizeSocksProxyUrl('socks5://user:pass@proxy.test:1080'))
-      .toBe('socks5h://user:pass@proxy.test:1080')
+      .toBe('socks5://user:pass@proxy.test:1080')
+  })
+
+  it('rewrites socks5h to socks5 (undici rejects socks5h)', () => {
+    expect(normalizeSocksProxyUrl('socks5h://user:pass@proxy.test:1080'))
+      .toBe('socks5://user:pass@proxy.test:1080')
   })
 
   it('fixes socks5 URLs missing // after the scheme', () => {
     expect(normalizeSocksProxyUrl('socks5:user:pass@stockholm.se.socks.nordhold.net:1080'))
-      .toBe('socks5h://user:pass@stockholm.se.socks.nordhold.net:1080')
+      .toBe('socks5://user:pass@stockholm.se.socks.nordhold.net:1080')
+  })
+
+  it('produces a URL undici Socks5ProxyAgent accepts', () => {
+    const url = normalizeSocksProxyUrl('socks5h://user:pass@proxy.test:1080')
+    expect(() => new Socks5ProxyAgent(url)).not.toThrow()
   })
 })
 
@@ -61,28 +72,30 @@ describe('resolveSocksProxyUrl', () => {
       SOURCE_SOCKS_PROXY_PORT: '1080',
       SOURCE_SOCKS_PROXY_USER: 'svc user',
       SOURCE_SOCKS_PROXY_PASSWORD: 'p@ss'
-    })).toBe('socks5h://svc%20user:p%40ss@stockholm.se.socks.nordhold.net:1080')
+    })).toBe('socks5://svc%20user:p%40ss@stockholm.se.socks.nordhold.net:1080')
   })
 })
 
 describe('createSocksRoutedFetch with Request input', () => {
   it('routes Request objects through the proxied fetch', async () => {
     const direct = createRecordingFetch('direct')
-    const proxied = vi.fn(async () => new Response('proxied', { status: 200 })) as typeof fetch
+    const proxied = vi.fn(async () => new Response('proxied', { status: 200 }))
 
     const fetch = createSocksRoutedFetch({
-      proxyUrl: 'socks5h://user:pass@proxy.test:1080',
+      proxyUrl: 'socks5://user:pass@proxy.test:1080',
       hostnames: ['weebcentral.com'],
       baseFetch: direct,
-      createProxiedFetch: () => proxied
+      createProxiedFetch: () => proxied as unknown as typeof globalThis.fetch
     })
 
     const request = new Request('https://weebcentral.com/chapters/abc/images')
     const response = await fetch(request)
     expect(await response.text()).toBe('proxied')
     expect(proxied).toHaveBeenCalledTimes(1)
-    const [url] = proxied.mock.calls[0]!
-    expect(url).toBe('https://weebcentral.com/chapters/abc/images')
+    expect(proxied).toHaveBeenCalledWith(
+      'https://weebcentral.com/chapters/abc/images',
+      expect.any(Object)
+    )
   })
 })
 

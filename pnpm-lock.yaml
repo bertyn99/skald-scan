@@ -382,9 +382,9 @@ importers:
       ofetch:
         specifier: ^1.4.0
         version: 1.5.1
-      socks-proxy-agent:
-        specifier: ^8.0.5
-        version: 8.0.5
+      undici:
+        specifier: ^7.24.8
+        version: 7.24.8
       valibot:
         specifier: ^1.0.0
         version: 1.4.1(typescript@5.9.3)

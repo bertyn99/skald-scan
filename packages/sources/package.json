@@ -19,7 +19,7 @@
     "graphql-request": "^7.0.0",
     "node-html-parser": "^7.0.0",
     "ofetch": "^1.4.0",
-    "socks-proxy-agent": "^8.0.5",
+    "undici": "^7.24.8",
     "valibot": "^1.0.0"
   },
   "devDependencies": {
