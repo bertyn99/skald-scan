@@ -1,3 +1,7 @@
+import http from 'node:http'
+import https from 'node:https'
+import type { RequestOptions } from 'node:https'
+
 import { asFreeFetch } from './http'
 
 function toFetchUrl(input: RequestInfo | URL): string {
@@ -160,20 +164,78 @@ export function createSocksRoutedFetch(options: SocksRoutedFetchOptions): typeof
   })
 }
 
+function headersToRecord(headers?: HeadersInit): http.OutgoingHttpHeaders {
+  if (!headers) return {}
+  if (headers instanceof Headers) {
+    const out: http.OutgoingHttpHeaders = {}
+    headers.forEach((value, key) => {
+      out[key] = value
+    })
+    return out
+  }
+  if (Array.isArray(headers)) {
+    const out: http.OutgoingHttpHeaders = {}
+    for (const [key, value] of headers) {
+      out[key] = value
+    }
+    return out
+  }
+  return headers
+}
+
+function socksNodeRequest(url: string, init: RequestInit, agent: http.Agent): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    const parsed = new URL(url)
+    const transport = parsed.protocol === 'https:' ? https : http
+    const options: RequestOptions = {
+      method: init.method ?? 'GET',
+      headers: headersToRecord(init.headers),
+      agent
+    }
+
+    const req = transport.request(url, options, (res) => {
+      const chunks: Buffer[] = []
+      res.on('data', (chunk: Buffer) => chunks.push(chunk))
+      res.on('end', () => {
+        const body = Buffer.concat(chunks)
+        resolve(new Response(body, {
+          status: res.statusCode ?? 502,
+          statusText: res.statusMessage ?? '',
+          headers: res.headers as HeadersInit
+        }))
+      })
+      res.on('error', reject)
+    })
+
+    req.on('error', reject)
+
+    const signal = init.signal
+    if (signal) {
+      if (signal.aborted) {
+        req.destroy()
+        reject(signal.reason ?? new Error('Aborted'))
+        return
+      }
+      signal.addEventListener('abort', () => {
+        req.destroy()
+        reject(signal.reason ?? new Error('Aborted'))
+      }, { once: true })
+    }
+
+    req.end()
+  })
+}
+
 async function createNodeSocksFetch(
   proxyUrl: string,
   _baseFetch: typeof fetch
 ): Promise<typeof fetch> {
-  const { fetch: undiciFetch } = await import('undici')
   const { SocksProxyAgent } = await import('socks-proxy-agent')
   const agent = new SocksProxyAgent(proxyUrl)
   return asFreeFetch((input: RequestInfo | URL, init?: RequestInit) => {
     const url = toFetchUrl(input)
     const merged = mergeRequestInit(input, init)
-    return undiciFetch(url, {
-      ...merged,
-      dispatcher: agent
-    } as Parameters<typeof undiciFetch>[1])
+    return socksNodeRequest(url, merged, agent)
   })
 }
 
