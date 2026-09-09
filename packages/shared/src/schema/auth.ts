@@ -12,7 +12,8 @@ export const users = sqliteTable('users', {
   role: text('role').notNull().default(UserRole.Reader),
   imageUrl: text('image_url'),
   // BCP-47-ish code (subset of Language enum). NULL → resolve via Accept-Language or 'en'.
-  // Registered with Better Auth additionalFields in apps/dashboard/server/utils/auth.ts.
+  // Registered with Better Auth additionalFields in apps/dashboard/server/utils/auth.ts
+  // (shared with server/auth.config.ts via createAuthOptions).
   preferredLanguage: text('preferred_language'),
   createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().$defaultFn(now),
   disabled: integer('disabled', { mode: 'boolean' }).notNull().default(false),

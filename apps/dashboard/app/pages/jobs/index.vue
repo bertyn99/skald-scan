@@ -47,7 +47,7 @@
 </template>
 
 <script setup lang="ts">
-definePageMeta({ layout: 'admin', middleware: 'admin' })
+definePageMeta({ layout: 'admin', auth: { user: { role: 'admin' } } })
 
 useHead({ title: 'Jobs — Skald Scan Dashboard' })
 

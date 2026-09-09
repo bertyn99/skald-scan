@@ -11,7 +11,7 @@ import {
 } from '../../utils/storage'
 
 export default defineEventHandler(async (event) => {
-  requireAdminRole(event)
+  await requireAdminRole(event)
 
   const checks: Record<string, 'ok' | 'error'> = {
     db: 'ok',

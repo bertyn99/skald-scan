@@ -2,7 +2,7 @@
 const props = defineProps<{ mangaId: string }>()
 
 const { isLiked, toggleLike } = useEngagement()
-const { loggedIn } = useAuthSession()
+const { loggedIn } = useUserSession()
 const pending = ref(false)
 
 async function onClick() {

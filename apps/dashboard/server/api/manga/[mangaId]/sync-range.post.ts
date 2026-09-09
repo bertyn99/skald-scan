@@ -48,7 +48,7 @@ function occupantOf(existing: ExistingChapter, pageRowCount?: number) {
 }
 
 export default defineEventHandler(async (event) => {
-  requireAdminRole(event)
+  await requireAdminRole(event)
 
   const mangaId = requireEventParam(event, 'mangaId')
   const body = await readValidatedBody(event, syncRangeBodySchema)

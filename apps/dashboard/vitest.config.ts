@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitest/config'
 
 import { wasmAsModulePlugin } from './build/jsquash-wasm.ts'
@@ -10,6 +11,11 @@ import { wasmAsModulePlugin } from './build/jsquash-wasm.ts'
 // tests are rewritten to use `$fetchRaw` instead of manual event fixtures.
 export default defineConfig({
   plugins: [wasmAsModulePlugin()],
+  resolve: {
+    alias: {
+      '#imports': fileURLToPath(new URL('./server/__tests__/mocks/nuxt-imports.ts', import.meta.url))
+    }
+  },
   test: {
     include: ['server/__tests__/**/*.test.ts', 'app/__tests__/**/*.test.ts'],
     environment: 'node',

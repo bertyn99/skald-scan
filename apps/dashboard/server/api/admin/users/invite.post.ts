@@ -13,7 +13,7 @@ type InviteResponse = {
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000
 
 export default defineEventHandler(async (event): Promise<InviteResponse> => {
-  requireAdminRole(event)
+  await requireAdminRole(event)
 
   const { email } = await readValidatedBody(event, inviteUserBodySchema)
 

@@ -269,24 +269,35 @@ export const getCacheFromEvent = (event: H3Event): CacheKvBinding => {
   return env.CACHE
 }
 
-export const requireAuthenticatedSession = (event: H3Event): void => {
-  if (!event.context.authSession?.session) {
-    throw createError({ statusCode: 401, statusMessage: 'Authentication required' })
-  }
-  // Enforce admin-initiated disable immediately, even on existing sessions.
-  // Better Auth's getSession() does not check the custom `disabled` field, so we
-  // gate here to revoke access without waiting for session token expiry.
-  if (event.context.authSession?.user?.disabled) {
+export const requireAuthenticatedSession = async (event: H3Event) => {
+  const session = process.env.VITEST
+    ? readInjectedSession(event)
+    : await requireUserSession(event)
+  if (session.user?.disabled) {
     throw createError({ statusCode: 403, statusMessage: 'Account disabled' })
   }
+  return session
 }
 
-export const requireAdminRole = (event: H3Event): void => {
-  requireAuthenticatedSession(event)
-  const role = event.context.authSession?.user?.role
-  if (role !== 'admin') {
-    throw createError({ statusCode: 403, statusMessage: 'Admin access required' })
+export const requireAdminRole = async (event: H3Event) => {
+  const session = process.env.VITEST
+    ? readInjectedSession(event, { role: 'admin' })
+    : await requireUserSession(event, { user: { role: 'admin' } })
+  if (session.user?.disabled) {
+    throw createError({ statusCode: 403, statusMessage: 'Account disabled' })
   }
+  return session
+}
+
+function readInjectedSession(event: H3Event, match?: { role: 'admin' }) {
+  const session = event.context.authSession
+  if (!session?.session) {
+    throw createError({ statusCode: 401, statusMessage: 'Authentication required' })
+  }
+  if (match?.role && session.user?.role !== match.role) {
+    throw createError({ statusCode: 403, statusMessage: 'Access denied' })
+  }
+  return session
 }
 
 export const isCatalogAdmin = (event: H3Event): boolean => {

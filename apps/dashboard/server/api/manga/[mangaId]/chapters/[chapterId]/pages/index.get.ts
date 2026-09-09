@@ -5,7 +5,7 @@ import { listPagesForChapter } from '../../../../../../queries/pages'
 import { readEventParam, requireAdminRole, useDrizzle } from '../../../../../../utils/storage'
 
 export default defineEventHandler(async (event) => {
-  requireAdminRole(event)
+  await requireAdminRole(event)
 
   const mangaId = readEventParam(event, 'mangaId')
   const chapterId = readEventParam(event, 'chapterId')

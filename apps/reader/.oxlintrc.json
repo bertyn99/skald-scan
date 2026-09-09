@@ -308,6 +308,7 @@
     "whenever": "readonly",
     "canReadChapter": "readonly",
     "useAuthedFetch": "readonly",
+    "useAuthClient": "readonly",
     "useAuthSession": "readonly",
     "useMemberAccess": "readonly",
     "useMemberCatalog": "readonly",

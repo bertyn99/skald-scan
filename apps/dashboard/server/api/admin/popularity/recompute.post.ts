@@ -13,7 +13,7 @@ import {
 import { recomputePopularityBodySchema } from '../../../schemas/body'
 
 export default defineEventHandler(async (event) => {
-  requireAdminRole(event)
+  await requireAdminRole(event)
   const body = await readValidatedBody(event, recomputePopularityBodySchema)
   const db = useDrizzle(event)
 

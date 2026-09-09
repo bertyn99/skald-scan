@@ -114,10 +114,11 @@ import type { FormSubmitEvent } from '@nuxt/ui'
 /** Matches `DEFAULT_SEED_ADMIN.email` in server/seed/credentials.ts (dev hint only). */
 const DEV_SEED_ADMIN_EMAIL = 'admin@skald-scan.test'
 
-definePageMeta({ layout: false, middleware: 'guest' })
+definePageMeta({ layout: false, auth: 'guest' })
 
 const route = useRoute()
-const authClient = useAuthClient()
+const signInEmail = useSignIn('email')
+const { user } = useUserSession()
 const isDev = import.meta.dev
 const seedEmail = DEV_SEED_ADMIN_EMAIL
 
@@ -133,8 +134,8 @@ const formState = reactive<SignInSchema>({
   password: ''
 })
 
-const loading = ref(false)
 const errorMessage = ref('')
+const loading = computed(() => signInEmail.status.value === 'pending')
 
 function resolveAuthErrorMessage(error: unknown): string {
   if (error && typeof error === 'object') {
@@ -153,47 +154,36 @@ function resolveAuthErrorMessage(error: unknown): string {
 }
 
 async function signIn(event: FormSubmitEvent<SignInSchema>) {
-  loading.value = true
   errorMessage.value = ''
 
   const { email, password } = event.data
 
   try {
-    const result = await authClient.signIn.email({
+    await signInEmail.execute({
       email: email.trim(),
       password
+    }, {
+      onSuccess: async () => {
+        if (!user.value) {
+          errorMessage.value = 'Sign-in succeeded but no session was saved. Use the same host as BETTER_AUTH_URL (http://localhost:3000) and allow cookies in your browser.'
+          return
+        }
+
+        if (user.value.role !== 'admin') {
+          await navigateTo('/auth/forbidden')
+          return
+        }
+
+        const redirect = safeInternalPath(route.query.redirect, '/')
+        await navigateTo(redirect)
+      }
     })
 
-    if (result.error) {
-      errorMessage.value = resolveAuthErrorMessage(result.error)
-      return
+    if (signInEmail.error.value) {
+      errorMessage.value = resolveAuthErrorMessage(signInEmail.error.value)
     }
-
-    const { data: session, error: sessionError } = await authClient.getSession()
-
-    if (sessionError) {
-      errorMessage.value = resolveAuthErrorMessage(sessionError)
-      return
-    }
-
-    const role = (session?.user as { role?: string } | undefined)?.role
-
-    if (!session?.user) {
-      errorMessage.value = 'Sign-in succeeded but no session was saved. Use the same host as BETTER_AUTH_URL (http://localhost:3000) and allow cookies in your browser.'
-      return
-    }
-
-    if (role !== 'admin') {
-      await navigateTo('/auth/forbidden')
-      return
-    }
-
-    const redirect = safeInternalPath(route.query.redirect, '/')
-    await navigateTo(redirect)
   } catch (err) {
     errorMessage.value = resolveAuthErrorMessage(err)
-  } finally {
-    loading.value = false
   }
 }
 </script>

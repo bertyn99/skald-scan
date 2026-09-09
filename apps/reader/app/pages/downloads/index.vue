@@ -7,7 +7,7 @@
     />
 
     <UEmpty
-      v-if="!loggedIn"
+      v-if="showGuestCta"
       icon="i-lucide-download"
       title="Save chapters offline"
       description="Sign in to download chapters for offline reading on this device."
@@ -18,7 +18,7 @@
     />
 
     <div
-      v-else-if="pending"
+      v-else-if="!ready || pending"
       class="space-y-6"
     >
       <USkeleton class="h-8 w-48" />
@@ -143,7 +143,9 @@ useSeoMeta({
   robots: 'noindex, nofollow'
 })
 
-const { loggedIn } = useAuthSession()
+const { loggedIn, ready } = useUserSession()
+const { isMember } = useMemberAccess()
+const showGuestCta = computed(() => !loggedIn.value && (ready.value || !isMember.value))
 const { listCachedMangaGroups, removeChapter, clearCache, getCacheSize } = useOfflineCache()
 
 const groups = ref<CachedMangaGroup[]>([])

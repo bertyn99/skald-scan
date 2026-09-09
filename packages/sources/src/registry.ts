@@ -105,7 +105,11 @@ export class MangaSourceRegistry {
   }
 }
 
-type BuiltinFactory = () => MangaSource
+export type BuiltinFactoryContext = {
+  fetch?: typeof fetch
+}
+
+type BuiltinFactory = (ctx: BuiltinFactoryContext) => MangaSource
 
 export interface BuiltinSources {
   factories: ReadonlyArray<{
@@ -116,11 +120,14 @@ export interface BuiltinSources {
   }>
 }
 
-export function createDefaultRegistry(builtins: BuiltinSources): MangaSourceRegistry {
+export function createDefaultRegistry(
+  builtins: BuiltinSources,
+  ctx: BuiltinFactoryContext = {}
+): MangaSourceRegistry {
   const registry = new MangaSourceRegistry()
   for (const { id, kind, defaultLanguages, create } of builtins.factories) {
     try {
-      const source = create()
+      const source = create(ctx)
       registry.register(source, { kind, defaultLanguages })
     } catch (err) {
       console.warn(`[registry] Failed to instantiate source "${id}":`, String(err))

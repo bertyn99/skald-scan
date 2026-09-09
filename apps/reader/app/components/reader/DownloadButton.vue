@@ -50,7 +50,7 @@ const props = withDefaults(defineProps<{
 })
 
 const route = useRoute()
-const { loggedIn } = useAuthSession()
+const { loggedIn } = useUserSession()
 const { cacheChapter, isCached } = useOfflineCache()
 
 const downloading = ref(false)

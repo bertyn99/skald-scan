@@ -1,35 +1,37 @@
-import { createReaderAuthClient } from '../../lib/auth'
-import { dashboardApi } from '~/utils/dashboardApi'
-
+/**
+ * Reader Bearer session glue.
+ *
+ * Pages and components should read session state from `useUserSession()`.
+ * Sign-in/up must store the dashboard Bearer token before `fetchSession()`,
+ * so `useSignIn()` is not used here — its success hook refreshes the session
+ * first, which would call get-session with an empty token.
+ */
 export function useAuthSession() {
-  const config = useRuntimeConfig()
-  const {
-    token,
-    isMember,
-    authHeaders,
-    rememberMember,
-    forgetMember,
-    requireMember
-  } = useMemberAccess()
-
-  const authClient = createReaderAuthClient(config.public.dashboardUrl)
-  const user = ref<{ email: string, name?: string | null, role?: string, preferredLanguage?: string } | null>(null)
+  const { rememberMember, forgetMember, token } = useMemberAccess()
+  const { user, loggedIn, ready, signOut: signOutSession, fetchSession } = useUserSession()
+  const authClient = useAuthClient()
 
   async function signIn(email: string, password: string) {
+    if (!authClient) {
+      return { error: 'Auth client unavailable' }
+    }
     const result = await authClient.signIn.email({ email, password })
     if (result.error) {
       return { error: result.error.message ?? 'Sign in failed' }
     }
-    const bearerToken = (result.data as { token?: string } | undefined)?.token
+    const bearerToken = readReturnedBearerToken(result)
     if (!bearerToken) {
       return { error: 'Sign in succeeded but no session token was returned' }
     }
     rememberMember(bearerToken)
-    await hydrateUser()
+    await fetchSession({ force: true })
     return { error: null }
   }
 
   async function signUp(email: string, password: string, name?: string) {
+    if (!authClient) {
+      return { error: 'Auth client unavailable' }
+    }
     const result = await authClient.signUp.email({
       email,
       password,
@@ -38,48 +40,42 @@ export function useAuthSession() {
     if (result.error) {
       return { error: result.error.message ?? 'Sign up failed' }
     }
-    const bearerToken = (result.data as { token?: string } | undefined)?.token
+    const bearerToken = readReturnedBearerToken(result)
     if (!bearerToken) {
       return { error: 'Sign up succeeded but no session token was returned' }
     }
     rememberMember(bearerToken)
-    await hydrateUser()
+    await fetchSession({ force: true })
     return { error: null }
   }
 
   async function signOut() {
-    await authClient.signOut()
-    forgetMember()
-    user.value = null
-  }
-
-  async function hydrateUser() {
-    if (!requireMember()) {
-      user.value = null
-      return
-    }
     try {
-      user.value = await $fetch<{ email: string, name: string | null, role: string, preferredLanguage: string } | { email: string }>(
-        dashboardApi('/users/me'),
-        { headers: authHeaders.value }
-      )
-    } catch {
-      user.value = null
+      await signOutSession()
+    } finally {
+      forgetMember()
     }
-  }
-
-  if (import.meta.client && requireMember()) {
-    hydrateUser()
   }
 
   return {
-    loggedIn: isMember,
-    isMember,
+    loggedIn,
+    ready,
     user,
     signIn,
     signUp,
     signOut,
-    hydrateUser,
+    fetchSession,
     token
   }
+}
+
+function readReturnedBearerToken(result: unknown): string | null {
+  if (!result || typeof result !== 'object') {
+    return null
+  }
+  const token = (result as { data?: { token?: unknown } }).data?.token
+  if (typeof token !== 'string' || token.length === 0) {
+    return null
+  }
+  return token
 }

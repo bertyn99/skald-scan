@@ -9,7 +9,7 @@ import { useDrizzle, readValidatedBody, requireEventParam, requireAdminRole } fr
 import { updateSourceSettingsBodySchema } from '../../../../schemas/body'
 
 export default defineEventHandler(async (event) => {
-  requireAdminRole(event)
+  await requireAdminRole(event)
 
   const mangaId = requireEventParam(event, 'mangaId')
   const sourceRowId = requireEventParam(event, 'sourceRowId')

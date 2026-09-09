@@ -72,7 +72,7 @@
 </template>
 
 <script setup lang="ts">
-definePageMeta({ layout: 'admin', middleware: 'admin' })
+definePageMeta({ layout: 'admin', auth: { user: { role: 'admin' } } })
 
 const { data: health, pending: healthPending } = await useFetch('/api/admin/health')
 const toast = useToast()

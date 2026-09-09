@@ -1,4 +1,4 @@
-import type { BuiltinSources } from './registry'
+import type { BuiltinFactoryContext, BuiltinSources } from './registry'
 
 import { MangaDexSource } from './providers/mangadex/index'
 import { AniListSource } from './providers/anilist/index'
@@ -19,6 +19,10 @@ const EN = ['en'] as const
 const ES = ['es'] as const
 const FR = ['fr'] as const
 
+function withFetch(ctx: BuiltinFactoryContext) {
+  return ctx.fetch ? { fetch: ctx.fetch } : {}
+}
+
 /**
  * Built-in Source factories.
  *
@@ -27,19 +31,19 @@ const FR = ['fr'] as const
  */
 export const BUILTIN_SOURCES: BuiltinSources = {
   factories: [
-    { id: 'mangadex', kind: 'content', defaultLanguages: MULTI, create: () => new MangaDexSource({}) },
-    { id: 'comick', kind: 'content', defaultLanguages: MULTI, create: () => new ComickSource() },
-    { id: 'mangahere', kind: 'content', defaultLanguages: EN, create: () => new MangaHereSource() },
-    { id: 'mangapill', kind: 'content', defaultLanguages: EN, create: () => new MangaPillSource() },
-    { id: 'mangareader', kind: 'content', defaultLanguages: EN, create: () => new MangaReaderSource() },
-    { id: 'asurascans', kind: 'content', defaultLanguages: EN, create: () => new AsuraScansSource() },
-    { id: 'weebcentral', kind: 'content', defaultLanguages: EN, create: () => new WeebCentralSource() },
-    { id: 'mangakakalot', kind: 'content', defaultLanguages: EN, create: () => new MangaKakalotSource() },
-    { id: 'comix', kind: 'content', defaultLanguages: MULTI, create: () => new ComixSource() },
-    { id: 'olympusxyz', kind: 'content', defaultLanguages: ES, create: () => new OlympusXYZSource() },
-    { id: 'flamecomics', kind: 'content', defaultLanguages: EN, create: () => new FlameComicsSource() },
-    { id: 'japscan', kind: 'content', defaultLanguages: FR, create: () => new JapScanSource() },
-    { id: 'anilist', kind: 'metadata', defaultLanguages: EN, create: () => new AniListSource() }
+    { id: 'mangadex', kind: 'content', defaultLanguages: MULTI, create: (ctx) => new MangaDexSource(withFetch(ctx)) },
+    { id: 'comick', kind: 'content', defaultLanguages: MULTI, create: (ctx) => new ComickSource(withFetch(ctx)) },
+    { id: 'mangahere', kind: 'content', defaultLanguages: EN, create: (ctx) => new MangaHereSource(withFetch(ctx)) },
+    { id: 'mangapill', kind: 'content', defaultLanguages: EN, create: (ctx) => new MangaPillSource(withFetch(ctx)) },
+    { id: 'mangareader', kind: 'content', defaultLanguages: EN, create: (ctx) => new MangaReaderSource(withFetch(ctx)) },
+    { id: 'asurascans', kind: 'content', defaultLanguages: EN, create: (ctx) => new AsuraScansSource(withFetch(ctx)) },
+    { id: 'weebcentral', kind: 'content', defaultLanguages: EN, create: (ctx) => new WeebCentralSource(withFetch(ctx)) },
+    { id: 'mangakakalot', kind: 'content', defaultLanguages: EN, create: (ctx) => new MangaKakalotSource(withFetch(ctx)) },
+    { id: 'comix', kind: 'content', defaultLanguages: MULTI, create: (ctx) => new ComixSource(withFetch(ctx)) },
+    { id: 'olympusxyz', kind: 'content', defaultLanguages: ES, create: (ctx) => new OlympusXYZSource(withFetch(ctx)) },
+    { id: 'flamecomics', kind: 'content', defaultLanguages: EN, create: (ctx) => new FlameComicsSource(withFetch(ctx)) },
+    { id: 'japscan', kind: 'content', defaultLanguages: FR, create: (ctx) => new JapScanSource(withFetch(ctx)) },
+    { id: 'anilist', kind: 'metadata', defaultLanguages: EN, create: (ctx) => new AniListSource(withFetch(ctx)) }
   ]
 }
 

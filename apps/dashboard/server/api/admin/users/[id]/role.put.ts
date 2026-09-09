@@ -11,7 +11,7 @@ import { useDrizzle, readValidatedBody, requireEventParam, requireAdminRole } fr
 import { updateUserRoleBodySchema } from '../../../../schemas/body'
 
 export default defineEventHandler(async (event) => {
-  requireAdminRole(event)
+  await requireAdminRole(event)
 
   const userId = requireEventParam(event, 'id')
   const { role } = await readValidatedBody(event, updateUserRoleBodySchema)

@@ -7,7 +7,7 @@ import { getValidatedQuery, requireAdminRole } from '../../utils/storage'
 import { mangaDexSearchQuerySchema } from '../../schemas/query'
 
 export default defineEventHandler(async (event) => {
-  requireAdminRole(event)
+  await requireAdminRole(event)
 
   const { q, limit } = await getValidatedQuery(event, mangaDexSearchQuerySchema)
 

@@ -85,7 +85,7 @@ alchemy login --profile admin
 pnpm deploy:github    # infra/stacks/github.ts → CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID
 ```
 
-Deploy secrets for dashboard: `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `READER_URL`, `SEED_ADMIN_*` (see `.env.example`).
+Deploy secrets for dashboard: `BETTER_AUTH_SECRET` (also `NUXT_BETTER_AUTH_SECRET`), `BETTER_AUTH_URL` (also `NUXT_PUBLIC_SITE_URL`), `READER_URL`, `SEED_ADMIN_*` (see `.env.example`).
 
 **Queue binding**: production code uses `SYNC_QUEUE` via `getSyncQueueFromEvent` / `dispatchSyncQueueMessage`. Local queues are the Alchemy simulators from the same stack.
 
@@ -99,16 +99,16 @@ Handlers never read `env` directly — they go through helpers in `server/utils/
 
 - `getCloudflareStorageEnv(event)` — throws if `event.context.cloudflare?.env` is missing.
 - `getDatabaseFromEvent` / `getStorageFromEvent` / `getSyncQueueFromEvent` — typed accessors, each throws if its binding is absent.
-- `requireAuthenticatedSession(event)` / `requireAdminRole(event)` — auth gates.
+- `requireAuthenticatedSession(event)` / `requireAdminRole(event)` — `requireUserSession` gates (disabled check on top).
 - `readEventBody` / `readEventQuery` / `readEventParam` — read from `event.context` first (tests inject via context), fall back to h3.
 
 When adding a handler, reuse these; do not reach into `event.context.cloudflare.env.X` ad hoc.
 
 ## Auth
 
-`apps/dashboard/server/utils/auth.ts` builds a Better Auth instance per-event via `getAuthFromEvent(event)`. It uses the Drizzle adapter against the shared `users`/`sessions` tables when `env.DB` is present, otherwise falls back to an in-memory adapter (used in tests / non-CF runtimes). `server/middleware/auth.ts` runs for everything except `/api/auth/**` and attaches `event.context.auth` + `event.context.authSession`. The `H3EventContext` augmentation lives in `server/types/auth.d.ts` — if you add fields to `authSession`, update that declaration.
+`apps/dashboard/server/utils/auth.ts` owns Better Auth **options** (`createAuthOptions` / `createAuth` for seed). `@nuxtjs/better-auth` owns `/api/auth/**` from `server/auth.config.ts` (`defineServerAuth` → `createAuthOptions`). Adapter is `@better-auth/drizzle-adapter/relations-v2` against the shared `users`/`sessions` tables when `env.DB` is present, otherwise an in-memory adapter (tests / non-CF runtimes). `server/middleware/auth.ts` skips `/api/auth/**` and stores `getRequestSession(event)` on `event.context.authSession`. Protected APIs call `requireUserSession` via `requireAuthenticatedSession` / `requireAdminRole`. The `H3EventContext` augmentation lives in `server/types/auth.d.ts`.
 
-`apps/dashboard/lib/auth.ts` is the browser-side Better Auth client (`basePath: '/api/auth'`). Dashboard **UI** is admin-only (`middleware: 'admin'`). Reader/mobile use Bearer token against the same `/api/auth` endpoints. API tier is mixed: reader role can access progress, collections, sync-status.
+Dashboard UI uses `useUserSession()` / `useSignIn()` from the module (`app/auth.config.ts` + `adminClient()`). Session lifetime is `session.expiresIn` + `session.cookieCache` in `createAuthOptions` (returned from `server/auth.config.ts`). Server plugins are `bearer()` + `admin()` (`defaultRole: reader`, `adminRoles: [admin]`). Dashboard **pages** are admin-only via module field matching (`auth: { user: { role: 'admin' } }` on page meta + page `routeRules`). Role mismatch is a 403 (`app/error.vue` shows `AuthAccessDenied`); unauthenticated users go to `/auth/sign-in`. Do not set `'/**': { auth: 'user' }` — Nitro would apply that to app-owned `/api/**` and 403 public catalog JSON. Reader is `auth.clientOnly` against this dashboard; pages/components read `useUserSession()`, and Bearer tokens go in `localStorage('skald-auth-token')`. Do not register `adminClient()` on the reader. API tier is mixed: reader role can access progress, collections, sync-status.
 
 ## API tiers (dashboard server)
 
@@ -132,7 +132,7 @@ Guests (no account) can browse, search, read, and download freely. Only **server
 
 `useProgressSync` and Member pages (`/library`, `/shelf`, `/downloads`, `/profile`) go through `useMemberAccess()` (`requireMember | guestOk`). Middleware hydrates policy only — no redirect-away. Guests see a sign-in CTA.
 
-Reader proxy: `/api/proxy/<path>` → `dashboardUrl/api/<path>`. Catch-all is allowlisted to Catalog/Member/Auth (`apps/reader/server/utils/bff-allowlist.ts`); unknown paths 404. Pages stay on `/api/pages`. Proxy normalizes missing `/api` prefix and forwards HTTP status codes.
+Reader proxy: `/api/proxy/<path>` → `dashboardUrl/api/<path>`. Catch-all is allowlisted to Catalog, Member, and Auth (`apps/reader/server/utils/bff-allowlist.ts`); unknown paths 404. Do not proxy `/api/auth/admin` (Better Auth admin plugin). Pages stay on `/api/pages`. Proxy normalizes missing `/api` prefix and forwards HTTP status codes.
 
 Admin UI Catalog mutations (Sync, Fallback, range, languages, Import) go through `useMangaOps()` — see `apps/dashboard/AGENTS.md`.
 
@@ -226,12 +226,13 @@ Routine sync uses `getSources()` (dashboard isolate singleton around `createSour
 
 ## Reader → Dashboard proxy
 
-Reader has no DB/auth of its own. `apps/reader/server/api/proxy/[...].ts` forwards `/api/proxy/*` to `runtimeConfig.public.dashboardUrl` (default `http://localhost:3000`) **only for allowlisted Catalog, Member, and Auth paths** (`isAllowedBffRequest` in `server/utils/bff-allowlist.ts`). Unknown paths 404 — do not proxy `/api/admin`, `/api/sources`, `/api/storage`. Pages stay on `/api/pages` (separate allowlisted media route). CORS is applied **per-request** in the proxy (reflects allowed origins — not global `*`). Auth is handled by the proxied dashboard endpoints, not the reader. Client URLs go through `dashboardApi()`; do not hardcode `/api/proxy/...`.
+Reader has no DB/auth of its own. `apps/reader/server/api/proxy/[...].ts` forwards `/api/proxy/*` to `runtimeConfig.public.dashboardUrl` (default `http://localhost:3000`) **only for allowlisted Catalog, Member, and Auth paths** (`isAllowedBffRequest` in `server/utils/bff-allowlist.ts`). Unknown paths 404 — do not proxy `/api/admin`, `/api/auth/admin`, `/api/sources`, `/api/storage`. Pages stay on `/api/pages` (separate allowlisted media route). CORS is applied **per-request** in the proxy (reflects allowed origins — not global `*`). Auth is handled by the proxied dashboard endpoints, not the reader. Client URLs go through `dashboardApi()`; do not hardcode `/api/proxy/...`.
 
 ## Testing
 
-- vitest per-package. Dashboard: `server/__tests__/**/*.test.ts` (43 files). Shared: `src/__tests__/**/*.test.ts` (6 files). Sources: `src/__tests__/**/*.test.ts` (24 files). Reader has only a smoke `setup.test.ts`.
-- Dashboard tests do **not** boot Nuxt — they import handler functions directly and construct fake `event` objects with `context.cloudflare.env`, `context.body`, `context.params`, `context.authSession`. Follow the `createEvent` pattern in `server/__tests__/fixtures.ts`.
+- vitest per-package. Dashboard: `server/__tests__/**/*.test.ts` (handlers; do not boot Nuxt). Shared: `src/__tests__/**/*.test.ts`. Sources: `src/__tests__/**/*.test.ts`. Reader: unit tests in `app/__tests__` + `server/__tests__`; Nuxt-runtime session tests in `tests/nuxt/**/*.nuxt.spec.ts`.
+- Dashboard tests import handler functions directly and construct fake `event` objects with `context.cloudflare.env`, `context.body`, `context.params`, `context.authSession`. Follow the `createEvent` pattern in `server/__tests__/fixtures.ts`. That is the protected-API layer (`requireUserSession` / `requireAdminRole`) — do not add a catch-all Nuxt e2e server against Alchemy D1.
+- Session composable tests use `mockNuxtImport('useUserSession', …)` from `@nuxt/test-utils/runtime` (`@nuxtjs/better-auth@0.3.1`). Do not import `@nuxtjs/better-auth/test-utils/*` (`createUserSessionMock` / `createAuthTestContext`) until the module ships those exports. `createAuthTestContext` also does not support `auth.clientOnly` (reader).
 - `h3` and `drizzle-orm/d1` are frequently `vi.mock`ed at the top of test files. Reader's vitest sets `globals: true`; dashboard and shared do not — import `describe/it/expect` from `vitest` explicitly.
 
 ## Style

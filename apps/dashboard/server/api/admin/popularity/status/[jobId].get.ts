@@ -12,7 +12,7 @@ import {
 } from '../../../../utils/storage'
 
 export default defineEventHandler(async (event) => {
-  requireAdminRole(event)
+  await requireAdminRole(event)
   setResponseHeader(event, 'Cache-Control', 'private, no-store')
 
   const jobId = readEventParam(event, 'jobId')

@@ -17,7 +17,7 @@ function assertSafeStorageKey(key: string): void {
 }
 
 export default defineEventHandler(async (event) => {
-  requireAdminRole(event)
+  await requireAdminRole(event)
 
   const query = await getValidatedQuery(event, storagePreviewQuerySchema)
   const key = query.key

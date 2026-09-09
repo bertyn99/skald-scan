@@ -1,5 +1,19 @@
 import { vi } from 'vitest'
 
+import {
+  getRequestSession,
+  getUserSession,
+  refreshSessionCookieCache,
+  requireUserSession
+} from './mocks/nuxt-imports'
+
+Object.assign(globalThis, {
+  getRequestSession,
+  getUserSession,
+  refreshSessionCookieCache,
+  requireUserSession
+})
+
 vi.mock('../utils/nitro-cache', () => ({
   buildCatalogListCacheKey: (
     audience: string,

@@ -1,4 +1,4 @@
-import { createError, defineEventHandler, setResponseHeader } from 'h3'
+import { defineEventHandler, setResponseHeader } from 'h3'
 
 import { ensureUserLibraryCollection, listUserLibraryManga } from '../../queries/library'
 import {
@@ -11,11 +11,8 @@ import { libraryListQuerySchema } from '../../schemas/query'
 const CACHE_CONTROL = 'private, no-store'
 
 export default defineEventHandler(async (event) => {
-  requireAuthenticatedSession(event)
-  const userId = event.context.authSession?.user?.id
-  if (!userId) {
-    throw createError({ statusCode: 401, statusMessage: 'Authentication required' })
-  }
+  const { user } = await requireAuthenticatedSession(event)
+  const userId = user.id
 
   const query = await getValidatedQuery(event, libraryListQuerySchema)
   const sort = parseCatalogListSort(query.sort)

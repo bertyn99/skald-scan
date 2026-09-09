@@ -88,7 +88,7 @@ import { dashboardApi } from '~/utils/dashboardApi'
 const route = useRoute()
 const mangaId = route.params.id as string
 
-const { loggedIn } = useAuthSession()
+const { loggedIn } = useUserSession()
 const catalog = useMemberCatalog()
 const { isOnline, listCachedChapters } = useOfflineCache()
 const { fetchSavedStatus, setSaved } = useMyLibrary()

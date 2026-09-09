@@ -13,7 +13,7 @@ import {
 import { popularityPutBodySchema } from '../../../schemas/body'
 
 export default defineEventHandler(async (event) => {
-  requireAdminRole(event)
+  await requireAdminRole(event)
   setResponseHeader(event, 'Cache-Control', 'private, no-store')
 
   const mangaId = requireEventParam(event, 'mangaId')

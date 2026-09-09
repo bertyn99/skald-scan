@@ -5,6 +5,7 @@ import {
   type SourceDescriptor,
   type Sources
 } from '@skald-scan/sources'
+import { resolveFetchFromEnv } from '@skald-scan/sources/node'
 
 let _sources: Sources | null = null
 
@@ -14,7 +15,8 @@ let _sources: Sources | null = null
  */
 export function getSources(): Sources {
   if (!_sources) {
-    _sources = createSources()
+    const fetch = resolveFetchFromEnv()
+    _sources = createSources(fetch ? { fetch } : {})
   }
   return _sources
 }

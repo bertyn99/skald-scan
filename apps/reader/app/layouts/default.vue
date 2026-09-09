@@ -2,13 +2,18 @@
 import type { DropdownMenuItem, NavigationMenuItem } from '@nuxt/ui'
 
 const route = useRoute()
-const { token, signOut, user } = useAuthSession()
+const { user, loggedIn, ready, fetchSession } = useUserSession()
+const { signOut } = useAuthSession()
+const { isMember } = useMemberAccess()
 const { initTheme } = useEmberTheme()
 const { toggleSearch } = useSearchCommand()
 const siteSettingsOpen = useState('site-settings-open', () => false)
 
 onMounted(() => {
   initTheme()
+  if (!ready.value) {
+    fetchSession()
+  }
 })
 
 defineShortcuts({
@@ -129,8 +134,13 @@ const menuItems = computed<DropdownMenuItem[][]>(() => [
             @click="openSiteSettings"
           />
 
+          <USkeleton
+            v-if="!ready && isMember"
+            class="size-8 rounded-sm"
+          />
+
           <UDropdownMenu
-            v-if="token"
+            v-else-if="loggedIn"
             :items="menuItems"
             :content="{ align: 'end', side: 'bottom', sideOffset: 8 }"
             :ui="{ content: 'w-56' }"

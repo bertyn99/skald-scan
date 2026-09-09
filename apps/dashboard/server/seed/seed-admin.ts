@@ -46,13 +46,17 @@ export async function ensureSeedAdmin(
     }
   }
 
-  const signUp = await auth.api.signUpEmail({
+  const signUpEmail = auth.api.signUpEmail as unknown as (args: {
+    body: { name: string, email: string, password: string }
+  }) => Promise<{ user: { id: string } }>
+
+  const signUp = await signUpEmail({
     body: {
       name: credentials.name,
       email: credentials.email,
       password: credentials.password
     }
-  }).catch((error) => {
+  }).catch((error: unknown) => {
     console.error('[seed-admin] signUpEmail failed:', error)
     throw error
   })

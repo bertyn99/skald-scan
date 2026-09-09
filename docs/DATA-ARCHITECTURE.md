@@ -634,15 +634,14 @@ sequenceDiagram
     alt path starts with /api/auth
         MW-->>C: pass through to Better Auth handler
     end
-    MW->>BA: getAuthFromEvent
-    MW->>BA: getSession(headers)
+    MW->>BA: getRequestSession(event)
     BA->>D1: Drizzle adapter users/sessions/accounts
     MW->>MW: context.authSession = session
-    C->>C: handler calls requireAuthenticatedSession / requireAdminRole
+    C->>C: handler calls requireUserSession (requireAuthenticatedSession / requireAdminRole)
 ```
 
-- **Dashboard UI:** cookie session via `lib/auth.ts` (`basePath: '/api/auth'`).
-- **Reader / mobile:** Bearer token plugin; token in `localStorage('skald-auth-token')`.
+- **Dashboard UI:** cookie session via `@nuxtjs/better-auth` (`app/auth.config.ts` + `adminClient()`, `useUserSession`).
+- **Reader / mobile:** Bearer token plugin; token in `localStorage('skald-auth-token')` (`app/auth.config.ts` `clientOnly`). Do not register `adminClient()` on the reader.
 - **Tests / no DB:** in-memory adapter when `env.DB` absent.
 
 ### resolve-fallback

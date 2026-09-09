@@ -7,7 +7,7 @@ import { useDrizzle, readValidatedBody, requireAdminRole } from '../../utils/sto
 import { validateCoverUrlForWrite } from '../../utils/cover'
 
 export default defineEventHandler(async (event) => {
-  requireAdminRole(event)
+  await requireAdminRole(event)
 
   const body = await readValidatedBody(event, createMangaBodySchema)
 

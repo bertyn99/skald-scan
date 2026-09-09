@@ -6,7 +6,6 @@ Admin + auth app. Owns every write path and the entire multi-source sync pipelin
 
 ```
 server/api/
-  auth/[...].ts                 Better Auth catch-all handler. Bypassed by middleware.
   admin/                        requireAdminRole gated. stats/, users/, jobs/, sources/health.
                                 seed-admin.post.ts runs Nitro task `seed-admin` (unauthenticated in
                                 local dev; production allows bootstrap only while no enabled admin exists).
@@ -17,7 +16,13 @@ server/api/
   reading-progress/             Per-user progress. Authenticated.
   collections/                  User collections. Authenticated.
   storage/                      upload-url.post.ts (presigned R2), upload-zip.post.ts (extract-zip enqueue).
-server/middleware/auth.ts       Runs on everything except /api/auth/**. Sets context.auth + context.authSession.
+server/auth.config.ts           @nuxtjs/better-auth `defineServerAuth` — owns `/api/auth/**`. Reuses createAuthOptions.
+                                Reads D1/KV via `resolveAuthCloudflareEnv()` (captured from the request
+                                event). Do not call `useEvent()` here — it never sees Alchemy bindings.
+server/middleware/auth.ts       Skips `/api/auth/**`. Other routes store `getRequestSession(event)`
+                                on `context.authSession` (optional reads: catalog admin, language).
+                                Protected APIs call `requireUserSession` via `requireAuthenticatedSession`
+                                / `requireAdminRole` (disabled-account check on top of the module helper).
 server/plugins/queue-handler.ts Nitro hook `cloudflare:queue`. Handles import-manga | sync-chapters |
                                 download-pages | extract-zip | resolve-fallback.
 server/queries/                 All Drizzle access. Handlers/services call these; do not add new db.select/insert/update in API routes.
@@ -35,9 +40,12 @@ server/schemas/                 Zod request schemas for API bodies and query str
 server/utils/sources.ts         getSources() singleton (`createSources()`). sourceDescriptor / isContentSource / requireRegisteredSource.
                                 Worker routes must use these — never createSources() in a handler.
 server/utils/sync-queue.ts      dispatchSyncQueueMessage + dev inline processing.
-server/utils/auth.ts            Per-event Better Auth factory. Falls back to memory adapter when env.DB absent.
-server/types/auth.d.ts          H3EventContext augmentation. Update if you add authSession fields.
-lib/auth.ts                     Browser Better Auth client (basePath: '/api/auth').
+server/utils/auth.ts            createAuth / createAuthOptions (D1 Drizzle + KV rate limit). Memory adapter when env.DB absent.
+                                Session lifetime: `expiresIn`, `updateAge`, `cookieCache`.
+server/types/auth.d.ts          H3EventContext `authSession`. Optional session for catalog/language; gates use requireUserSession.
+app/auth.config.ts              Module client config (`defineClientAuth` + `adminClient()`).
+auth/permissions.ts             Shared Better Auth access control (`admin` / `reader` roles).
+app/error.vue                   Module 403 (role mismatch) renders `AuthAccessDenied`. `/auth/forbidden` is the same UI for post-login.
 ```
 
 ## Contracts an agent dropped here must follow
@@ -47,11 +55,13 @@ lib/auth.ts                     Browser Better Auth client (basePath: '/api/auth
 **Never reach into `event.context.cloudflare.env.X` directly.** Go through `server/utils/storage.ts`:
 
 - `getDatabaseFromEvent` / `getStorageFromEvent` / `getSyncQueueFromEvent` — throw with a clear message if the binding is missing.
-- `requireAuthenticatedSession(event)` → 401 if no session. `requireAdminRole(event)` → 403 if role ≠ `admin`. Compose them — don't re-implement role checks.
+- `requireAuthenticatedSession(event)` → `requireUserSession(event)` plus disabled-account 403. `requireAdminRole(event)` → `requireUserSession(event, { user: { role: 'admin' } })` plus the same disabled check. Server `admin()` and dashboard `adminClient()` must stay paired (`auth/permissions.ts`). Do not add `adminClient()` on the reader.
 - `readEventBody` / `readEventQuery` / `readEventParam` read from `event.context` first (tests inject there), then fall back to h3.
 - `readValidatedBody(event, schema)` / `getValidatedQuery(event, schema)` run those readers through Zod and throw 400. `requireEventParam(event, name)` rejects empty route params. Schemas live in `server/schemas/`. Always use these in handlers so tests can inject without h3. Do not import h3's v1 `readValidatedBody` — it takes a function, not a Zod schema.
 
-**Auth middleware contract**: `server/middleware/auth.ts` populates `event.context.auth` (the Better Auth instance) and `event.context.authSession` (the resolved session or `null`). It short-circuits `/api/auth/**`. If you add a route that should bypass auth, match the prefix in the middleware — don't add per-route guards.
+**Auth middleware contract**: `server/middleware/auth.ts` stores `getRequestSession(event)` on `event.context.authSession` (null when signed out) so public catalog handlers can see an optional admin session. It short-circuits `/api/auth/**`. Protected APIs must still call `requireAuthenticatedSession` / `requireAdminRole` (`requireUserSession` underneath). Do not add a catch-all under `server/api/auth/` — the Nuxt Better Auth module owns that path.
+
+**Page auth**: console pages use `definePageMeta({ auth: { user: { role: 'admin' } } })` (and matching page `routeRules`). `/auth/sign-in` is `auth: 'guest'`; `/auth/forbidden` is `auth: false` so signed-in readers can see it. Module role mismatch throws 403 — `redirectTo` is not used for that case. Do not set `'/**'` or `'/'` as auth route rules (Nitro/radix3 would hit `/api/**`). API gates stay on `requireAdminRole`.
 
 **Queue handler extension**: to support a new message type, add a `case` in both `server/plugins/queue-handler.ts` AND `server/utils/sync-queue.ts`, plus a handler in `server/services/`. Every handler must use `claimQueueJob` / `completeQueueJob` / `failQueueJob`. See `handleImportManga` for the canonical pattern.
 
@@ -101,9 +111,10 @@ const event = createAdminEvent({
 - Mock at top of file: `vi.mock('h3', ...)` to stub `readBody`, `vi.mock('drizzle-orm/d1', ...)` to stub the query builder.
 - Import `describe/it/expect/beforeEach` from `vitest` explicitly — `globals: true` is NOT set here (unlike reader).
 - Server tests: `server/__tests__/**/*.test.ts`. Client MangaOps: `app/__tests__/manga-ops.test.ts`. `nitro-test-utils` is installed but not wired yet.
+- Protected APIs are asserted here (`createAnonymousEvent` → 401, `createReaderEvent` → 403, `createAdminEvent` passes the gate). Do not stand up `@nuxt/test-utils/e2e` against this Worker: mixed public/member/admin `/api/**`, Alchemy D1, and `@nuxtjs/better-auth@0.3.1` has no `createAuthTestContext`.
 
 ## App-side
 
-`app/pages/` (library, import, sources, jobs, settings, users) and `app/components/admin/` are the admin UI. Browser auth goes through `lib/auth.ts` (`authClient`) which hits `/api/auth/*`. Tailwind v4 + Nuxt UI v4, entry `~/assets/css/main.css`. Custom domain: `admin.skaldscan.com` (no `/admin` UI path prefix).
+`app/pages/` (library, import, sources, jobs, settings, users) and `app/components/admin/` are the admin UI. Browser auth uses `@nuxtjs/better-auth` (`useUserSession` / `useSignIn`, `app/auth.config.ts`) against `/api/auth/*`. Pages gate with `auth: { user: { role: 'admin' } }` — not a custom admin middleware. Wrap UI in `<BetterAuthState>` (or wait for `ready`) to avoid session flashes. Tailwind v4 + Nuxt UI v4, entry `~/assets/css/main.css`. Custom domain: `admin.skaldscan.com` (no `/admin` UI path prefix).
 
 **MangaOps** (`app/utils/manga-ops.ts` + `useMangaOps()`): Admin Catalog mutations for a Manga — sync, Fallback (start + poll), link Source, prune duplicates, range sync, languages, metadata, delete, Import search/import + Job poll, Job cancel. Library detail / import / sources / jobs cancel call this module, not raw `$fetch` paths. Tests: `app/__tests__/manga-ops.test.ts`.

@@ -16,7 +16,7 @@ export type ContinueProgressItem = {
 
 export function useDiscoverHome() {
   const { fetchEngagement } = useEngagement()
-  const { loggedIn } = useAuthSession()
+  const { loggedIn } = useUserSession()
   const catalog = useMemberCatalog()
 
   const { data: discover, pending: discoverPending } = useFetch<DiscoverResponse>(

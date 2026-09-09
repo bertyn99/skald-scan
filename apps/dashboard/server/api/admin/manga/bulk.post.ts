@@ -20,7 +20,7 @@ import { invalidateCatalogListCache, invalidateEngagementCaches } from '../../..
 import { bulkMangaBodySchema } from '../../../schemas/body'
 
 export default defineEventHandler(async (event) => {
-  requireAdminRole(event)
+  await requireAdminRole(event)
 
   const { action, mangaIds } = await readValidatedBody(event, bulkMangaBodySchema)
 

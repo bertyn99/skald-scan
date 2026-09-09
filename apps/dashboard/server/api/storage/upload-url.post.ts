@@ -10,7 +10,7 @@ import {
 import { uploadUrlBodySchema } from '../../schemas/body'
 
 export default defineEventHandler(async (event) => {
-  requireAdminRole(event)
+  await requireAdminRole(event)
 
   const { mangaId, chapterId, fileName } = await readValidatedBody(event, uploadUrlBodySchema)
 

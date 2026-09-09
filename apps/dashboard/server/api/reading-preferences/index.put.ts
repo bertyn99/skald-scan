@@ -9,9 +9,9 @@ import {
 import { readingPreferencesBodySchema } from '../../schemas/body'
 
 export default defineEventHandler(async (event) => {
-  requireAuthenticatedSession(event)
+  const { user } = await requireAuthenticatedSession(event)
 
-  const userId = event.context.authSession?.user?.id
+  const userId = user.id
   if (!userId) {
     throw createError({ statusCode: 401, statusMessage: 'Authentication required' })
   }

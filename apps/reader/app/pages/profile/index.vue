@@ -1,7 +1,7 @@
 <template>
   <UContainer class="py-6 md:py-10 space-y-6 md:space-y-8">
     <UEmpty
-      v-if="!loggedIn"
+      v-if="showGuestCta"
       icon="i-lucide-user"
       title="Your profile"
       description="Sign in to see reading stats, Library, history, and offline downloads."
@@ -10,6 +10,14 @@
         { label: 'Create Account', icon: 'i-lucide-user-plus', color: 'neutral', variant: 'outline', to: '/auth/sign-up' }
       ]"
     />
+
+    <div
+      v-else-if="!ready && isMember"
+      class="space-y-6"
+    >
+      <USkeleton class="h-36 w-full rounded-sm" />
+      <USkeleton class="h-64 w-full rounded-sm" />
+    </div>
 
     <template v-else>
       <section class="relative overflow-hidden border border-default clip-cut bg-elevated">
@@ -288,7 +296,9 @@ type ProgressItem = {
   lastReadAt: number
 }
 
-const { loggedIn, user } = useAuthSession()
+const { loggedIn, user, ready } = useUserSession()
+const { isMember } = useMemberAccess()
+const showGuestCta = computed(() => !loggedIn.value && (ready.value || !isMember.value))
 const catalog = useMemberCatalog()
 const { language, init } = useReaderLanguage()
 const { listCachedMangaGroups, getCacheSize } = useOfflineCache()

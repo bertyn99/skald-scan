@@ -90,6 +90,8 @@ export type OriginRegistration = {
 
 export type SourcesConfig = {
   origins?: OriginRegistration[]
+  /** Optional fetch override (e.g. SOCKS-routed fetch on Coolify ingest). */
+  fetch?: typeof fetch
   searchTimeoutMs?: number
   enrichBudgetMs?: number
   circuitBreakerThreshold?: number
@@ -157,12 +159,18 @@ class SourcesImpl implements Sources {
   private readonly searchTimeoutMs: number
   private readonly enrichBudgetMs: number
   private readonly identityTrustedIds: ReadonlySet<string>
-  private readonly pageHttp = new HttpClient({ timeoutMs: 30_000, retry: 3 })
+  private readonly pageHttp: HttpClient
 
   constructor(options: SourcesConfig = {}) {
+    const fetchCtx = options.fetch ? { fetch: options.fetch } : {}
+    this.pageHttp = new HttpClient({
+      timeoutMs: 30_000,
+      retry: 3,
+      fetch: options.fetch
+    })
     this.registry = options.origins
       ? registerOrigins(options.origins)
-      : createDefaultRegistry(BUILTIN_SOURCES)
+      : createDefaultRegistry(BUILTIN_SOURCES, fetchCtx)
     this.circuitBreaker = new CircuitBreaker(
       options.circuitBreakerThreshold,
       options.circuitBreakerCooldownMs

@@ -4,7 +4,7 @@ import { markChapterUnavailable } from '../../../../queries/chapters'
 import { getDatabaseFromEvent, getStorageFromEvent, purgeChapterStorage, useDrizzle, readEventParam, requireAdminRole } from '../../../../utils/storage'
 
 export default defineEventHandler(async (event) => {
-  requireAdminRole(event)
+  await requireAdminRole(event)
 
   const mangaId = readEventParam(event, 'mangaId')
   const chapterId = readEventParam(event, 'chapterId')

@@ -10,7 +10,7 @@ import { readValidatedBody, requireAdminRole, useDrizzle } from '../../utils/sto
 import { dispatchSyncQueueMessage, getSyncQueueRuntimeEnvFromEvent } from '../../utils/sync-queue'
 
 export default defineEventHandler(async (event): Promise<ImportMangaResponse> => {
-  requireAdminRole(event)
+  await requireAdminRole(event)
 
   const body = await readValidatedBody(event, importMangaBodySchema)
 

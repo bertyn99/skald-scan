@@ -108,7 +108,7 @@
 import type { ButtonProps } from '@nuxt/ui'
 import type { MangaListItem } from '@skald-scan/shared'
 
-definePageMeta({ layout: 'admin', middleware: 'admin' })
+definePageMeta({ layout: 'admin', auth: { user: { role: 'admin' } } })
 
 useHead({ title: 'Library — Skald Scan Dashboard' })
 

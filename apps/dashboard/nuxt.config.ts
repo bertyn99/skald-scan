@@ -3,7 +3,7 @@ import { DASHBOARD_SCHEDULED_TASKS } from '../../infra/dashboard-scheduled.ts'
 import { jsquashEmscriptenWasmUrlPlugin, wasmAsModulePlugin } from './build/jsquash-wasm.ts'
 
 export default defineNuxtConfig({
-  modules: ['@nuxt/eslint', '@nuxt/ui', '@nuxt/image', 'evlog/nuxt'],
+  modules: ['@nuxt/eslint', '@nuxt/ui', '@nuxt/image', '@nuxtjs/better-auth', 'evlog/nuxt'],
 
   devtools: {
     enabled: true
@@ -24,15 +24,35 @@ export default defineNuxtConfig({
 
   runtimeConfig: {
     public: {
-      // Canonical dashboard URL — used by the browser-side Better Auth client
-      // so SSR fetches have an absolute origin to hit. Without this, the auth
-      // middlewares throw "Failed to parse URL from /api/auth/get-session"
-      // because Node fetch requires an absolute URL.
-      // Override via NUXT_PUBLIC_DASHBOARD_URL or BETTER_AUTH_URL.
+      // Public origin for @nuxtjs/better-auth (baseURL). Required in production
+      // Workers — the module does not infer Host. Override via NUXT_PUBLIC_SITE_URL
+      // or BETTER_AUTH_URL. Alchemy sets NUXT_PUBLIC_SITE_URL from BETTER_AUTH_URL.
+      siteUrl: process.env.NUXT_PUBLIC_SITE_URL
+        ?? process.env.BETTER_AUTH_URL
+        ?? 'http://localhost:3000',
+      // Canonical dashboard URL — used by media/CDN helpers and as a fallback
+      // for the Better Auth client. Override via NUXT_PUBLIC_DASHBOARD_URL.
       dashboardUrl: process.env.NUXT_PUBLIC_DASHBOARD_URL
         ?? process.env.BETTER_AUTH_URL
         ?? 'http://localhost:3000'
     }
+  },
+
+  // Page navigation only. Do not set `'/**'` — Nitro auth middleware applies
+  // those rules to app-owned `/api/**` and would 403 public catalog reads.
+  // `'/'` is page meta on `pages/index.vue` (radix3 can prefix-match `/api`).
+  // Handlers still call requireUserSession / requireAdminRole.
+  routeRules: {
+    '/auth/sign-in': { auth: { only: 'guest' } },
+    '/auth/forbidden': { auth: false },
+    '/library/**': { auth: { user: { role: 'admin' } } },
+    '/homepage/**': { auth: { user: { role: 'admin' } } },
+    '/upload': { auth: { user: { role: 'admin' } } },
+    '/import/**': { auth: { user: { role: 'admin' } } },
+    '/sources/**': { auth: { user: { role: 'admin' } } },
+    '/jobs/**': { auth: { user: { role: 'admin' } } },
+    '/settings/**': { auth: { user: { role: 'admin' } } },
+    '/users/**': { auth: { user: { role: 'admin' } } }
   },
 
   build: {
@@ -136,6 +156,15 @@ export default defineNuxtConfig({
         commaDangle: 'never',
         braceStyle: '1tbs'
       }
+    }
+  },
+
+  auth: {
+    redirects: {
+      login: '/auth/sign-in',
+      guest: '/',
+      authenticated: '/',
+      logout: '/auth/sign-in'
     }
   },
 

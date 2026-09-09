@@ -11,7 +11,7 @@ import { logger } from '../../../utils/logger'
 import { dispatchSyncQueueMessage, getSyncQueueRuntimeEnvFromEvent } from '../../../utils/sync-queue'
 
 export default defineEventHandler(async (event) => {
-  requireAdminRole(event)
+  await requireAdminRole(event)
   const mangaId = requireEventParam(event, 'mangaId')
   const body = await readValidatedBody(event, setMangaLanguagesBodySchema)
 

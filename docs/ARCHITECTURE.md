@@ -34,22 +34,23 @@ The admin operations center and sole API backend. Owns every write path, the mul
 
 #### API tiers (~52 endpoints)
 
-Auth is opt-in per handler via `requireAuthenticatedSession` / `requireAdminRole`. Server middleware always resolves the session but does not block unauthenticated requests.
+Auth is opt-in per handler via `requireUserSession` (`requireAuthenticatedSession` / `requireAdminRole` wrappers). Middleware stores an optional session for public catalog reads; it does not block unauthenticated requests.
 
 | Tier | Auth gate | Routes |
 |------|-----------|--------|
 | **Public** | None | `GET /api/manga/**`, covers, `GET /api/cover/external`, page images, CBZ download, `GET /api/health`, `GET /api/mangadex/search`. Non-admin chapter lists / page GET / CBZ are Available-only (`assertChapterReadable`). |
-| **User** | `requireAuthenticatedSession` | reading-progress, collections, profile, manga sources, sync-status |
-| **Admin** | `requireAdminRole` | manga CRUD, MangaDex/sources import, storage uploads, user management, stats, jobs |
-| **Auth infra** | Bypass middleware | `ALL /api/auth/**` (Better Auth catch-all) |
+| **User** | `requireUserSession` (`requireAuthenticatedSession`) | reading-progress, collections, profile, manga sources, sync-status |
+| **Admin** | `requireUserSession(event, { user: { role: 'admin' } })` (`requireAdminRole`) | manga CRUD, MangaDex/sources import, storage uploads, user management, stats, jobs |
+| **Auth infra** | Bypass middleware | `ALL /api/auth/**` (`@nuxtjs/better-auth` handler) |
 
 #### Server structure
 
 ```
 server/
-├── api/                    ~52 route handlers (auth, manga, chapters, pages, admin, mangadex, sources, storage)
+├── api/                    ~52 route handlers (manga, chapters, pages, admin, mangadex, sources, storage)
+├── auth.config.ts          @nuxtjs/better-auth defineServerAuth (owns /api/auth/**)
 ├── middleware/
-│   ├── auth.ts             Attaches event.context.auth + authSession (skips /api/auth/**)
+│   ├── auth.ts             Stores getRequestSession on authSession (skips /api/auth/**)
 │   ├── cors.ts             CORS for reader URL + localhost
 │   └── request-logger.ts   Structured request logging
 ├── plugins/
@@ -66,8 +67,8 @@ server/
 Handlers never read `event.context.cloudflare.env` directly. All access goes through typed helpers in `server/utils/storage.ts`:
 
 - `getDatabaseFromEvent(event)` / `getStorageFromEvent(event)` / `getSyncQueueFromEvent(event)` — throw if binding absent
-- `requireAuthenticatedSession(event)` → 401 gate
-- `requireAdminRole(event)` → 403 gate
+- `requireAuthenticatedSession(event)` → `requireUserSession(event)` + disabled 403
+- `requireAdminRole(event)` → `requireUserSession(event, { user: { role: 'admin' } })` + disabled 403
 - `readEventBody` / `readEventQuery` / `readEventParam` — check `event.context` first (test injection), fall back to h3
 
 Use `getPrimarySourceRow(db, mangaId)` for source selection — picks lowest `syncPriority`, falls back to most recently synced.
@@ -134,21 +135,21 @@ Every worker checks `processedJobs` table for idempotency via `claimQueueJob` / 
 
 #### Auth flow
 
-1. **Middleware** (`server/middleware/auth.ts`) runs on every request except `/api/auth/**`. Creates Better Auth instance via `getAuthFromEvent`, resolves session from headers/cookies.
-2. **Better Auth** (`server/utils/auth.ts`) uses Drizzle adapter against shared `users/sessions/accounts/verifications` tables when `env.DB` is present; falls back to in-memory adapter for tests. Supports email/password + Bearer token plugin. Custom fields: `role` (admin/reader), `preferredLanguage`.
-3. **Client** (`lib/auth.ts`) builds Better Auth browser client with `basePath: '/api/auth'`.
+1. **Middleware** (`server/middleware/auth.ts`) runs on every request except `/api/auth/**`. Stores `getRequestSession(event)` on `event.context.authSession` for optional reads. Protected APIs call `requireUserSession` (`requireAuthenticatedSession` / `requireAdminRole`). `@nuxtjs/better-auth` handles `/api/auth/**` from `server/auth.config.ts`.
+2. **Better Auth** (`server/utils/auth.ts`) uses Drizzle adapter against shared `users/sessions/accounts/verifications` tables when `env.DB` is present; falls back to in-memory adapter for tests. Supports email/password + Bearer token + admin plugin (`defaultRole: reader`). Custom fields: `role` (admin/reader), `preferredLanguage`. Access control for those roles lives in `apps/dashboard/auth/permissions.ts`.
+3. **Client** (`app/auth.config.ts` + `adminClient()` + `useUserSession` / `useSignIn`) talks to `/api/auth` via `@nuxtjs/better-auth`. Route rules and page meta (`auth: { user: { role: 'admin' } }`) are navigation UX; API gates are the security boundary. Role mismatch is 403 (`error.vue` / `/auth/forbidden`).
 4. **Seed admin** (`server/seed/seed-admin.ts`): `POST /api/admin/seed-admin` runs Nitro task `seed-admin` (`SEED_ADMIN_*` or JSON body). Unauthenticated bootstrap only while no enabled admin exists.
 
 #### UI structure
 
 ```
 app/
-├── app.vue                 Root: <UApp><NuxtLayout><NuxtPage /></NuxtLayout></UApp>
+├── app.vue                 Root: <UApp><BetterAuthState><NuxtLayout><NuxtPage /></NuxtLayout></BetterAuthState></UApp>
+├── error.vue               403 Access denied; other errors via UError
 ├── app.config.ts           Nuxt UI theme: primary green, neutral slate
 ├── pages/                  admin/* (library, import, sources, users, jobs, upload, settings), auth/*
 ├── components/admin/       Admin UI components
-├── composables/            useAuthClient, useAdminNav, useChapterZipUpload
-├── middleware/             admin.ts, guest.ts (client-side route guards)
+├── composables/            useAdminNav, useChapterZipUpload
 └── layouts/admin.vue       Sidebar layout
 ```
 
@@ -183,7 +184,7 @@ Client URL helper (`app/utils/dashboardApi.ts`): `dashboardApi('/manga')` → `/
 #### Auth flow
 
 Reader uses **Bearer token** auth against the dashboard's Better Auth instance:
-1. `lib/auth.ts` creates Better Auth client pointed at `dashboardUrl/api/auth` with Bearer token
+1. `app/auth.config.ts` (`auth.clientOnly`) points the Better Auth client at `dashboardUrl/api/auth` with a Bearer token
 2. Token stored in `localStorage('skald-auth-token')` via `useAuthSession()` composable
 3. Token forwarded through proxy via `Authorization` header when attached by the client
 
@@ -299,7 +300,7 @@ D1 migrations applied automatically from `packages/shared/drizzle-d1` on deploy 
 
 ### App-level bindings
 
-**Dashboard**: `DB`, `STORAGE`, `CACHE`, `SYNC_QUEUE`, `SYNC_DOWNLOAD_QUEUE`. Queue consumers: control `batchSize: 1` / download `batchSize: 5`. Secrets: `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `READER_URL`, `SEED_ADMIN_*`.
+**Dashboard**: `DB`, `STORAGE`, `CACHE`, `SYNC_QUEUE`, `SYNC_DOWNLOAD_QUEUE`. Queue consumers: control `batchSize: 1` / download `batchSize: 5`. Secrets: `BETTER_AUTH_SECRET` / `NUXT_BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` / `NUXT_PUBLIC_SITE_URL`, `READER_URL`, `SEED_ADMIN_*`.
 
 **Reader**: no Cloudflare data bindings (proxy-only). Custom domain `skaldscan.com`.
 
@@ -336,8 +337,10 @@ CI (`.github/workflows/ci.yml`) runs `lint`, `typecheck`, and `test`. Node 22, p
 | Variable | Where | Default |
 |----------|-------|---------|
 | `--stage bertyn --profile bertyn` | All alchemy CLI commands | required for live names |
-| `BETTER_AUTH_SECRET` | Dashboard auth | required in prod |
+| `BETTER_AUTH_SECRET` | Dashboard auth | required in prod (≥32 chars) |
+| `NUXT_BETTER_AUTH_SECRET` | Dashboard auth (module) | aliases `BETTER_AUTH_SECRET` |
 | `BETTER_AUTH_URL` | Dashboard public URL | `http://localhost:3000` |
+| `NUXT_PUBLIC_SITE_URL` | Better Auth `baseURL` | same as `BETTER_AUTH_URL` |
 | `READER_URL` | Reader origin (CORS) | `http://localhost:3001` |
 | `SEED_ADMIN_*` | Bootstrap admin | see `.env.example` |
 | `NUXT_PUBLIC_DASHBOARD_URL` | Dashboard runtime config | falls back to `BETTER_AUTH_URL` |

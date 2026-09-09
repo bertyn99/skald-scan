@@ -13,7 +13,7 @@ import {
 const MAX_COVER_BYTES = 5 * 1024 * 1024
 
 export default defineEventHandler(async (event) => {
-  requireAdminRole(event)
+  await requireAdminRole(event)
 
   const mangaId = readEventParam(event, 'mangaId')
   if (!mangaId) {

@@ -7,7 +7,7 @@ export type { ContinueProgressItem }
 
 export function useHomeFeed() {
   const { fetchEngagement } = useEngagement()
-  const { loggedIn } = useAuthSession()
+  const { loggedIn } = useUserSession()
   const catalog = useMemberCatalog()
 
   const { data: home, pending: homePending } = useFetch<HomeResponse>(

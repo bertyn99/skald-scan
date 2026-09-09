@@ -238,6 +238,15 @@ export class MangaDexClient {
       `/at-home/server/${encodeURIComponent(chapterId)}`,
     )
 
+    const files = response.chapter.data
+    // External / placeholder chapters (Tapas, etc.) return 200 with hash "" and data [].
+    if (files.length === 0) {
+      throw new MangaDexClientError(
+        `MangaDex chapter ${chapterId} has no hosted pages`,
+        404,
+      )
+    }
+
     const dataHash = response.chapter.dataHash ?? response.chapter.hash
     if (!dataHash) {
       throw new MangaDexClientError(
@@ -246,7 +255,7 @@ export class MangaDexClient {
       )
     }
 
-    return response.chapter.data.map((fileName) => ({
+    return files.map((fileName) => ({
       fileName,
       url: `${response.baseUrl}/data/${dataHash}/${fileName}`,
       dataSaverUrl: `${response.baseUrl}/data-saver/${dataHash}/${fileName}`,

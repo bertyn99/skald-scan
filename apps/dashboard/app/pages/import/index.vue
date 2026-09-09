@@ -131,7 +131,7 @@ import type {
   SourceSearchResult
 } from '~/components/admin/import-page/types'
 
-definePageMeta({ layout: 'admin', middleware: 'admin' })
+definePageMeta({ layout: 'admin', auth: { user: { role: 'admin' } } })
 
 useHead({ title: 'Import — Skald Scan Dashboard' })
 

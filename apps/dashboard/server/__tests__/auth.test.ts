@@ -1,15 +1,17 @@
-import { describe, expect, expectTypeOf, it } from 'vitest'
+import { afterEach, describe, expect, expectTypeOf, it } from 'vitest'
 
-import { createAuth } from '../utils/auth'
-import authHandler from '../api/auth/[...]'
+import {
+  AUTH_SESSION_COOKIE_CACHE_MAX_AGE_SECONDS,
+  AUTH_SESSION_EXPIRES_IN_SECONDS,
+  AUTH_SESSION_UPDATE_AGE_SECONDS,
+  captureAuthCloudflareEnv,
+  createAuth,
+  resetCapturedAuthCloudflareEnv,
+  resolveAuthCloudflareEnv
+} from '../utils/auth'
 import authMiddleware from '../middleware/auth'
-import type { DashboardAuthSession } from '../utils/auth'
+import type { AuthCloudflareEnv, DashboardAuthSession } from '../utils/auth'
 
-/**
- * Minimal structural stub matching the fields `authMiddleware` actually reads.
- * Intersects with `Partial<H3Event>` so a single `as` (not `as unknown as`)
- * suffices when handing the stub to the middleware.
- */
 type MiddlewareEventStub = Partial<Parameters<typeof authMiddleware>[0]> & {
   path: string
   context: Record<string, unknown>
@@ -24,6 +26,13 @@ describe('auth scaffold', () => {
 
     expect(authInstance.options.emailAndPassword?.enabled).toBe(true)
     expect(authInstance.options.user?.modelName).toBe('users')
+    expect(authInstance.options.session?.modelName).toBe('sessions')
+    expect(authInstance.options.session?.expiresIn).toBe(AUTH_SESSION_EXPIRES_IN_SECONDS)
+    expect(authInstance.options.session?.updateAge).toBe(AUTH_SESSION_UPDATE_AGE_SECONDS)
+    expect(authInstance.options.session?.cookieCache).toEqual({
+      enabled: true,
+      maxAge: AUTH_SESSION_COOKIE_CACHE_MAX_AGE_SECONDS
+    })
 
     const roleField = authInstance.options.user?.additionalFields?.role
     expect(roleField).toBeDefined()
@@ -33,6 +42,10 @@ describe('auth scaffold', () => {
 
     expect(authInstance.options.database).toBeDefined()
     expect(typeof authInstance.options.database).toBe('function')
+
+    const pluginIds = (authInstance.options.plugins ?? []).map(plugin => plugin.id)
+    expect(pluginIds).toContain('bearer')
+    expect(pluginIds).toContain('admin')
   })
 
   it('uses secure cookies only when base URL is https', () => {
@@ -49,46 +62,57 @@ describe('auth scaffold', () => {
     expect(httpsAuth.options.trustedOrigins).not.toContain('http://localhost:3000')
   })
 
-  it('exports auth catch-all route handler as event handler function', () => {
-    expect(typeof authHandler).toBe('function')
-  })
-
   it('middleware skips /api/auth routes', async () => {
     const event = {
       path: '/api/auth/sign-in/email',
-      context: {
-        auth: { untouched: true }
-      }
-    } as MiddlewareEventStub
-
-    await authMiddleware(event as Parameters<typeof authMiddleware>[0])
-    expect(event.context.auth).toEqual({ untouched: true })
-  })
-
-  it('middleware sets auth context for non-auth routes', async () => {
-    const event = {
-      path: '/api/manga',
       context: {}
     } as MiddlewareEventStub
 
     await authMiddleware(event as Parameters<typeof authMiddleware>[0])
-
-    const authContext = event.context.auth
-    expect(authContext).toBeDefined()
-    expect(typeof authContext?.handler).toBe('function')
+    expect(event.context.authSession).toBeUndefined()
   })
 
-  it('exports a client factory that builds a configured auth client', async () => {
-    const { createDashboardAuthClient } = await import('../../lib/auth')
+  it('middleware stores the module session on non-auth routes', async () => {
+    const session = { session: { id: 'session-1' }, user: { id: 'user-1', role: 'admin' } }
+    const event = {
+      path: '/api/manga',
+      context: { authSession: session }
+    } as MiddlewareEventStub
 
-    expect(typeof createDashboardAuthClient).toBe('function')
-    const client = createDashboardAuthClient('http://localhost:3000')
-    expect(client).toBeDefined()
-    expect(typeof client.getSession).toBe('function')
+    await authMiddleware(event as Parameters<typeof authMiddleware>[0])
+    expect(event.context.authSession).toEqual(session)
   })
 
   it('auth session types are inferred from Better Auth config', () => {
     expectTypeOf<DashboardAuthSession>().toHaveProperty('user')
     expectTypeOf<DashboardAuthSession>().toHaveProperty('session')
+  })
+})
+
+describe('resolveAuthCloudflareEnv', () => {
+  afterEach(() => {
+    resetCapturedAuthCloudflareEnv()
+    delete (globalThis as { __env__?: unknown }).__env__
+  })
+
+  it('reads DB from the request event', () => {
+    const env = { DB: {} as NonNullable<AuthCloudflareEnv['DB']> }
+    const event = { context: { cloudflare: { env } } } as Parameters<typeof resolveAuthCloudflareEnv>[0]
+
+    expect(resolveAuthCloudflareEnv(event)).toBe(env)
+  })
+
+  it('reuses captured Worker env when defineServerAuth has no event', () => {
+    const env = { DB: {} as NonNullable<AuthCloudflareEnv['DB']> }
+    captureAuthCloudflareEnv(env)
+
+    expect(resolveAuthCloudflareEnv()).toBe(env)
+  })
+
+  it('falls back to globalThis.__env__ when no event or capture has DB', () => {
+    const env = { DB: {} as NonNullable<AuthCloudflareEnv['DB']> }
+    ;(globalThis as { __env__?: AuthCloudflareEnv }).__env__ = env
+
+    expect(resolveAuthCloudflareEnv()).toBe(env)
   })
 })

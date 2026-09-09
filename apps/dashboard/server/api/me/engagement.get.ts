@@ -14,7 +14,7 @@ import { engagementQuerySchema } from '../../schemas/query'
 const MAX_BATCH = 50
 
 export default defineEventHandler(async (event) => {
-  requireAuthenticatedSession(event)
+  const { user } = await requireAuthenticatedSession(event)
   setResponseHeader(event, 'Cache-Control', 'private, no-store')
 
   const query = await getValidatedQuery(event, engagementQuerySchema)
@@ -29,7 +29,7 @@ export default defineEventHandler(async (event) => {
     return { items: [] }
   }
 
-  const userId = event.context.authSession!.user!.id
+  const userId = user.id
   const db = useDrizzle(event)
   return batchEngagementStatus(db, userId, mangaIds)
 })

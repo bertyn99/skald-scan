@@ -67,7 +67,7 @@ function parseCandidates(metadata: string | null): {
 }
 
 export default defineEventHandler(async (event) => {
-  requireAdminRole(event)
+  await requireAdminRole(event)
 
   const mangaId = requireEventParam(event, 'mangaId')
   const { jobId } = await getValidatedQuery(event, fallbackCandidatesQuerySchema)

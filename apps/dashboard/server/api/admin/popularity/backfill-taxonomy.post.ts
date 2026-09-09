@@ -12,7 +12,7 @@ import { backfillTaxonomyQuerySchema } from '../../../schemas/query'
 const CHUNK_SIZE = 25
 
 export default defineEventHandler(async (event) => {
-  requireAdminRole(event)
+  await requireAdminRole(event)
   const query = await getValidatedQuery(event, backfillTaxonomyQuerySchema)
   const force = query.force
   const limit = query.limit

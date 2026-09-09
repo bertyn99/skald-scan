@@ -7,7 +7,7 @@
     />
 
     <UEmpty
-      v-if="!loggedIn"
+      v-if="showGuestCta"
       icon="i-lucide-bookmark"
       title="Track your reading"
       description="Sign in to sync progress across devices. Guests can browse and read freely - progress just is not saved."
@@ -18,7 +18,7 @@
     />
 
     <div
-      v-else-if="pending"
+      v-else-if="!ready || pending"
       class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"
     >
       <USkeleton
@@ -86,7 +86,9 @@ type ProgressItem = {
   lastReadAt: number
 }
 
-const { loggedIn } = useAuthSession()
+const { loggedIn, ready } = useUserSession()
+const { isMember } = useMemberAccess()
+const showGuestCta = computed(() => !loggedIn.value && (ready.value || !isMember.value))
 const catalog = useMemberCatalog()
 
 const mangaList = ref<ProgressItem[]>([])

@@ -21,7 +21,7 @@ export default defineEventHandler(async (event) => {
   // Production: unauthenticated only while no enabled admin exists.
   // Local alchemy/nuxt: allow the task without a session so first login can be seeded.
   if (adminCount > 0 && !localDev) {
-    requireAdminRole(event)
+    await requireAdminRole(event)
   }
 
   let body: unknown

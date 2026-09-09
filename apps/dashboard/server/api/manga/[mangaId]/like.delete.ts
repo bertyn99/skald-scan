@@ -14,7 +14,7 @@ import {
 } from '../../../utils/storage'
 
 export default defineEventHandler(async (event) => {
-  requireAuthenticatedSession(event)
+  const { user } = await requireAuthenticatedSession(event)
   setResponseHeader(event, 'Cache-Control', 'private, no-store')
 
   const mangaId = readEventParam(event, 'mangaId')
@@ -22,7 +22,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'mangaId is required' })
   }
 
-  const userId = event.context.authSession!.user!.id
+  const userId = user.id
   const env = getCloudflareStorageEnv(event)
   await assertLikeWriteAllowed(
     createEngagementRateLimitStore(env.CACHE),

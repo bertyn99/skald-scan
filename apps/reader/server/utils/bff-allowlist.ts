@@ -51,6 +51,10 @@ export function normalizeBffApiPath(apiPath: string): string {
 export function isAllowedBffRequest(method: string, apiPath: string): boolean {
   const verb = method.toUpperCase()
   const pathname = normalizeBffApiPath(apiPath)
+  // Dashboard Better Auth admin plugin lives under /api/auth/admin — not a reader surface.
+  if (/^\/api\/auth\/admin(?:\/|$)/.test(pathname)) {
+    return false
+  }
   for (const rule of RULES) {
     if (rule.pattern.test(pathname) && rule.methods.has(verb)) {
       return true

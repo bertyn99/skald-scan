@@ -65,7 +65,7 @@ function toProcessedJobStatus(status: JobStatus): ProcessedJobStatus {
 }
 
 export default defineEventHandler(async (event) => {
-  requireAdminRole(event)
+  await requireAdminRole(event)
 
   const db = useDrizzle(event)
   const query = getQuery(event)

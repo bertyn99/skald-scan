@@ -269,7 +269,7 @@ import type {
 import type { SourceRow } from '~/components/admin/library-detail/SourceManagement.vue'
 import { languageLabel } from '~/utils/language-labels'
 
-definePageMeta({ layout: 'admin', middleware: 'admin' })
+definePageMeta({ layout: 'admin', auth: { user: { role: 'admin' } } })
 
 const route = useRoute()
 const router = useRouter()

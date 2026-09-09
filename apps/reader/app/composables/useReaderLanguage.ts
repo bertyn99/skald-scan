@@ -7,18 +7,13 @@ import { dashboardApi } from '~/utils/dashboardApi'
 //
 // Resolution priority on init():
 //   1. ?lang= route query (handled by the page, not here)
-//   2. user.preferredLanguage from GET /api/users/me (authenticated users;
-//      always fetched even when a cookie exists, so a preference change on
+//   2. user.preferredLanguage from useUserSession() (authenticated users;
+//      fetched with fetchSession({ force: true }) so a preference change on
 //      device A propagates to device B instead of being shadowed by a stale
 //      cookie)
 //   3. skald-lang cookie (anonymous users)
 //   4. Accept-Language header (SSR only; browsers send it)
 //   5. Language.En (final fallback)
-//
-// NOTE: the existing useAuthSession composable does NOT hydrate user.preferredLanguage
-// (it only stores an `{ email }` shape and never calls /api/users/me), so this
-// composable fetches the profile itself. Hydrating useAuthSession is a
-// follow-up cleanup — leaving it alone here to minimize blast radius.
 const COOKIE_NAME = 'skald-lang'
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 365
 
@@ -33,19 +28,18 @@ export function useReaderLanguage() {
 
     // Nuxt composables must be called before the first await in this function.
     const cookie = useCookie<string | null>(COOKIE_NAME)
-    const { requireMember, authHeaders } = useMemberAccess()
+    const { requireMember } = useMemberAccess()
+    const { user, fetchSession } = useUserSession()
     const headers = useRequestHeaders(['accept-language'])
 
-    // Authenticated users: always fetch the profile so a preference change
+    // Authenticated users: always refresh the session so a preference change
     // on another device wins over a stale local cookie.
     if (requireMember()) {
       try {
-        const me = await $fetch<{ preferredLanguage?: string | null }>(
-          dashboardApi('/users/me'),
-          { headers: authHeaders.value }
-        ).catch(() => null)
-        if (me?.preferredLanguage && isLanguageCode(me.preferredLanguage)) {
-          language.value = me.preferredLanguage
+        await fetchSession({ force: true })
+        const preferred = user.value?.preferredLanguage
+        if (preferred && isLanguageCode(preferred)) {
+          language.value = preferred
           initialized.value = true
           return
         }
@@ -54,7 +48,7 @@ export function useReaderLanguage() {
       }
     }
 
-    // Anonymous (or profile fetch failed): cookie wins.
+    // Anonymous (or session fetch failed): cookie wins.
     if (cookie.value && isLanguageCode(cookie.value)) {
       language.value = cookie.value
       initialized.value = true
@@ -84,12 +78,14 @@ export function useReaderLanguage() {
     // Best-effort persist to the user profile. Anonymous users keep the cookie
     // as the source of truth on next load. Network errors are swallowed.
     const { requireMember, authHeaders } = useMemberAccess()
+    const { fetchSession } = useUserSession()
     if (requireMember()) {
       await $fetch(dashboardApi('/users/me/preferences'), {
         method: 'PUT',
         headers: authHeaders.value,
         body: { language: next }
       }).catch(() => {})
+      await fetchSession({ force: true }).catch(() => {})
     }
   }
 

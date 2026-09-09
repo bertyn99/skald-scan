@@ -6,7 +6,7 @@ export function useSmartPreload(
   nextChapterId: Ref<string | null>,
   precacheEnabled: Ref<boolean>
 ) {
-  const { loggedIn } = useAuthSession()
+  const { loggedIn } = useUserSession()
   const { isOnline, cacheChapter } = useOfflineCache()
   const { effectiveType } = useNetwork()
   const isPreloading = ref(false)

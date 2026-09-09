@@ -14,7 +14,7 @@ import { linkSourceBodySchema } from '../../../../schemas/body'
 import { getSyncQueueRuntimeEnvFromEvent } from '../../../../utils/sync-queue'
 
 export default defineEventHandler(async (event) => {
-  requireAdminRole(event)
+  await requireAdminRole(event)
 
   const mangaId = requireEventParam(event, 'mangaId')
   const { sourceId, sourceMangaId } = await readValidatedBody(event, linkSourceBodySchema)

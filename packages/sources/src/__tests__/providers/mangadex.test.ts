@@ -142,6 +142,73 @@ describe('MangaDexSource', () => {
       expect(data.length).toBeGreaterThanOrEqual(1)
       expect(data[0]!.language).toBe('en')
     })
+
+    it('marks Tapas-hosted chapters with no MangaDex pages as unavailable', async () => {
+      const mockChapter = {
+        id: 'f81950c6-8cd8-4941-9c87-1102db9a039d',
+        type: 'chapter',
+        attributes: {
+          title: 'The End of the Tunnel',
+          chapter: '1',
+          volume: '1',
+          pages: 0,
+          translatedLanguage: 'en',
+          externalUrl: 'https://tapas.io/episode/1123711',
+          isUnavailable: false,
+        },
+        relationships: [],
+      }
+      const mockFetch = createMockFetch({
+        '/manga/': () => jsonResponse({
+          result: 'ok',
+          response: 'collection',
+          data: [mockChapter],
+          total: 1,
+          limit: 100,
+          offset: 0,
+        }),
+      })
+      const source = new MangaDexSource({ fetch: mockFetch })
+
+      const { data } = await source.getMangaChapters('manga-uuid-1', { language: 'en' })
+
+      expect(data).toHaveLength(1)
+      expect(data[0]!.isUnavailable).toBe(true)
+      expect(data[0]!.externalUrl).toBe('https://tapas.io/episode/1123711')
+      expect(data[0]!.pagesCount).toBe(0)
+    })
+
+    it('keeps hosted chapters available even when MangaDex also lists an external URL', async () => {
+      const mockChapter = {
+        id: 'chapter-hosted',
+        type: 'chapter',
+        attributes: {
+          title: 'Chapter 1',
+          chapter: '1',
+          pages: 18,
+          translatedLanguage: 'en',
+          externalUrl: 'https://tapas.io/episode/1123711',
+          isUnavailable: false,
+        },
+        relationships: [],
+      }
+      const mockFetch = createMockFetch({
+        '/manga/': () => jsonResponse({
+          result: 'ok',
+          response: 'collection',
+          data: [mockChapter],
+          total: 1,
+          limit: 100,
+          offset: 0,
+        }),
+      })
+      const source = new MangaDexSource({ fetch: mockFetch })
+
+      const { data } = await source.getMangaChapters('manga-uuid-1', { language: 'en' })
+
+      expect(data[0]!.isUnavailable).toBe(false)
+      expect(data[0]!.pagesCount).toBe(18)
+    })
   })
 
   describe('getChapterPages()', () => {
@@ -159,6 +226,40 @@ describe('MangaDexSource', () => {
       expect(pages[0]!.url).toContain('page1.jpg')
       expect(pages[0]!.dataSaverUrl).toContain('/data-saver/')
       expect(pages[0]!.dataSaverUrl).toContain('page1.jpg')
+    })
+
+    it('throws NOT_FOUND when at-home returns an empty hash and no files', async () => {
+      const mockFetch = createMockFetch({
+        '/at-home/': () => jsonResponse({
+          result: 'ok',
+          baseUrl: 'https://cmdxd98sb0x3yprd.mangadex.network',
+          chapter: { hash: '', data: [], dataSaver: [] },
+        }),
+      })
+      const source = new MangaDexSource({ fetch: mockFetch })
+
+      await expect(
+        source.getChapterPages('f81950c6-8cd8-4941-9c87-1102db9a039d'),
+      ).rejects.toMatchObject({
+        code: 'NOT_FOUND',
+        message: expect.stringContaining('no hosted pages'),
+      })
+    })
+
+    it('throws UPSTREAM_ERROR when at-home lists files without a data hash', async () => {
+      const mockFetch = createMockFetch({
+        '/at-home/': () => jsonResponse({
+          result: 'ok',
+          baseUrl: 'https://uploads.mangadex.org',
+          chapter: { hash: '', data: ['page1.jpg'], dataSaver: ['page1.jpg'] },
+        }),
+      })
+      const source = new MangaDexSource({ fetch: mockFetch })
+
+      await expect(source.getChapterPages('chapter-uuid-1')).rejects.toMatchObject({
+        code: 'UPSTREAM_ERROR',
+        message: expect.stringContaining('missing data hash'),
+      })
     })
   })
 

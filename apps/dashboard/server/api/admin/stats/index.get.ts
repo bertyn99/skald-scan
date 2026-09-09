@@ -4,7 +4,7 @@ import { getAdminCatalogStats } from '../../../queries/stats'
 import { useDrizzle, requireAdminRole } from '../../../utils/storage'
 
 export default defineEventHandler(async (event) => {
-  requireAdminRole(event)
+  await requireAdminRole(event)
 
   const db = useDrizzle(event)
 

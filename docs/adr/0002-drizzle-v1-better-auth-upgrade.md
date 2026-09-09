@@ -1,6 +1,6 @@
 # Drizzle v1 RC + Better Auth 1.7 upgrade policy
 
-We upgrade **together** to `drizzle-orm` / `drizzle-kit` **`1.0.0-rc.5-ab785fc`** and `better-auth` / `@better-auth/drizzle-adapter` **`1.7.0-rc.5`** (YGG-16), shipping those exact pins through prod after acceptance. Motive is upgrade debt, not a blocked product feature. Catalog/library stay SQL-builder-only; we add **`defineRelations` for auth tables only** so the adapter’s `relations-v2` path works.
+We upgrade **together** to `drizzle-orm` / `drizzle-kit` **`1.0.0-rc.5-ab785fc`** and Better Auth **1.7** (shipped as `better-auth` / `@better-auth/drizzle-adapter` **`1.7.3`**, originally `1.7.0-rc.5` in YGG-16). `@nuxtjs/better-auth` **0.3.1** peers `>= 1.7.3 < 2` — stay on the 1.7 line; do not jump to Better Auth 2. Motive is upgrade debt, not a blocked product feature. Catalog/library stay SQL-builder-only; we add **`defineRelations` for auth tables only** so the adapter’s `relations-v2` path works.
 
 **Migrations:** Alchemy applies the **flat** tree at `packages/shared/drizzle-d1/` (stable filenames matching existing `d1_migrations.name`). The kit folder `packages/shared/drizzle/` stays the generate source; a naive `drizzle-kit up` there must not become Alchemy’s apply dir (YGG-17). Kit RC5 currently refuses `generate` until `drizzle-kit up` succeeds; our journal/snapshots need a dedicated follow-up before converting the kit folder.
 

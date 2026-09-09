@@ -5,7 +5,7 @@ import { parseJobErrorFromMetadata } from '../../../utils/format-job-error'
 import { useDrizzle, requireAdminRole } from '../../../utils/storage'
 
 export default defineEventHandler(async (event) => {
-  requireAdminRole(event)
+  await requireAdminRole(event)
   const jobId = getRouterParam(event, 'jobId')
 
   if (!jobId) {

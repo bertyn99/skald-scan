@@ -6,7 +6,7 @@ import { invalidateHomeCache } from '../../../utils/nitro-cache'
 import { readEventBody, requireAdminRole, useDrizzle } from '../../../utils/storage'
 
 export default defineEventHandler(async (event) => {
-  requireAdminRole(event)
+  await requireAdminRole(event)
   const body = await readEventBody(event)
   const parsed = parseHomepagePutBody(body)
   if (!parsed.ok) {

@@ -8,7 +8,7 @@ import {
 } from '../../../utils/storage'
 
 export default defineEventHandler(async (event) => {
-  requireAdminRole(event)
+  await requireAdminRole(event)
 
   const storage = getStorageFromEvent(event)
   const dbBinding = getDatabaseFromEvent(event)

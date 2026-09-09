@@ -6,7 +6,7 @@ const siteUrl
     || 'http://localhost:3001'
 
 export default defineNuxtConfig({
-  modules: ['@nuxt/eslint', '@nuxt/ui', '@vueuse/nuxt', '@nuxtjs/seo', '@vite-pwa/nuxt'],
+  modules: ['@nuxt/eslint', '@nuxt/ui', '@vueuse/nuxt', '@nuxtjs/seo', '@nuxtjs/better-auth', '@vite-pwa/nuxt'],
 
   devtools: {
     enabled: true
@@ -45,8 +45,17 @@ export default defineNuxtConfig({
         ?? 'http://localhost:3000',
       // Used by the proxy to reflect the request Origin for authenticated CORS.
       // Defaults to the deployed reader URL; override via NUXT_PUBLIC_READER_URL.
-      readerUrl: process.env.NUXT_PUBLIC_READER_URL ?? process.env.READER_URL ?? siteUrl
+      readerUrl: process.env.NUXT_PUBLIC_READER_URL ?? process.env.READER_URL ?? siteUrl,
+      // Frontend origin for @nuxtjs/better-auth clientOnly (not the dashboard).
+      // Auth requests use defineClientAuth({ baseURL: dashboardUrl }).
+      siteUrl
     }
+  },
+
+  auth: {
+    clientOnly: true,
+    // Explicit unused path so onInstall does not scaffold server/auth.config.ts.
+    serverConfig: 'server/auth.unused'
   },
 
   routeRules: {

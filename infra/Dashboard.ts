@@ -30,6 +30,13 @@ export const Dashboard = Effect.gen(function* () {
     syncDownloadQueue
   } = yield* Queues
 
+  const betterAuthSecret = Config.redacted("BETTER_AUTH_SECRET").pipe(
+    Config.withDefault(Redacted.make("dev-only-secret-change-me-please!!"))
+  )
+  const betterAuthUrl = Config.string("BETTER_AUTH_URL").pipe(
+    Config.withDefault("http://localhost:3000")
+  )
+
   const dashboard = yield* Cloudflare.Website.Nuxt("dashboard", {
     name: `skald-scan-${stage}-dashboard`,
     rootDir,
@@ -47,12 +54,10 @@ export const Dashboard = Effect.gen(function* () {
       CACHE: cache,
       SYNC_QUEUE: syncControlQueue,
       SYNC_DOWNLOAD_QUEUE: syncDownloadQueue,
-      BETTER_AUTH_SECRET: Config.redacted("BETTER_AUTH_SECRET").pipe(
-        Config.withDefault(Redacted.make("dev-only-secret-change-me-please!!"))
-      ),
-      BETTER_AUTH_URL: Config.string("BETTER_AUTH_URL").pipe(
-        Config.withDefault("http://localhost:3000")
-      ),
+      BETTER_AUTH_SECRET: betterAuthSecret,
+      NUXT_BETTER_AUTH_SECRET: betterAuthSecret,
+      BETTER_AUTH_URL: betterAuthUrl,
+      NUXT_PUBLIC_SITE_URL: betterAuthUrl,
       READER_URL: Config.string("READER_URL").pipe(
         Config.withDefault("http://localhost:3001")
       ),

@@ -6,7 +6,7 @@
       description="Manga you starred and saved for yourself"
     >
       <template
-        v-if="loggedIn"
+        v-if="ready && loggedIn"
         #actions
       >
         <USelect
@@ -20,7 +20,7 @@
     </ReaderPageHeader>
 
     <UEmpty
-      v-if="!loggedIn"
+      v-if="showGuestCta"
       icon="i-lucide-star"
       title="Save manga you love"
       description="Sign in to star titles and build your Library. The full catalog stays open on Browse."
@@ -31,7 +31,7 @@
     />
 
     <div
-      v-else-if="pending"
+      v-else-if="!ready || pending"
       class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-6"
     >
       <USkeleton
@@ -82,7 +82,9 @@ useSeoMeta({
   robots: 'noindex, nofollow'
 })
 
-const { loggedIn } = useAuthSession()
+const { loggedIn, ready } = useUserSession()
+const { isMember } = useMemberAccess()
+const showGuestCta = computed(() => !loggedIn.value && (ready.value || !isMember.value))
 const catalog = useMemberCatalog()
 const { language, init } = useReaderLanguage()
 await init()

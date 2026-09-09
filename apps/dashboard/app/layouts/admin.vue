@@ -1,6 +1,11 @@
 <script setup lang="ts">
 const { mainItems } = useAdminNav()
+const { user, signOut } = useUserSession()
 const colorMode = useColorMode()
+
+const displayName = computed(() =>
+  user.value?.name || user.value?.email?.split('@')[0] || 'Admin'
+)
 
 function toggleColorMode() {
   colorMode.preference = colorMode.value === 'dark' ? 'light' : 'dark'
@@ -87,9 +92,20 @@ function toggleColorMode() {
             <UDashboardSidebarCollapse />
           </template>
           <template #trailing>
-            <span class="hidden sm:inline font-mono text-[10px] uppercase tracking-[0.2em] text-toned">
-              Admin
-            </span>
+            <div class="flex items-center gap-2">
+              <span class="hidden sm:inline font-mono text-[10px] uppercase tracking-[0.2em] text-toned truncate max-w-48">
+                {{ displayName }}
+              </span>
+              <UButton
+                icon="i-lucide-log-out"
+                color="neutral"
+                variant="ghost"
+                size="sm"
+                square
+                aria-label="Sign out"
+                @click="signOut()"
+              />
+            </div>
           </template>
         </UDashboardNavbar>
       </template>

@@ -6,7 +6,7 @@ import { isValidLanguageCode } from '../../../utils/language'
 import { updatePreferencesBodySchema } from '../../../schemas/body'
 
 export default defineEventHandler(async (event) => {
-  requireAuthenticatedSession(event)
+  const { user } = await requireAuthenticatedSession(event)
   const body = await readValidatedBody(event, updatePreferencesBodySchema)
   const lang = body.language
 
@@ -14,7 +14,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'Invalid language code' })
   }
 
-  const userId = event.context.authSession?.user?.id
+  const userId = user.id
   if (!userId) {
     throw createError({ statusCode: 401, statusMessage: 'User not found' })
   }
@@ -26,6 +26,7 @@ export default defineEventHandler(async (event) => {
   // client-side session still surfaces it on the next getSession call.
   const db = useDrizzle(event)
   await updateUserPreferredLanguage(db, userId, lang)
+  await refreshSessionCookieCache(event)
 
   return { language: lang }
 })

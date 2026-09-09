@@ -4,11 +4,8 @@ import { findUserCollection, listCollectionMangaRows } from '../../queries/libra
 import { useDrizzle, readEventParam, requireAuthenticatedSession } from '../../utils/storage'
 
 export default defineEventHandler(async (event) => {
-  requireAuthenticatedSession(event)
-  const userId = event.context.authSession?.user?.id
-  if (!userId) {
-    throw createError({ statusCode: 401, statusMessage: 'Authentication required' })
-  }
+  const { user } = await requireAuthenticatedSession(event)
+  const userId = user.id
 
   const collectionId = readEventParam(event, 'id')
   if (!collectionId) {

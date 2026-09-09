@@ -1,15 +1,12 @@
-import { createError, defineEventHandler } from 'h3'
+import { defineEventHandler } from 'h3'
 
 import { insertCollection } from '../../queries/library'
 import { useDrizzle, readValidatedBody, requireAuthenticatedSession } from '../../utils/storage'
 import { createCollectionBodySchema } from '../../schemas/body'
 
 export default defineEventHandler(async (event) => {
-  requireAuthenticatedSession(event)
-  const userId = event.context.authSession?.user?.id
-  if (!userId) {
-    throw createError({ statusCode: 401, statusMessage: 'Authentication required' })
-  }
+  const { user } = await requireAuthenticatedSession(event)
+  const userId = user.id
 
   const body = await readValidatedBody(event, createCollectionBodySchema)
   const name = body.name

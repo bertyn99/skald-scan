@@ -51,6 +51,8 @@ describe('isAllowedBffRequest', () => {
     expect(isAllowedBffRequest('POST', '/api/sources/import')).toBe(false)
     expect(isAllowedBffRequest('GET', '/api/storage/browse')).toBe(false)
     expect(isAllowedBffRequest('GET', '/api/admin/users')).toBe(false)
+    expect(isAllowedBffRequest('GET', '/api/auth/admin/list-users')).toBe(false)
+    expect(isAllowedBffRequest('POST', '/api/auth/admin/set-role')).toBe(false)
     expect(isAllowedBffRequest('GET', '/api/admin/homepage')).toBe(false)
     expect(isAllowedBffRequest('PUT', '/api/admin/homepage')).toBe(false)
     expect(isAllowedBffRequest('GET', '/api/mangadex/search')).toBe(false)

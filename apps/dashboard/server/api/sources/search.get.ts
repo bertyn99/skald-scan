@@ -6,7 +6,7 @@ import { getValidatedQuery, requireAdminRole } from '../../utils/storage'
 import { sourceSearchQuerySchema } from '../../schemas/query'
 
 export default defineEventHandler(async (event) => {
-  requireAdminRole(event)
+  await requireAdminRole(event)
 
   const { q, limit } = await getValidatedQuery(event, sourceSearchQuerySchema)
 

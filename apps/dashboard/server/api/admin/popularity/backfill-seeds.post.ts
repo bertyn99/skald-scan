@@ -10,7 +10,7 @@ import {
 import { backfillSeedsQuerySchema } from '../../../schemas/query'
 
 export default defineEventHandler(async (event) => {
-  requireAdminRole(event)
+  await requireAdminRole(event)
   const query = await getValidatedQuery(event, backfillSeedsQuerySchema)
   const limit = query.limit
   const offset = query.offset

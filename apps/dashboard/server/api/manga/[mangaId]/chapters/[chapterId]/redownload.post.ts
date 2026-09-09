@@ -18,7 +18,7 @@ import { getSyncQueueRuntimeEnvFromEvent } from '../../../../../utils/sync-queue
 import { redownloadChapterBodySchema } from '../../../../../schemas/body'
 
 export default defineEventHandler(async (event) => {
-  requireAdminRole(event)
+  await requireAdminRole(event)
 
   const mangaId = requireEventParam(event, 'mangaId')
   const chapterId = requireEventParam(event, 'chapterId')

@@ -36,6 +36,17 @@ export function mapMangaDexStatus(status?: string): MangaStatus {
   }
 }
 
+function isMangaDexHostedChapter(attrs: {
+  isUnavailable?: boolean
+  externalUrl?: string | null
+  pages?: number
+}): boolean {
+  if (attrs.isUnavailable === true) return false
+  const externalUrl = attrs.externalUrl?.trim()
+  if (externalUrl && (attrs.pages ?? 0) === 0) return false
+  return true
+}
+
 function mapMangaDexOriginalLanguage(
   lang: string | null | undefined
 ): SourceManga['originFormat'] {
@@ -334,7 +345,7 @@ export class MangaDexSource implements MangaSource {
         chapterNumber,
         language: attrs.translatedLanguage ?? 'en',
         pagesCount: attrs.pages,
-        isUnavailable: attrs.isUnavailable === true,
+        isUnavailable: !isMangaDexHostedChapter(attrs),
         scanlatorId: scanlatorRel?.id ?? null,
         volume: attrs.volume ?? null,
         externalUrl: attrs.externalUrl ?? null,

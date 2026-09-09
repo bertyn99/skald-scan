@@ -342,7 +342,7 @@ import type { HomepageAdminResponse, HomepageAdminSection, MangaListItem } from 
 import { HOMEPAGE_CURATED_RAIL_MAX, HomepageSectionType } from '@skald-scan/shared'
 import { homepageSectionKind } from '~/utils/homepage-editor'
 
-definePageMeta({ layout: 'admin', middleware: 'admin' })
+definePageMeta({ layout: 'admin', auth: { user: { role: 'admin' } } })
 useHead({ title: 'Homepage — Skald Scan Dashboard' })
 
 const toast = useToast()

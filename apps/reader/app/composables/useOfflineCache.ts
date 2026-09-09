@@ -39,7 +39,7 @@ type MangaApiResponse = {
 
 export function useOfflineCache() {
   const isOnline = useOnline()
-  const { loggedIn } = useAuthSession()
+  const { loggedIn } = useUserSession()
   const cachedChapterIds = ref<Set<string>>(new Set())
 
   onMounted(async () => {

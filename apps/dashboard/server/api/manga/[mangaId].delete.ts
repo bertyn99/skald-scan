@@ -12,7 +12,7 @@ import {
 import { invalidateCatalogListCache, invalidateEngagementCaches } from '../../utils/nitro-cache'
 
 export default defineEventHandler(async (event) => {
-  requireAdminRole(event)
+  await requireAdminRole(event)
 
   const mangaId = readEventParam(event, 'mangaId')
   if (!mangaId) {

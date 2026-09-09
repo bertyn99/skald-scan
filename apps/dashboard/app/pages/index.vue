@@ -121,17 +121,20 @@
 </template>
 
 <script setup lang="ts">
-definePageMeta({ layout: 'admin', middleware: 'admin' })
+definePageMeta({ layout: 'admin', auth: { user: { role: 'admin' } } })
 
 useHead({ title: 'Dashboard — Skald Scan' })
 
-const { data: stats, pending, error, refresh } = await useFetch<{
-  totalManga: number
-  totalChapters: number
-  totalUsers: number
-  activeUsers: number
-  totalStorageBytes: number
-}>('/api/admin/stats')
+const { data: stats, pending, error, refresh } = await useAuthAsyncData(
+  'admin-stats',
+  requestFetch => requestFetch<{
+    totalManga: number
+    totalChapters: number
+    totalUsers: number
+    activeUsers: number
+    totalStorageBytes: number
+  }>('/api/admin/stats')
+)
 
 const quickActions = [
   {

@@ -29,7 +29,7 @@ type BrowseResponse = {
 }
 
 export default defineEventHandler(async (event): Promise<BrowseResponse> => {
-  requireAdminRole(event)
+  await requireAdminRole(event)
 
   const query = await getValidatedQuery(event, storageBrowseQuerySchema)
   const prefix = query.prefix ?? ''
