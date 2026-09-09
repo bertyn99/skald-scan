@@ -1,5 +1,5 @@
 import { serve } from '@hono/node-server'
-import { encodeJsquashNode } from '@skald-scan/ingest/encode-node'
+import { encodeJsquashNode, warmNodeJsquash } from '@skald-scan/ingest/encode-node'
 import { configureSources, getSources } from '@skald-scan/ingest'
 import { getSocksProxyStatus, resolveFetchFromEnv } from '@skald-scan/sources/node'
 import closeWithGrace from 'close-with-grace'
@@ -37,13 +37,7 @@ const config = parseIngestRuntimeEnv()
 console.info(
   `[ingest] pull batch=${config.pullBatchSize} concurrency=${config.pullConcurrency} idle=${config.pullIdleMs}ms`
 )
-void encodeJsquashNode(
-  Buffer.from(
-    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
-    'base64'
-  ).buffer,
-  'image/png'
-).catch((err) => {
+void warmNodeJsquash().catch((err) => {
   console.warn('[ingest] jSquash warmup failed', err)
 })
 const runtime = createIngestRuntime(config, fetch, encodeJsquashNode)

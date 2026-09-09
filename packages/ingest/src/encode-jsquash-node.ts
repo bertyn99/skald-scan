@@ -9,6 +9,8 @@ import {
   type EncodedIngestPage
 } from './utils/store-ingested-page.ts'
 
+export { ensureNodeJsquashInit } from './jsquash-init-node.ts'
+
 function normalizeContentType(value: string | undefined): string | null {
   if (!value) {
     return null
@@ -59,6 +61,7 @@ function isRecoverableCodecError(error: unknown): boolean {
     lower.includes('unreachable')
     || lower.includes('encoding error')
     || lower.includes('decoding error')
+    || lower.includes('unwrap_throw')
   )
 }
 
@@ -88,6 +91,14 @@ async function encodeWebpWithMethod(
     quality: INGEST_WEBP_QUALITY,
     method
   })
+}
+
+/**
+ * Compile JPEG/PNG/WebP WASM from disk. Do not decode a dummy PNG — tiny
+ * fixtures and pooled `Buffer.buffer` views trap squoosh_png (`unwrap_throw`).
+ */
+export function warmNodeJsquash(): Promise<void> {
+  return ensureNodeJsquashInit()
 }
 
 /**

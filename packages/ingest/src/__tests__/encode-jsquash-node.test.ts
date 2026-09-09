@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { encodeJsquashNode } from '../encode-jsquash-node.ts'
+import { encodeJsquashNode, warmNodeJsquash } from '../encode-jsquash-node.ts'
 import { isNodeJsquashReady } from '../jsquash-init-node.ts'
 import { INGEST_WEBP_METHOD, INGEST_WEBP_QUALITY } from '../utils/store-ingested-page.ts'
 
@@ -16,6 +16,11 @@ describe('encodeJsquashNode', () => {
   it('keeps ingest WebP q80 method 6', () => {
     expect(INGEST_WEBP_QUALITY).toBe(80)
     expect(INGEST_WEBP_METHOD).toBe(6)
+  })
+
+  it('warms codecs without decoding a dummy PNG', async () => {
+    await warmNodeJsquash()
+    expect(isNodeJsquashReady()).toBe(true)
   })
 
   it('keeps compiled codecs ready after a successful encode', async () => {
