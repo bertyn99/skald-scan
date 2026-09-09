@@ -1,5 +1,5 @@
 <template>
-  <div class="relative flex-1 flex items-center justify-center py-16 px-4">
+  <div class="relative flex-1 flex items-center justify-center py-8 md:py-16 px-4 pb-[max(2rem,env(safe-area-inset-bottom))]">
     <div class="absolute inset-0 dot-grid opacity-[0.06] text-primary pointer-events-none" />
     <UContainer class="relative max-w-md w-full">
       <div class="mb-8 text-center space-y-3">

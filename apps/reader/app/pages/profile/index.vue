@@ -1,26 +1,28 @@
 <template>
-  <UContainer class="py-6 md:py-10 space-y-6 md:space-y-8">
+  <UContainer class="py-0 md:py-10 space-y-4 md:space-y-8 max-lg:px-0">
     <UEmpty
       v-if="showGuestCta"
       icon="i-lucide-user"
       title="Your profile"
       description="Sign in to see reading stats, Library, history, and offline downloads."
+      class="px-4 py-8"
       :actions="[
         { label: 'Sign In', icon: 'i-lucide-log-in', to: '/auth/sign-in' },
-        { label: 'Create Account', icon: 'i-lucide-user-plus', color: 'neutral', variant: 'outline', to: '/auth/sign-up' }
+        { label: 'Create Account', icon: 'i-lucide-user-plus', color: 'neutral', variant: 'outline', to: '/auth/sign-up' },
+        { label: 'Settings', icon: 'i-lucide-settings', color: 'neutral', variant: 'ghost', onClick: openSiteSettings }
       ]"
     />
 
     <div
       v-else-if="!ready && isMember"
-      class="space-y-6"
+      class="space-y-6 px-4 md:px-0"
     >
       <USkeleton class="h-36 w-full rounded-sm" />
       <USkeleton class="h-64 w-full rounded-sm" />
     </div>
 
     <template v-else>
-      <section class="relative overflow-hidden border border-default clip-cut bg-elevated">
+      <section class="relative overflow-hidden border border-default clip-cut bg-elevated max-lg:border-x-0 max-lg:[clip-path:none]">
         <div class="relative h-24 md:h-36 bg-gradient-to-r from-primary/25 via-elevated to-elevated dot-grid border-b border-default">
           <div
             class="absolute inset-0 flex items-center justify-center font-display text-5xl md:text-7xl text-primary/15 select-none"
@@ -61,7 +63,7 @@
                 variant="outline"
                 size="sm"
                 icon="i-lucide-star"
-                class="font-mono uppercase tracking-wider text-xs"
+                class="hidden sm:inline-flex font-mono uppercase tracking-wider text-xs"
               >
                 Library
               </UButton>
@@ -98,7 +100,7 @@
         </div>
       </section>
 
-      <section class="border border-default clip-cut bg-elevated px-4 sm:px-6 lg:px-8 py-4 md:py-5">
+      <section class="border border-default clip-cut bg-elevated px-4 sm:px-6 lg:px-8 py-4 md:py-5 max-lg:border-x-0 max-lg:[clip-path:none]">
         <UTabs
           v-model="activeTab"
           :items="tabItems"
@@ -106,8 +108,8 @@
           color="primary"
           class="w-full"
           :ui="{
-            list: 'border-b border-default overflow-x-auto',
-            trigger: 'font-mono text-xs uppercase tracking-wider shrink-0'
+            list: 'border-b border-default w-full',
+            trigger: 'grow font-mono text-xs uppercase tracking-wider min-h-11 px-2'
           }"
         >
           <template #library>

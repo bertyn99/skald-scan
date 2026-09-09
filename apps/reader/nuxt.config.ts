@@ -17,7 +17,18 @@ export default defineNuxtConfig({
       htmlAttrs: {
         'data-theme': 'dark',
         'lang': 'en'
-      }
+      },
+      viewport: 'width=device-width, initial-scale=1, viewport-fit=cover',
+      link: [
+        { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' }
+      ],
+      meta: [
+        { name: 'theme-color', content: '#0A0A0B' },
+        { name: 'mobile-web-app-capable', content: 'yes' },
+        { name: 'apple-mobile-web-app-capable', content: 'yes' },
+        { name: 'apple-mobile-web-app-status-bar-style', content: 'black-translucent' },
+        { name: 'apple-mobile-web-app-title', content: 'Skald' }
+      ]
     }
   },
 
@@ -131,11 +142,15 @@ export default defineNuxtConfig({
       name: 'Skald Scan Reader',
       short_name: 'Skald',
       description: 'Self-hosted manga reader with offline downloads',
-      theme_color: '#f59e0b',
-      background_color: '#131316',
+      theme_color: '#0A0A0B',
+      background_color: '#0A0A0B',
       display: 'standalone',
+      display_override: ['standalone', 'minimal-ui'],
       start_url: '/',
       scope: '/',
+      id: '/',
+      lang: 'en',
+      categories: ['entertainment', 'books'],
       icons: [
         {
           src: '/icon-192.png',

@@ -34,7 +34,7 @@ function formatDate(ts: number): string {
 <template>
   <div class="clip-cut overflow-hidden bg-elevated ring ring-default">
     <div class="grid grid-cols-1 md:grid-cols-[280px_minmax(0,1fr)] items-stretch">
-      <div class="relative aspect-[3/4] min-h-80 md:aspect-auto overflow-hidden bg-hud border-b md:border-b-0 md:border-r border-default scanline">
+      <div class="relative aspect-[3/4] min-h-64 sm:min-h-80 md:aspect-auto overflow-hidden bg-hud border-b md:border-b-0 md:border-r border-default scanline">
         <img
           v-if="displayCoverUrl"
           :src="displayCoverUrl"
@@ -53,7 +53,7 @@ function formatDate(ts: number): string {
         <div class="cover-grid" />
       </div>
 
-      <div class="min-w-0 p-6 md:p-8 space-y-5">
+      <div class="min-w-0 p-4 sm:p-6 md:p-8 space-y-5">
         <div class="flex flex-wrap gap-2">
           <ReaderStatusBadge
             :status="manga.status"
@@ -73,7 +73,7 @@ function formatDate(ts: number): string {
 
         <div class="flex items-start justify-between gap-4 flex-wrap">
           <div class="space-y-2 min-w-0">
-            <h1 class="font-display text-3xl md:text-4xl font-bold tracking-tight text-highlighted">
+            <h1 class="font-display text-2xl sm:text-3xl md:text-4xl font-bold tracking-tight text-highlighted">
               {{ displayTitle }}
             </h1>
             <div
@@ -134,6 +134,7 @@ function formatDate(ts: number): string {
             color="primary"
             icon="i-lucide-book-open"
             glow
+            class="w-full sm:w-auto"
           >
             {{ continueLabel ?? 'Start reading' }}
           </ReaderRavenButton>

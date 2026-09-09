@@ -25,7 +25,7 @@ defineProps<{
         See all
       </NuxtLink>
     </div>
-    <div class="flex gap-3 overflow-x-auto snap-x snap-mandatory pb-2 -mx-1 px-1">
+    <div class="flex gap-3 overflow-x-auto snap-x snap-mandatory pb-2 -mx-1 px-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
       <ReaderMangaCard
         v-for="item in manga"
         :key="item.id"

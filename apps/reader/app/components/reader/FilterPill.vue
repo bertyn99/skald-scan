@@ -3,7 +3,7 @@
     type="button"
     :disabled="disabled"
     :aria-pressed="active"
-    class="font-display uppercase tracking-wider text-xs px-4 py-2 clip-cut-sm transition-all duration-200 outline-none focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 active:scale-95 motion-reduce:active:scale-100"
+    class="font-display uppercase tracking-wider text-xs px-4 min-h-11 shrink-0 clip-cut-sm transition-all duration-200 outline-none focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 active:scale-95 motion-reduce:active:scale-100"
     :class="[
       active
         ? 'bg-primary text-inverted font-semibold'

@@ -2,7 +2,7 @@
   <div>
     <ReaderLandingHero />
 
-    <UContainer class="py-8 space-y-12">
+    <UContainer class="py-4 md:py-8 space-y-8 md:space-y-12">
       <div
         v-if="homePending"
         class="space-y-10"

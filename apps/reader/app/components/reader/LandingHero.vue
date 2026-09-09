@@ -26,14 +26,14 @@ const HERO_SRC = '/ember-raven-hero-atmosphere.jpg'
       aria-hidden="true"
     />
 
-    <UContainer class="relative z-10 flex min-h-[18rem] md:min-h-[24rem] lg:min-h-[28rem] items-end md:items-center pb-8 pt-6 md:py-10">
+    <UContainer class="relative z-10 flex min-h-[14rem] md:min-h-[24rem] lg:min-h-[28rem] items-end md:items-center pb-6 pt-4 md:py-10">
       <div class="max-w-xl">
-        <p class="font-mono text-xs font-semibold text-primary uppercase tracking-[0.2em] mb-3">
+        <p class="font-mono text-xs font-semibold text-primary uppercase tracking-[0.2em] mb-2 md:mb-3">
           Ember Raven archive
         </p>
         <h1
           id="landing-hero-heading"
-          class="font-display text-4xl md:text-5xl font-bold tracking-tight text-[#FAFAF9] leading-[1.1] pb-1"
+          class="font-display text-3xl sm:text-4xl md:text-5xl font-bold tracking-tight text-[#FAFAF9] leading-[1.1] pb-1"
         >
           Skald Scan
         </h1>

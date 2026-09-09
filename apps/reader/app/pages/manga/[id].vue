@@ -1,5 +1,5 @@
 <template>
-  <UContainer class="py-8 space-y-8">
+  <UContainer class="py-4 md:py-8 space-y-6 md:space-y-8">
     <nav class="flex items-center gap-2 font-mono text-xs uppercase tracking-wide text-muted">
       <NuxtLink
         to="/browse"

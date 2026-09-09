@@ -22,10 +22,10 @@ const detailsHref = computed(() => props.detailsTo ?? `/manga/${props.mangaId}`)
     <div class="absolute inset-0 bg-gradient-to-br from-primary/20 via-elevated to-default" />
     <div class="absolute inset-0 dot-grid opacity-40" />
 
-    <div class="relative z-10 flex flex-col md:flex-row min-h-[12rem] md:min-h-[16rem]">
+    <div class="relative z-10 flex flex-row items-stretch min-h-[10rem] md:min-h-[16rem]">
       <div
         v-if="displayCoverUrl"
-        class="hidden md:block relative w-48 lg:w-56 shrink-0 scanline"
+        class="relative w-24 sm:w-32 md:w-48 lg:w-56 shrink-0 overflow-hidden bg-hud scanline"
       >
         <img
           :src="displayCoverUrl"
@@ -35,12 +35,12 @@ const detailsHref = computed(() => props.detailsTo ?? `/manga/${props.mangaId}`)
         <div class="cover-grid" />
       </div>
 
-      <div class="flex flex-col justify-center px-6 py-8 md:py-10 md:px-8 flex-1 max-w-3xl">
+      <div class="flex flex-col justify-center px-4 py-4 sm:px-6 md:py-10 md:px-8 flex-1 min-w-0 max-w-3xl">
         <p class="font-mono text-xs text-primary uppercase tracking-[0.2em] mb-2">
           {{ overline || 'Featured' }}
         </p>
         <div class="flex items-start gap-3 flex-wrap mb-2">
-          <h2 class="font-display text-3xl md:text-4xl font-bold text-highlighted">
+          <h2 class="font-display text-xl sm:text-3xl md:text-4xl font-bold text-highlighted">
             {{ title }}
           </h2>
           <ReaderStatusBadge
@@ -51,7 +51,7 @@ const detailsHref = computed(() => props.detailsTo ?? `/manga/${props.mangaId}`)
         </div>
         <p
           v-if="description"
-          class="text-sm text-muted leading-relaxed mb-5 line-clamp-3 max-w-2xl"
+          class="text-sm text-muted leading-relaxed mb-4 md:mb-5 line-clamp-2 md:line-clamp-3 max-w-2xl"
         >
           {{ description }}
         </p>

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { DropdownMenuItem, NavigationMenuItem } from '@nuxt/ui'
+import { showAppTabBar } from '~/utils/app-tabs'
 
 const route = useRoute()
 const { user, loggedIn, ready, fetchSession } = useUserSession()
@@ -8,6 +9,7 @@ const { isMember } = useMemberAccess()
 const { initTheme } = useEmberTheme()
 const { toggleSearch } = useSearchCommand()
 const siteSettingsOpen = useState('site-settings-open', () => false)
+const tabBarVisible = computed(() => showAppTabBar(route.path))
 
 onMounted(() => {
   initTheme()
@@ -85,24 +87,32 @@ const menuItems = computed<DropdownMenuItem[][]>(() => [
 
 <template>
   <div class="min-h-[100dvh] flex flex-col bg-default text-default">
-    <UHeader title="Skald Scan">
+    <a
+      href="#main-content"
+      class="skip-link"
+    >
+      Skip to main content
+    </a>
+
+    <UHeader
+      title="Skald Scan"
+      to="/"
+      :toggle="false"
+    >
       <template #title>
-        <NuxtLink
-          to="/"
-          class="flex items-center gap-2.5 group"
-        >
+        <span class="flex items-center gap-2 min-h-11">
           <img
             src="/ember-raven-logo-v6.svg"
             alt=""
-            class="size-8 transition-transform duration-200 group-hover:scale-105"
+            class="size-7 sm:size-8"
             width="32"
             height="32"
           >
-          <span class="font-display font-bold text-lg tracking-wide">
+          <span class="font-display font-bold text-base sm:text-lg tracking-wide">
             <span class="text-highlighted">Skald</span>
             <span class="text-primary"> Scan</span>
           </span>
-        </NuxtLink>
+        </span>
       </template>
 
       <UNavigationMenu
@@ -114,88 +124,83 @@ const menuItems = computed<DropdownMenuItem[][]>(() => [
       />
 
       <template #right>
-        <div class="flex items-center gap-1">
+        <div class="flex items-center gap-0.5 sm:gap-1">
           <UButton
             icon="i-lucide-search"
             color="neutral"
             variant="ghost"
             square
             aria-label="Search titles"
-            class="hidden sm:inline-flex"
+            class="min-h-11 min-w-11"
             @click="toggleSearch"
           />
 
-          <UButton
-            icon="i-lucide-settings"
-            color="neutral"
-            variant="ghost"
-            square
-            aria-label="Site settings"
-            @click="openSiteSettings"
-          />
-
-          <USkeleton
-            v-if="!ready && isMember"
-            class="size-8 rounded-sm"
-          />
-
-          <UDropdownMenu
-            v-else-if="loggedIn"
-            :items="menuItems"
-            :content="{ align: 'end', side: 'bottom', sideOffset: 8 }"
-            :ui="{ content: 'w-56' }"
-          >
+          <div class="hidden lg:flex items-center gap-0.5 sm:gap-1">
             <UButton
+              icon="i-lucide-settings"
               color="neutral"
               variant="ghost"
-              aria-label="Account menu"
-              class="gap-2 px-1.5"
+              square
+              aria-label="Site settings"
+              class="min-h-11 min-w-11"
+              @click="openSiteSettings"
+            />
+
+            <USkeleton
+              v-if="!ready && isMember"
+              class="size-8 rounded-sm"
+            />
+
+            <UDropdownMenu
+              v-else-if="loggedIn"
+              :items="menuItems"
+              :content="{ align: 'end', side: 'bottom', sideOffset: 8 }"
+              :ui="{ content: 'w-56' }"
+            >
+              <UButton
+                color="neutral"
+                variant="ghost"
+                aria-label="Account menu"
+                class="gap-2 px-1.5"
+              >
+                <UAvatar
+                  :alt="displayName"
+                  color="primary"
+                  size="sm"
+                  :ui="{ root: 'clip-cut-sm rounded-sm' }"
+                />
+                <span class="hidden sm:flex flex-col items-start text-left leading-tight">
+                  <span class="text-sm font-medium text-highlighted">
+                    {{ displayName }}
+                  </span>
+                  <span class="font-mono text-[10px] text-toned lowercase">
+                    {{ accountRole }}
+                  </span>
+                </span>
+                <UIcon
+                  name="i-lucide-chevron-down"
+                  class="hidden sm:block size-3.5 text-toned"
+                />
+              </UButton>
+            </UDropdownMenu>
+
+            <UButton
+              v-else
+              to="/auth/sign-in"
+              color="neutral"
+              variant="ghost"
+              square
+              aria-label="Sign in"
             >
               <UAvatar
-                :alt="displayName"
-                color="primary"
+                icon="i-lucide-user"
+                color="neutral"
                 size="sm"
                 :ui="{ root: 'clip-cut-sm rounded-sm' }"
               />
-              <span class="hidden sm:flex flex-col items-start text-left leading-tight">
-                <span class="text-sm font-medium text-highlighted">
-                  {{ displayName }}
-                </span>
-                <span class="font-mono text-[10px] text-toned lowercase">
-                  {{ accountRole }}
-                </span>
-              </span>
-              <UIcon
-                name="i-lucide-chevron-down"
-                class="hidden sm:block size-3.5 text-toned"
-              />
             </UButton>
-          </UDropdownMenu>
-
-          <UButton
-            v-else
-            to="/auth/sign-in"
-            color="neutral"
-            variant="ghost"
-            square
-            aria-label="Sign in"
-          >
-            <UAvatar
-              icon="i-lucide-user"
-              color="neutral"
-              size="sm"
-              :ui="{ root: 'clip-cut-sm rounded-sm' }"
-            />
-          </UButton>
+          </div>
         </div>
-      </template>
-
-      <template #body>
-        <UNavigationMenu
-          :items="navItems"
-          orientation="vertical"
-          class="w-full"
-        />
       </template>
     </UHeader>
 
@@ -206,11 +211,18 @@ const menuItems = computed<DropdownMenuItem[][]>(() => [
       @close="siteSettingsOpen = false"
     />
 
-    <main class="flex-1 flex flex-col">
+    <main
+      id="main-content"
+      class="flex-1 flex flex-col"
+      :class="tabBarVisible ? 'pb-[var(--app-tabbar-offset)] lg:pb-0' : ''"
+      tabindex="-1"
+    >
       <slot />
     </main>
 
-    <footer class="border-t border-default py-8 mt-auto">
+    <ReaderAppTabBar />
+
+    <footer class="hidden lg:block border-t border-default py-8 mt-auto">
       <UContainer class="flex flex-col sm:flex-row gap-4 sm:items-center sm:justify-between">
         <div class="flex items-center gap-3">
           <img

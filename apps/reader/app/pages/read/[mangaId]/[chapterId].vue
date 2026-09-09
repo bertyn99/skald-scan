@@ -1,5 +1,5 @@
 <template>
-  <div class="fixed inset-0 bg-black z-50 flex flex-col min-h-[100dvh]">
+  <div class="fixed inset-0 bg-black z-50 flex flex-col min-h-[100dvh] overscroll-none">
     <ReaderOfflineBanner />
     <ReaderConflictBanner
       :current-page="currentPage"
@@ -11,7 +11,7 @@
       class="absolute top-0 left-0 right-0 z-10 transition-opacity duration-300"
       :class="showOverlay ? 'opacity-100' : 'opacity-0 pointer-events-none'"
     >
-      <div class="flex items-center justify-between px-4 py-3 bg-gradient-to-b from-black/90 to-transparent">
+      <div class="flex items-center justify-between px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 bg-gradient-to-b from-black/90 to-transparent">
         <ReaderRavenButton
           variant="ghost"
           color="neutral"
@@ -49,7 +49,7 @@
       class="absolute bottom-0 left-0 right-0 z-10 transition-opacity duration-300"
       :class="showOverlay ? 'opacity-100' : 'opacity-0 pointer-events-none'"
     >
-      <div class="flex items-center justify-between px-4 py-3 bg-gradient-to-t from-black/90 to-transparent">
+      <div class="flex items-center justify-between px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-gradient-to-t from-black/90 to-transparent">
         <ReaderRavenButton
           v-if="prevChapterId"
           variant="ghost"

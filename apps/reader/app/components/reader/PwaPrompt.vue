@@ -1,7 +1,7 @@
 <template>
   <div
     v-if="showUpdate || showInstall"
-    class="fixed bottom-4 right-4 z-[110] max-w-sm space-y-2"
+    class="fixed z-[110] max-w-sm space-y-2 inset-x-4 bottom-[calc(var(--app-tabbar-offset)+1rem)] lg:inset-x-auto lg:left-auto lg:right-4 lg:bottom-4"
   >
     <UAlert
       v-if="showUpdate"

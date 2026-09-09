@@ -61,7 +61,8 @@ export default defineAppConfig({
     },
     empty: {
       slots: {
-        root: 'rounded-sm clip-cut-sm'
+        root: 'rounded-sm clip-cut-sm',
+        actions: 'flex flex-col sm:flex-row flex-wrap justify-center gap-2 w-full max-w-xs sm:max-w-none'
       },
       defaultVariants: {
         variant: 'naked',
@@ -70,7 +71,8 @@ export default defineAppConfig({
     },
     header: {
       slots: {
-        root: 'bg-default/80 backdrop-blur-md border-b border-default h-(--ui-header-height) sticky top-0 z-50'
+        root: 'bg-default/80 backdrop-blur-md border-b border-default h-(--ui-header-height) sticky top-0 z-50 pt-[env(safe-area-inset-top,0px)]',
+        container: 'flex items-center justify-between gap-2 sm:gap-3 h-full ps-[max(1rem,var(--app-safe-left))] pe-[max(1rem,var(--app-safe-right))]'
       }
     },
     navigationMenu: {
