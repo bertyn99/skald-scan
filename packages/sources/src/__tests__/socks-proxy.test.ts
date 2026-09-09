@@ -13,6 +13,7 @@ function createRecordingFetch(label: string): typeof fetch {
 describe('hostnameUsesSocksProxy', () => {
   it('matches configured hosts case-insensitively', () => {
     expect(hostnameUsesSocksProxy('WeebCentral.com', DEFAULT_SOCKS_PROXY_HOSTS)).toBe(true)
+    expect(hostnameUsesSocksProxy('cdn.flamecomics.xyz', DEFAULT_SOCKS_PROXY_HOSTS)).toBe(true)
     expect(hostnameUsesSocksProxy('api.mangadex.org', DEFAULT_SOCKS_PROXY_HOSTS)).toBe(false)
   })
 })

@@ -3,7 +3,9 @@ import { asFreeFetch } from './http'
 /** Hostnames routed through SOCKS when {@link resolveFetchFromEnv} is used. */
 export const DEFAULT_SOCKS_PROXY_HOSTS = [
   'weebcentral.com',
-  'cdn.weebcentral.com'
+  'cdn.weebcentral.com',
+  'flamecomics.xyz',
+  'cdn.flamecomics.xyz'
 ] as const
 
 export type SocksRoutedFetchOptions = {
