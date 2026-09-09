@@ -28,7 +28,7 @@ GET /api/manga/:mangaId/cover?w=400
 | Param | Allowed values | Default |
 |-------|----------------|---------|
 | `w` | `400`, `800`, `1200` | (omit = original) |
-| `q` | `60`, `70`, `80`, `90`, `100` | `80` |
+| `q` | `60`, `70`, `75`, `80`, `90`, `100` | `80` |
 | `f` | `webp` | `webp` |
 | `fit` | `scale-down` | `scale-down` |
 
@@ -78,6 +78,8 @@ Reader routes (`/api/pages/...`) **always proxy** to the dashboard and forward o
 | low | `?w=400` |
 | standard | `?w=800` |
 | high | `?w=1200` |
+
+On mobile viewports (&lt;768px), the reader adds `q` when the Network Information API reports a slow link: `q=70` for 2G/3G (and Save-Data), `q=75` for 4G. Desktop keeps the CDN default (`q=80` when `w` is set).
 
 ## Reader and mobile clients
 

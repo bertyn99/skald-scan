@@ -1,6 +1,7 @@
-/** Apex hosts routed through SOCKS / ingest hop. Suffixes (cdn., www.) match. */
+/** Apex hosts routed through SOCKS / ingest hop. Suffixes (cdn., www., scans.) match. */
 export const DEFAULT_SOCKS_PROXY_HOSTS = [
   'weebcentral.com',
+  'lastation.us',
   'flamecomics.xyz'
 ] as const
 

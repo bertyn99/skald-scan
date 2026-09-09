@@ -32,7 +32,7 @@ export type StoredImageObject = {
 const IMMUTABLE_CACHE = mediaCachePolicy('immutable-variant').cacheControl
 
 /** Full-res ingest encode. Reader `?w=` sizes are generated on demand. */
-export const INGEST_WEBP_QUALITY = 82
+export const INGEST_WEBP_QUALITY = 80
 export const INGEST_WEBP_METHOD = 6
 
 /** Every `?w=` / `?q=` object key that may exist next to a page original. */
@@ -209,7 +209,7 @@ export type StoredPageImage = {
 }
 
 /**
- * Encode one page to full-res WebP (q82, method 6) and put that object in R2.
+ * Encode one page to full-res WebP (q80, method 6) and put that object in R2.
  * Width variants are not written — reader `?w=` encodes on demand.
  * Leftover `_400w` / `_800w` keys from older ingest are deleted.
  */

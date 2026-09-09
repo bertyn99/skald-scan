@@ -25,7 +25,7 @@ const CHAPTERS_HTML = `<html><body>
 </body></html>`
 
 const PAGES_HTML = `<html><body>
-<img src="https://cdn.weebcentral.com/page1.jpg" />
+<img src="https://scans.lastation.us/manga/example/0001-001.png" />
 <img src="https://cdn.weebcentral.com/page2.jpg" />
 <img src="/broken_image.jpg" />
 </body></html>`
@@ -70,7 +70,7 @@ describe('WeebCentralSource', () => {
     const s = new WeebCentralSource({ fetch: mockFetch({ '/images': () => html(PAGES_HTML) }) })
     const pages = await s.getChapterPages('01K8VEA')
     expect(pages).toHaveLength(2) // broken_image.jpg filtered out
-    expect(pages[0]!.url).toContain('page1.jpg')
+    expect(pages[0]!.url).toContain('scans.lastation.us')
   })
 
   it('maps 429 to RATE_LIMITED', async () => {

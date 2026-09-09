@@ -5,7 +5,7 @@ import type { StorageBucketBinding } from './storage.ts'
 const IMMUTABLE_CACHE = mediaCachePolicy('immutable-variant').cacheControl
 
 /** Full-res ingest encode. Reader `?w=` sizes are generated on demand. */
-export const INGEST_WEBP_QUALITY = 82
+export const INGEST_WEBP_QUALITY = 80
 export const INGEST_WEBP_METHOD = 6
 
 export type EncodedIngestPage = {

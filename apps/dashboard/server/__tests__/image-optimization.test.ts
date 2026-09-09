@@ -25,6 +25,15 @@ describe('parseMediaCdnQuery', () => {
     expect(() => parseMediaCdnQuery({ w: '999' })).toThrow(/400, 800, 1200/)
   })
 
+  it('accepts slow-connection mobile quality', () => {
+    expect(parseMediaCdnQuery({ w: '800', q: '75' })).toEqual({
+      width: 800,
+      quality: 75,
+      format: 'webp',
+      fit: 'scale-down'
+    })
+  })
+
   it('rejects non-allowlisted quality', () => {
     expect(() => parseMediaCdnQuery({ w: '800', q: '85' })).toThrow(MediaCdnQueryError)
   })

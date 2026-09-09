@@ -40,7 +40,7 @@ export function assetHeaders(url: string): Record<string, string> {
       headers.Referer = 'https://mangakakalot.com/'
     } else if (host.includes('mangareader')) {
       headers.Referer = 'https://mangareader.to/'
-    } else if (hostnameUsesSocksProxy(host, ['weebcentral.com'])) {
+    } else if (hostnameUsesSocksProxy(host, ['weebcentral.com', 'lastation.us'])) {
       headers.Referer = 'https://weebcentral.com/'
     } else if (host.includes('readdetectiveconan') || url.includes('/file/mangap/')) {
       headers.Referer = 'https://mangapill.com/'

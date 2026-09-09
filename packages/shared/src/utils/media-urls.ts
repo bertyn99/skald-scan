@@ -3,8 +3,13 @@ import { ImageQuality } from '../constants'
 export const MEDIA_ALLOWED_WIDTHS = [400, 800, 1200] as const
 export type MediaAllowedWidth = (typeof MEDIA_ALLOWED_WIDTHS)[number]
 
-export const MEDIA_ALLOWED_QUALITIES = [60, 70, 80, 90, 100] as const
+export const MEDIA_ALLOWED_QUALITIES = [60, 70, 75, 80, 90, 100] as const
 export type MediaAllowedQuality = (typeof MEDIA_ALLOWED_QUALITIES)[number]
+
+/** Mobile slow cellular (2G/3G) and Save-Data. */
+export const MEDIA_SLOW_CONNECTION_QUALITY: MediaAllowedQuality = 70
+/** Mobile 4G — lighter than CDN default without matching 2G/3G aggressiveness. */
+export const MEDIA_MODERATE_CONNECTION_QUALITY: MediaAllowedQuality = 75
 
 export const MEDIA_ALLOWED_FORMATS = ['webp'] as const
 export type MediaAllowedFormat = (typeof MEDIA_ALLOWED_FORMATS)[number]
@@ -34,6 +39,41 @@ export type PageUrlInput = MediaQueryInput & {
   chapterId: string
   page: number
   via: MediaUrlVia
+}
+
+export type AdaptivePageQualityInput = {
+  mobile: boolean
+  effectiveType?: string | null
+  offline?: boolean
+  saveData?: boolean
+}
+
+const SLOW_EFFECTIVE_TYPES = new Set(['slow-2g', '2g', '3g'])
+
+/**
+ * Lower WebP encode quality on narrow viewports when the Network Information API
+ * reports a slow link. Omits `q` on desktop and offline reads (fixed cache URLs).
+ */
+export function resolveAdaptivePageQuality(
+  input: AdaptivePageQualityInput
+): MediaAllowedQuality | undefined {
+  if (input.offline || !input.mobile) {
+    return undefined
+  }
+  if (input.saveData) {
+    return MEDIA_SLOW_CONNECTION_QUALITY
+  }
+  const effectiveType = input.effectiveType?.trim()
+  if (!effectiveType) {
+    return undefined
+  }
+  if (SLOW_EFFECTIVE_TYPES.has(effectiveType)) {
+    return MEDIA_SLOW_CONNECTION_QUALITY
+  }
+  if (effectiveType === '4g') {
+    return MEDIA_MODERATE_CONNECTION_QUALITY
+  }
+  return undefined
 }
 
 const isAbsoluteMediaUrl = (value: string): boolean =>

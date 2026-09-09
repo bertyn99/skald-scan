@@ -6,8 +6,10 @@ import {
   coverUrl,
   externalPreviewUrl,
   MEDIA_QUALITY_WIDTHS,
+  MEDIA_SLOW_CONNECTION_QUALITY,
   mediaQuery,
-  pageUrl
+  pageUrl,
+  resolveAdaptivePageQuality
 } from '../utils/media-urls'
 
 describe('mediaQuery', () => {
@@ -69,6 +71,45 @@ describe('externalPreviewUrl', () => {
   it('returns null for missing or relative covers', () => {
     expect(externalPreviewUrl(null)).toBeNull()
     expect(externalPreviewUrl('/api/manga/m1/cover')).toBeNull()
+  })
+})
+
+describe('resolveAdaptivePageQuality', () => {
+  it('lowers encode quality on mobile 3G', () => {
+    expect(resolveAdaptivePageQuality({
+      mobile: true,
+      effectiveType: '3g'
+    })).toBe(MEDIA_SLOW_CONNECTION_QUALITY)
+  })
+
+  it('lowers encode quality on mobile 4G', () => {
+    expect(resolveAdaptivePageQuality({
+      mobile: true,
+      effectiveType: '4g'
+    })).toBe(75)
+  })
+
+  it('uses the slow preset when Save-Data is enabled', () => {
+    expect(resolveAdaptivePageQuality({
+      mobile: true,
+      effectiveType: '4g',
+      saveData: true
+    })).toBe(MEDIA_SLOW_CONNECTION_QUALITY)
+  })
+
+  it('keeps CDN default on desktop even on 3G', () => {
+    expect(resolveAdaptivePageQuality({
+      mobile: false,
+      effectiveType: '3g'
+    })).toBeUndefined()
+  })
+
+  it('skips adaptive quality for offline cache reads', () => {
+    expect(resolveAdaptivePageQuality({
+      mobile: true,
+      effectiveType: '2g',
+      offline: true
+    })).toBeUndefined()
   })
 })
 

@@ -19,6 +19,7 @@ describe('hostnameUsesSocksProxy', () => {
     expect(hostnameUsesSocksProxy('WeebCentral.com', DEFAULT_SOCKS_PROXY_HOSTS)).toBe(true)
     expect(hostnameUsesSocksProxy('cdn.flamecomics.xyz', DEFAULT_SOCKS_PROXY_HOSTS)).toBe(true)
     expect(hostnameUsesSocksProxy('images.weebcentral.com', DEFAULT_SOCKS_PROXY_HOSTS)).toBe(true)
+    expect(hostnameUsesSocksProxy('scans.lastation.us', DEFAULT_SOCKS_PROXY_HOSTS)).toBe(true)
     expect(hostnameUsesSocksProxy('api.mangadex.org', DEFAULT_SOCKS_PROXY_HOSTS)).toBe(false)
     expect(hostnameUsesSocksProxy('weebcentral.com.evil.test', DEFAULT_SOCKS_PROXY_HOSTS)).toBe(false)
   })

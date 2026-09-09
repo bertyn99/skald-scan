@@ -44,11 +44,12 @@ describe('storeIngestedPage', () => {
     expect(keys).toContain('manga/m/chapters/c/pages/1_400w.webp')
     expect(keys).toContain('manga/m/chapters/c/pages/1_800w.webp')
     expect(keys).toContain('manga/m/chapters/c/pages/1_1200w.webp')
+    expect(keys).toContain('manga/m/chapters/c/pages/1_800w_q75.webp')
     expect(keys).toContain('manga/m/chapters/c/pages/1_800w_q90.webp')
-    expect(keys).toHaveLength(15)
+    expect(keys).toHaveLength(18)
   })
 
-  it('stores a single full-res WebP at q82 method 6', async () => {
+  it('stores a single full-res WebP at q80 method 6', async () => {
     const storage = createMockR2()
     const source = new Uint8Array([1, 2, 3]).buffer
 
@@ -60,7 +61,7 @@ describe('storeIngestedPage', () => {
     )
 
     expect(mockSharp).toHaveBeenCalledWith(source, { contentType: 'image/jpeg' })
-    expect(mockSharp.pipeline.webp).toHaveBeenCalledWith({ quality: 82, method: 6 })
+    expect(mockSharp.pipeline.webp).toHaveBeenCalledWith({ quality: 80, method: 6 })
     expect(storage.put).toHaveBeenCalledTimes(1)
     expect(storage.put).toHaveBeenCalledWith(
       'manga/m1/chapters/c1/pages/1.webp',
