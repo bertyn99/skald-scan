@@ -3,7 +3,7 @@ import { prefetchMap } from './prefetch-map.ts'
 import { storeIngestedPage, type StoredPageImage } from './store-ingested-page.ts'
 
 /** In-flight page fetches per Chapter (pipeline highWaterMark). */
-export const PAGE_INGEST_PREFETCH = 2
+export const PAGE_INGEST_PREFETCH = 3
 
 export type ListedSourcePage = {
   url: string

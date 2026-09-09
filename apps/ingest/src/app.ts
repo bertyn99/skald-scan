@@ -6,6 +6,7 @@ import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import { INGEST_SOURCE_PROXY_PATH, type IngestSourceProxyRequest } from '@skald-scan/sources'
 import type { SocksProxyStatus } from '@skald-scan/sources/node'
 
+import { DEFAULT_INGEST_PULL_PARALLELISM } from './env.ts'
 import type { PullLoopState } from './pull-state.ts'
 import type { IngestRuntime } from './runtime.ts'
 import {
@@ -51,6 +52,15 @@ export function createIngestApp(
       lastPullAt: state.lastPullAt,
       lastQueue: state.lastQueue,
       lastError: state.lastError,
+      pull: {
+        batchSize: runtime.config.pullBatchSize,
+        concurrency: runtime.config.pullConcurrency,
+        idleMs: runtime.config.pullIdleMs,
+        waveSourceCap: DEFAULT_INGEST_PULL_PARALLELISM,
+        messagesPulled: state.messagesPulled,
+        messagesHandled: state.messagesHandled,
+        lastBatchSize: state.lastBatchSize
+      },
       queue: runtime.config.downloadQueueId.slice(-8),
       socksProxy: socks.enabled
         ? { endpoint: socks.endpoint, hostnames: socks.hostnames }

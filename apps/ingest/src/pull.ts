@@ -28,7 +28,8 @@ async function consumePulled(
   runtime: IngestRuntime,
   client: CloudflareApiClient,
   queueId: string,
-  deadLetter: boolean
+  deadLetter: boolean,
+  state: PullLoopState
 ): Promise<boolean> {
   const pulled = await pullQueueMessages(client, queueId, {
     batchSize: runtime.config.pullBatchSize,
@@ -37,6 +38,9 @@ async function consumePulled(
   if (pulled.length === 0) {
     return false
   }
+
+  state.messagesPulled += pulled.length
+  state.lastBatchSize = pulled.length
 
   await mapLimit(pulled, runtime.config.pullConcurrency, async (message) => {
     if (!message.body) {
@@ -55,24 +59,28 @@ async function consumePulled(
       return
     }
 
-    await consumeIngestMessage({
-      env: runtime.env,
-      deadLetter,
-      message: {
-        attempts: message.attempts,
-        body: message.body,
-        ack: async () => {
-          await ackQueueMessages(client, queueId, {
-            acks: [{ leaseId: message.leaseId }]
-          })
-        },
-        retry: async (options) => {
-          await ackQueueMessages(client, queueId, {
-            retries: [{ leaseId: message.leaseId, delaySeconds: options?.delaySeconds }]
-          })
+    try {
+      await consumeIngestMessage({
+        env: runtime.env,
+        deadLetter,
+        message: {
+          attempts: message.attempts,
+          body: message.body,
+          ack: async () => {
+            await ackQueueMessages(client, queueId, {
+              acks: [{ leaseId: message.leaseId }]
+            })
+          },
+          retry: async (options) => {
+            await ackQueueMessages(client, queueId, {
+              retries: [{ leaseId: message.leaseId, delaySeconds: options?.delaySeconds }]
+            })
+          }
         }
-      }
-    })
+      })
+    } finally {
+      state.messagesHandled += 1
+    }
   })
 
   return true
@@ -100,7 +108,8 @@ export function startPullLoop(
           runtime,
           client,
           runtime.config.downloadQueueId,
-          false
+          false,
+          state
         )
         if (hadDownload) {
           state.lastPullAt = new Date().toISOString()
@@ -113,7 +122,8 @@ export function startPullLoop(
           runtime,
           client,
           runtime.config.downloadDlqId,
-          true
+          true,
+          state
         )
         if (hadDlq) {
           state.lastPullAt = new Date().toISOString()

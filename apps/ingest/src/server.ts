@@ -34,6 +34,18 @@ if (socks.enabled) {
 getSources()
 
 const config = parseIngestRuntimeEnv()
+console.info(
+  `[ingest] pull batch=${config.pullBatchSize} concurrency=${config.pullConcurrency} idle=${config.pullIdleMs}ms`
+)
+void encodeJsquashNode(
+  Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    'base64'
+  ).buffer,
+  'image/png'
+).catch((err) => {
+  console.warn('[ingest] jSquash warmup failed', err)
+})
 const runtime = createIngestRuntime(config, fetch, encodeJsquashNode)
 const pullState = createPullState()
 const app = createIngestApp(runtime, pullState, socks, {

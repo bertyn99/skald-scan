@@ -17,6 +17,12 @@ export {
   log,
   type RequestLogger
 } from './utils/logger.ts'
+export {
+  DOWNLOAD_WAVE_SIZE,
+  SOURCE_DOWNLOAD_IN_FLIGHT,
+  admitDownloadWave
+} from './utils/download-wave.ts'
+export { PAGE_INGEST_PREFETCH } from './utils/ingest-listed-pages.ts'
 export { configureSources, getSources } from './utils/sources.ts'
 export { failQueueJob } from './utils/storage.ts'
 export type { IngestEnv, IngestQueueMessage } from './utils/storage.ts'
