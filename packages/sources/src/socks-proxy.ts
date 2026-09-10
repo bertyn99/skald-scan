@@ -149,14 +149,27 @@ function toUndiciInit(init: RequestInit, dispatcher: Socks5ProxyAgent): UndiciRe
 }
 
 function createUndiciSocksFetch(proxyUrl: string): typeof fetch {
-  const agent = new Socks5ProxyAgent(normalizeSocksProxyUrl(proxyUrl), {
-    connectTimeout: SOCKS_CONNECT_TIMEOUT_MS
-  })
+  const normalized = normalizeSocksProxyUrl(proxyUrl)
+  const agents = new Map<string, Socks5ProxyAgent>()
+
+  const agentFor = (hostname: string): Socks5ProxyAgent => {
+    const existing = agents.get(hostname)
+    if (existing) return existing
+    const agent = new Socks5ProxyAgent(normalized, {
+      connectTimeout: SOCKS_CONNECT_TIMEOUT_MS
+    })
+    agents.set(hostname, agent)
+    return agent
+  }
+
   return asFreeFetch((input: RequestInfo | URL, init?: RequestInit) => {
     const url = toFetchUrl(input)
+    const hostname = new URL(url).hostname.toLowerCase()
     const merged = mergeRequestInit(input, init)
     // Same undici module as Socks5ProxyAgent. Cast: undici Response ≠ DOM Response.
-    return undiciFetch(url, toUndiciInit(merged, agent)) as unknown as Promise<Response>
+    // One agent per destination host — a shared agent reuses the WeebCentral
+    // CONNECT tunnel for official.lowee.us and returns weebcentral.com/404 HTML.
+    return undiciFetch(url, toUndiciInit(merged, agentFor(hostname))) as unknown as Promise<Response>
   })
 }
 

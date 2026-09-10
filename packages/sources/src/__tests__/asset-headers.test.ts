@@ -1,0 +1,37 @@
+import { describe, expect, it } from 'vitest'
+
+import { assetHeaders } from '../asset-headers'
+import { BROWSER_USER_AGENT, SKALD_USER_AGENT } from '../http'
+
+describe('assetHeaders', () => {
+  it('sets chapter-directory Referer and browser UA for official.lowee.us pages', () => {
+    const headers = assetHeaders('https://official.lowee.us/manga/Eleceed/0001-003.png')
+    expect(headers.Referer).toBe('https://official.lowee.us/manga/Eleceed/0001')
+    expect(headers['User-Agent']).toBe(BROWSER_USER_AGENT)
+  })
+
+  it('sets chapter-directory Referer for scans.lastation.us pages', () => {
+    const headers = assetHeaders('https://scans.lastation.us/manga/example/0401.5-001.png')
+    expect(headers.Referer).toBe('https://scans.lastation.us/manga/example/0401.5')
+    expect(headers['User-Agent']).toBe(BROWSER_USER_AGENT)
+  })
+
+  it('uses weebcentral.com Referer and browser UA for comicknew.pictures pages', () => {
+    const headers = assetHeaders(
+      'https://cdn1.comicknew.pictures/00-jujutsu-kaisen/30_269.0/en/5ebf6f41/5.webp'
+    )
+    expect(headers.Referer).toBe('https://weebcentral.com/')
+    expect(headers['User-Agent']).toBe(BROWSER_USER_AGENT)
+  })
+
+  it('keeps weebcentral.com Referer for the site origin', () => {
+    const headers = assetHeaders('https://weebcentral.com/assets/cover.webp')
+    expect(headers.Referer).toBe('https://weebcentral.com/')
+    expect(headers['User-Agent']).toBe(BROWSER_USER_AGENT)
+  })
+
+  it('keeps Skald UA for unrelated CDNs', () => {
+    const headers = assetHeaders('https://uploads.mangadex.org/covers/abc.jpg')
+    expect(headers['User-Agent']).toBe(SKALD_USER_AGENT)
+  })
+})

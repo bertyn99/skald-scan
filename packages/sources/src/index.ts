@@ -24,6 +24,7 @@ export type { MangaSource } from './interface'
 export { assetHeaders } from './asset-headers'
 export {
   DEFAULT_SOCKS_PROXY_HOSTS,
+  WEEBCENTRAL_PAGE_CDN_HOSTS,
   hostnameUsesSocksProxy,
   resolveSocksProxyHosts
 } from './socks-hosts'

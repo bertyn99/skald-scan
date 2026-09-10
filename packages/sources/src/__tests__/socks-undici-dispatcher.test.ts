@@ -22,22 +22,27 @@ describe('createUndiciSocksFetch dispatcher', () => {
     constructed.length = 0
   })
 
-  it('constructs Socks5ProxyAgent immediately and passes it as dispatcher', async () => {
+  it('uses a separate Socks5ProxyAgent per destination host', async () => {
     const direct = vi.fn(async () => new Response('direct'))
     const fetch = createSocksRoutedFetch({
       proxyUrl: 'socks5://user:pass@proxy.test:1080',
-      hostnames: ['weebcentral.com'],
+      hostnames: ['weebcentral.com', 'lowee.us'],
       baseFetch: direct as unknown as typeof globalThis.fetch
     })
 
-    expect(constructed).toEqual(['socks5://user:pass@proxy.test:1080'])
+    expect(constructed).toEqual([])
 
     await fetch('https://weebcentral.com/chapters/abc')
-    expect(fetchMock).toHaveBeenCalledTimes(1)
-    expect(fetchMock).toHaveBeenCalledWith(
-      'https://weebcentral.com/chapters/abc',
-      expect.objectContaining({ dispatcher: expect.anything() })
-    )
+    await fetch('https://official.lowee.us/manga/Eleceed/0001-001.png')
+    await fetch('https://weebcentral.com/series/x')
+
+    expect(constructed).toEqual([
+      'socks5://user:pass@proxy.test:1080',
+      'socks5://user:pass@proxy.test:1080'
+    ])
+    const dispatchers = fetchMock.mock.calls.map(call => (call[1] as { dispatcher: unknown }).dispatcher)
+    expect(dispatchers[0]).not.toBe(dispatchers[1])
+    expect(dispatchers[2]).toBe(dispatchers[0])
     expect(direct).not.toHaveBeenCalled()
   })
 })

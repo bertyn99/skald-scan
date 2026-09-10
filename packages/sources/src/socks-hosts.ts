@@ -1,7 +1,14 @@
+/** WeebCentral chapter image CDNs (hotlink-gated; not weebcentral.com itself). */
+export const WEEBCENTRAL_PAGE_CDN_HOSTS = [
+  'lastation.us',
+  'lowee.us',
+  'comicknew.pictures'
+] as const
+
 /** Apex hosts routed through SOCKS / ingest hop. Suffixes (cdn., www., scans.) match. */
 export const DEFAULT_SOCKS_PROXY_HOSTS = [
   'weebcentral.com',
-  'lastation.us',
+  ...WEEBCENTRAL_PAGE_CDN_HOSTS,
   'flamecomics.xyz'
 ] as const
 

@@ -1,5 +1,6 @@
 export {
   DEFAULT_SOCKS_PROXY_HOSTS,
+  WEEBCENTRAL_PAGE_CDN_HOSTS,
   hostnameUsesSocksProxy,
   isSocksEnvConfigured,
   resolveSocksProxyHosts

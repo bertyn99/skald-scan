@@ -46,7 +46,10 @@ const FLAMECOMICS_CHAPTER_HTML = `<html><head>
 }</script>
 </head><body><div>chapter page</div></body></html>`
 
-const IMAGE_BYTES = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0x00, 0x00, 0x00, 0x00])
+const IMAGE_BYTES = Buffer.from(
+  'UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA',
+  'base64'
+)
 
 const CHAPTER_FIXTURES = [
   {

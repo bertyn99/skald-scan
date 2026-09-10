@@ -35,4 +35,9 @@ describe('encodeJsquashNode', () => {
     expect(view[11]).toBe(0x50)
     expect(isNodeJsquashReady()).toBe(true)
   })
+
+  it('rejects HTML instead of storing it as a page', async () => {
+    const html = new TextEncoder().encode('<!DOCTYPE html><title>404 | Weeb Central</title>').buffer
+    await expect(encodeJsquashNode(html, 'text/html')).rejects.toThrow(/not an image/i)
+  })
 })

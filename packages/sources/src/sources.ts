@@ -124,6 +124,36 @@ export interface Sources {
   circuitStatus(sourceId: string): CircuitBreakerStatus
 }
 
+function sniffRasterImageContentType(bytes: ArrayBuffer): string | null {
+  const view = new Uint8Array(bytes)
+  if (view.length >= 3 && view[0] === 0xff && view[1] === 0xd8 && view[2] === 0xff) {
+    return 'image/jpeg'
+  }
+  if (
+    view.length >= 8
+    && view[0] === 0x89
+    && view[1] === 0x50
+    && view[2] === 0x4e
+    && view[3] === 0x47
+  ) {
+    return 'image/png'
+  }
+  if (
+    view.length >= 12
+    && view[0] === 0x52
+    && view[1] === 0x49
+    && view[2] === 0x46
+    && view[3] === 0x46
+    && view[8] === 0x57
+    && view[9] === 0x45
+    && view[10] === 0x42
+    && view[11] === 0x50
+  ) {
+    return 'image/webp'
+  }
+  return null
+}
+
 function shouldRecordFailure(err: unknown): boolean {
   return !(err instanceof SourceError && err.code === 'NOT_FOUND')
 }
@@ -408,7 +438,14 @@ class SourcesImpl implements Sources {
     assertStatus(response.status, 'Source page', url)
     const bytes = await readArrayBufferWithLimit(response, maxBytes)
     const rawType = response.headers.get('content-type') ?? 'application/octet-stream'
-    const contentType = rawType.split(';')[0]?.trim().toLowerCase() || 'application/octet-stream'
+    const headerType = rawType.split(';')[0]?.trim().toLowerCase() || 'application/octet-stream'
+    const contentType = sniffRasterImageContentType(bytes)
+    if (!contentType) {
+      throw new SourceError(
+        `Source page is not an image (${headerType}): ${url}`,
+        'UPSTREAM_ERROR'
+      )
+    }
     return {
       bytes,
       contentType,

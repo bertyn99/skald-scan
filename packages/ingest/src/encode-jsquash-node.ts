@@ -11,18 +11,10 @@ import {
 
 export { ensureNodeJsquashInit } from './jsquash-init-node.ts'
 
-function normalizeContentType(value: string | undefined): string | null {
-  if (!value) {
-    return null
-  }
-  const base = value.split(';')[0]?.trim().toLowerCase() ?? ''
-  if (base === 'image/jpg') {
-    return 'image/jpeg'
-  }
-  return base || null
-}
+type RasterType = 'image/jpeg' | 'image/png' | 'image/webp'
+type RasterImage = Awaited<ReturnType<typeof decodeJpeg>>
 
-function sniffImageContentType(bytes: ArrayBuffer): string | null {
+function sniffImageContentType(bytes: ArrayBuffer): RasterType | null {
   const view = new Uint8Array(bytes)
   if (view.length >= 3 && view[0] === 0xff && view[1] === 0xd8 && view[2] === 0xff) {
     return 'image/jpeg'
@@ -65,9 +57,6 @@ function isRecoverableCodecError(error: unknown): boolean {
   )
 }
 
-type RasterType = 'image/jpeg' | 'image/png' | 'image/webp'
-type RasterImage = Awaited<ReturnType<typeof decodeJpeg>>
-
 async function decodeRaster(bytes: ArrayBuffer, contentType: RasterType): Promise<RasterImage> {
   switch (contentType) {
     case 'image/jpeg':
@@ -109,9 +98,9 @@ export async function encodeJsquashNode(
   originalBytes: ArrayBuffer,
   contentType: string
 ): Promise<EncodedIngestPage> {
-  const resolved = normalizeContentType(contentType) ?? sniffImageContentType(originalBytes)
-  if (resolved !== 'image/jpeg' && resolved !== 'image/png' && resolved !== 'image/webp') {
-    return { bytes: originalBytes, contentType }
+  const resolved = sniffImageContentType(originalBytes)
+  if (!resolved) {
+    throw new Error(`Source page is not an image (${contentType || 'unknown'})`)
   }
 
   try {
