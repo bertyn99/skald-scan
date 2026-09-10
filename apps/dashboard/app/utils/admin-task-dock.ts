@@ -22,7 +22,6 @@ export type RangeSyncTask = {
   admitted: number
   skipped: Array<{ chapterNumber: number, reason: string }>
   chapters: RangeSyncTaskChapter[]
-  expanded: boolean
   settled: boolean
 }
 
@@ -45,4 +44,15 @@ export function rangeSyncTaskSummary(task: RangeSyncTask) {
     total,
     percent: Math.round(done * 100)
   }
+}
+
+export function rangeSyncSummaryLine(task: RangeSyncTask) {
+  const summary = rangeSyncTaskSummary(task)
+  if (task.settled) {
+    if (summary.failed > 0) {
+      return `${summary.available} available, ${summary.failed} unavailable · ${summary.skipped} skipped`
+    }
+    return `${summary.available} available · ${summary.skipped} skipped`
+  }
+  return `${summary.available}/${summary.total} available · ${summary.processing} downloading · ${summary.pending} waiting`
 }

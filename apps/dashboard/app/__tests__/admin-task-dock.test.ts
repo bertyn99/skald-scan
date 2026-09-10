@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ChapterStatus } from '@skald-scan/shared'
 
-import { rangeSyncTaskSummary, type RangeSyncTask } from '../../app/utils/admin-task-dock'
+import { rangeSyncSummaryLine, rangeSyncTaskSummary, type RangeSyncTask } from '../../app/utils/admin-task-dock'
 
 function task(chapters: RangeSyncTask['chapters']): RangeSyncTask {
   return {
@@ -16,7 +16,6 @@ function task(chapters: RangeSyncTask['chapters']): RangeSyncTask {
     admitted: 6,
     skipped: [{ chapterNumber: 13, reason: 'No matching chapter on selected source' }],
     chapters,
-    expanded: false,
     settled: false
   }
 }
@@ -37,5 +36,10 @@ describe('rangeSyncTaskSummary', () => {
       skipped: 1,
       percent: 33
     })
+    expect(rangeSyncSummaryLine(task([
+      { id: 'a', chapterNumber: 4, status: ChapterStatus.Available, pagesCount: 22 },
+      { id: 'b', chapterNumber: 5, status: ChapterStatus.Processing, pagesCount: 0 },
+      { id: 'c', chapterNumber: 6, status: ChapterStatus.Pending, pagesCount: 0 }
+    ]))).toBe('1/3 available · 1 downloading · 1 waiting')
   })
 })

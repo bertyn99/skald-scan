@@ -42,7 +42,6 @@ export function useAdminTaskDock() {
           pagesCount: 0,
           error: ch.error
         })),
-        expanded: false,
         settled: accepted.length === 0
       }
     ]
@@ -50,13 +49,6 @@ export function useAdminTaskDock() {
 
   function dismiss(taskId: string) {
     tasks.value = tasks.value.filter(task => task.id !== taskId)
-  }
-
-  function toggleExpanded(taskId: string) {
-    tasks.value = tasks.value.map((task) => {
-      if (task.id !== taskId) return task
-      return { ...task, expanded: !task.expanded }
-    })
   }
 
   async function refreshOpenTasks() {
@@ -98,7 +90,6 @@ export function useAdminTaskDock() {
     tasks,
     trackRangeSync,
     dismiss,
-    toggleExpanded,
     refreshOpenTasks
   }
 }
