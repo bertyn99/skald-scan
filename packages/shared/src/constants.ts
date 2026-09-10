@@ -167,6 +167,28 @@ export enum CollectionKind {
   Custom = 'custom'
 }
 
+/** Member ticket asking Admin to Import a work that is not yet a Manga. */
+export enum CatalogProposalStatus {
+  Pending = 'pending',
+  Accepted = 'accepted',
+  Linked = 'linked',
+  Declined = 'declined'
+}
+
+/** Member ticket about a problem on an existing Manga / Chapter. */
+export enum CatalogReportStatus {
+  Pending = 'pending',
+  Resolved = 'resolved',
+  Declined = 'declined'
+}
+
+export enum CatalogReportKind {
+  UnreadableChapter = 'unreadable-chapter',
+  MissingChapters = 'missing-chapters',
+  BadMetadata = 'bad-metadata',
+  Other = 'other'
+}
+
 /** Minimum likes+library saves for Popular / sort=popular confidence gate. */
 export const POPULAR_CONFIDENCE_MIN = 3
 

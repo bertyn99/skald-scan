@@ -29,6 +29,10 @@ describe('isAllowedBffRequest', () => {
     expect(isAllowedBffRequest('GET', '/api/reading-preferences')).toBe(true)
     expect(isAllowedBffRequest('PUT', '/api/reading-preferences')).toBe(true)
     expect(isAllowedBffRequest('DELETE', '/api/reading-preferences/m1')).toBe(true)
+    expect(isAllowedBffRequest('GET', '/api/proposals')).toBe(true)
+    expect(isAllowedBffRequest('POST', '/api/proposals')).toBe(true)
+    expect(isAllowedBffRequest('GET', '/api/reports')).toBe(true)
+    expect(isAllowedBffRequest('POST', '/api/reports')).toBe(true)
   })
 
   it('allows Better Auth under /api/auth', () => {
@@ -55,6 +59,10 @@ describe('isAllowedBffRequest', () => {
     expect(isAllowedBffRequest('POST', '/api/auth/admin/set-role')).toBe(false)
     expect(isAllowedBffRequest('GET', '/api/admin/homepage')).toBe(false)
     expect(isAllowedBffRequest('PUT', '/api/admin/homepage')).toBe(false)
+    expect(isAllowedBffRequest('GET', '/api/admin/inbox')).toBe(false)
+    expect(isAllowedBffRequest('GET', '/api/admin/proposals')).toBe(false)
+    expect(isAllowedBffRequest('POST', '/api/admin/proposals/p1/accept')).toBe(false)
+    expect(isAllowedBffRequest('GET', '/api/admin/reports')).toBe(false)
     expect(isAllowedBffRequest('GET', '/api/mangadex/search')).toBe(false)
     expect(isAllowedBffRequest('GET', '/api/')).toBe(false)
   })

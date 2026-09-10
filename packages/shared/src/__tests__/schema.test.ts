@@ -16,7 +16,10 @@ describe('schema', () => {
     expect(schema).toHaveProperty('readingProgress')
     expect(schema).toHaveProperty('collections')
     expect(schema).toHaveProperty('collectionManga')
-    expect(schema).toHaveProperty('mangaDexSync')
+    expect(schema).toHaveProperty('homepageSections')
+    expect(schema).toHaveProperty('catalogProposals')
+    expect(schema).toHaveProperty('catalogProposalSupporters')
+    expect(schema).toHaveProperty('catalogReports')
   })
 
   it('defines all required explicit indexes', () => {
@@ -44,6 +47,22 @@ describe('schema', () => {
         'manga_dex_sync_manga_id_idx',
         'manga_dex_sync_last_synced_at_idx',
         'manga_dex_sync_auto_sync_enabled_idx',
+      ]),
+    )
+
+    expect(indexNames(schema.catalogProposals)).toEqual(
+      expect.arrayContaining([
+        'catalog_proposals_status_created_idx',
+        'catalog_proposals_proposed_by_idx',
+        'catalog_proposals_pending_match_key_uniq',
+      ]),
+    )
+
+    expect(indexNames(schema.catalogReports)).toEqual(
+      expect.arrayContaining([
+        'catalog_reports_status_created_idx',
+        'catalog_reports_manga_idx',
+        'catalog_reports_reported_by_idx',
       ]),
     )
   })

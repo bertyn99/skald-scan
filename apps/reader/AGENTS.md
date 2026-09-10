@@ -15,9 +15,11 @@ Public reader for end users. Server-side: stateless BFF proxy only. Client-side:
 | Resume from saved position | ❌ Starts page 1 | ✅ Fetches `GET /reading-progress/:id` |
 | Bookshelf (`/shelf`) | Sign-in CTA | ✅ Server progress list |
 | Profile (`/profile`) | Sign-in CTA | ✅ Stats + Library / History / Downloads tabs |
+| Propose a title (`/propose`) | Sign-in CTA | ✅ Catalog Proposal ticket |
+| Report a problem (manga / read) | Sign-in CTA | ✅ Catalog Report ticket |
 | Language preference persistence | Cookie only | ✅ Server + cookie |
 
-Guests can read everything freely online. Auth-gated features are **offline downloads**, the **downloads library**, **server-side progress tracking**, and the **bookshelf**.
+Guests can read everything freely online. Auth-gated features are **offline downloads**, the **downloads library**, **server-side progress tracking**, the **bookshelf**, and **Catalog Proposal / Catalog Report** tickets. Do not expose Source search or Import from the reader.
 
 ## Architecture
 
@@ -38,6 +40,7 @@ Guests can read everything freely online. Auth-gated features are **offline down
 | `/shelf` | Continue reading. **Auth-only** — guests see sign-in CTA, users see progress list. |
 | `/downloads` | **Auth-only** offline library — list/remove cached chapters on this device. |
 | `/profile` | Account hub — stats + Library / History / Downloads tabs. **Auth-only** CTA for guests. |
+| `/propose` | Catalog Proposal form + the Member's tickets. **Auth-only** CTA for guests. |
 | `/auth/sign-in`, `/auth/sign-up` | Auth forms — not linked from header nav |
 
 ## Composables

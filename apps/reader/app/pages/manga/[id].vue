@@ -51,6 +51,7 @@
         :continue-label="continueLabel"
         :sign-in-redirect="`/auth/sign-in?redirect=${encodeURIComponent(route.fullPath)}`"
         @toggle-library="toggleLibrary"
+        @report="reportOpen = true"
       />
 
       <div
@@ -75,6 +76,12 @@
         @language-change="onLanguageChange"
       />
     </template>
+
+    <ReaderReportProblemModal
+      v-model:open="reportOpen"
+      :manga-id="mangaId"
+      :manga-title="displayTitle"
+    />
   </UContainer>
 </template>
 
@@ -94,6 +101,7 @@ const { isOnline, listCachedChapters } = useOfflineCache()
 const { fetchSavedStatus, setSaved } = useMyLibrary()
 const savedInLibrary = ref(false)
 const savingLibrary = ref(false)
+const reportOpen = ref(false)
 
 type ProgressRow = {
   chapterId: string

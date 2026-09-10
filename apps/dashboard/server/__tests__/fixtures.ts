@@ -126,7 +126,7 @@ export function createMockR2(
     put: vi.fn(async (_key: string, _value: unknown): Promise<void> => {
       // Track the put if needed
     }),
-    delete: vi.fn(async (_key: string): Promise<void> => {}),
+    delete: vi.fn(async (_keys: string | string[]): Promise<void> => {}),
     list: vi.fn().mockResolvedValue({ objects: [] }),
     head: vi.fn().mockResolvedValue(null),
     ...overrides

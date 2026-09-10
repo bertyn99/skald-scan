@@ -1,4 +1,7 @@
 import type {
+  CatalogProposalStatus,
+  CatalogReportKind,
+  CatalogReportStatus,
   ChapterStatus,
   HomepageSectionDefinition,
   Language,
@@ -249,4 +252,99 @@ export interface HomepageAdminResponse {
 
 export interface HomepageAdminPutRequest {
   sections: Array<HomepageSectionDefinition & { mangaIds: string[] }>
+}
+
+export type CatalogMatchHint = {
+  id: string
+  title: string
+}
+
+export type CatalogProposalSummary = {
+  id: string
+  title: string
+  note: string | null
+  status: CatalogProposalStatus
+  supporterCount: number
+  linkedMangaId: string | null
+  linkedMangaTitle: string | null
+  createdAt: number
+}
+
+export type SubmitCatalogProposalRequest = {
+  title: string
+  note?: string
+}
+
+export type SubmitCatalogProposalResponse = {
+  proposal: CatalogProposalSummary
+  joined: boolean
+  catalogMatches: CatalogMatchHint[]
+}
+
+export type MemberCatalogProposalsResponse = {
+  proposals: CatalogProposalSummary[]
+}
+
+export type AdminCatalogProposal = CatalogProposalSummary & {
+  matchKey: string
+  proposedBy: { id: string, name: string | null, email: string }
+  adminNote: string | null
+  reviewedAt: number | null
+}
+
+export type AdminCatalogProposalsResponse = {
+  proposals: AdminCatalogProposal[]
+  pendingCount: number
+}
+
+export type ReviewCatalogProposalRequest = {
+  mangaId?: string
+  note?: string
+}
+
+export type CatalogReportSummary = {
+  id: string
+  mangaId: string
+  mangaTitle: string | null
+  chapterId: string | null
+  kind: CatalogReportKind
+  note: string | null
+  status: CatalogReportStatus
+  createdAt: number
+}
+
+export type SubmitCatalogReportRequest = {
+  mangaId: string
+  chapterId?: string
+  kind: CatalogReportKind
+  note?: string
+}
+
+export type SubmitCatalogReportResponse = {
+  report: CatalogReportSummary
+  alreadyReported: boolean
+}
+
+export type MemberCatalogReportsResponse = {
+  reports: CatalogReportSummary[]
+}
+
+export type AdminCatalogReport = CatalogReportSummary & {
+  reportedBy: { id: string, name: string | null, email: string }
+  adminNote: string | null
+  reviewedAt: number | null
+}
+
+export type AdminCatalogReportsResponse = {
+  reports: AdminCatalogReport[]
+  pendingCount: number
+}
+
+export type ReviewCatalogReportRequest = {
+  note?: string
+}
+
+export type AdminInboxSummaryResponse = {
+  pendingProposals: number
+  pendingReports: number
 }

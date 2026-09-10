@@ -18,6 +18,7 @@ const groups = computed<CommandPaletteGroup[]>(() => {
     return [{
       id: 'hint',
       label: 'Search',
+      ignoreFilter: true,
       items: [{
         label: 'Type to search the catalog',
         icon: 'i-lucide-search',
@@ -29,6 +30,7 @@ const groups = computed<CommandPaletteGroup[]>(() => {
   if (loading.value) {
     return [{
       id: 'loading',
+      ignoreFilter: true,
       items: [{
         label: 'Searching…',
         icon: 'i-lucide-loader-circle',
@@ -38,13 +40,25 @@ const groups = computed<CommandPaletteGroup[]>(() => {
   }
 
   if (results.value.length === 0) {
+    const q = debouncedTerm.value.trim()
     return [{
       id: 'empty',
-      items: [{
-        label: `No results for “${debouncedTerm.value.trim()}”`,
-        icon: 'i-lucide-search-x',
-        disabled: true
-      }]
+      ignoreFilter: true,
+      items: [
+        {
+          label: `No results for “${q}”`,
+          icon: 'i-lucide-search-x',
+          disabled: true
+        },
+        {
+          label: 'Propose this title',
+          icon: 'i-lucide-plus',
+          onSelect: () => {
+            closeSearch()
+            navigateTo({ path: '/propose', query: { q } })
+          }
+        }
+      ]
     }]
   }
 

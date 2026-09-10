@@ -99,9 +99,11 @@
       :description="search || selectedCategory
         ? 'No manga match your filters. Clear search or try another category.'
         : 'No manga has been added to this catalog yet.'"
-      :actions="!search && !selectedCategory
-        ? [{ label: 'Back to home', icon: 'i-lucide-home', to: '/' }]
-        : undefined"
+      :actions="search
+        ? [{ label: 'Propose this title', icon: 'i-lucide-plus', to: `/propose?q=${encodeURIComponent(search)}` }]
+        : !selectedCategory
+          ? [{ label: 'Back to home', icon: 'i-lucide-home', to: '/' }]
+          : undefined"
     />
 
     <template v-else>

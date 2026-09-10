@@ -1,4 +1,5 @@
 import {
+  CatalogReportKind,
   ImageQuality,
   MangaStatus,
   ReadingMode,
@@ -213,6 +214,47 @@ export const readingPreferencesBodySchema = z.object({
   precacheEnabled: z.boolean().optional()
 })
 
+const looksLikeHttpUrl = (value: string) => /https?:\/\//i.test(value) || /^\s*\w+:\/\//.test(value)
+
+export const submitCatalogProposalBodySchema = z.object({
+  title: requiredString('title is required').max(200, 'title is too long').refine(
+    value => !looksLikeHttpUrl(value),
+    { error: 'Use the title, not a URL' }
+  ),
+  note: z.string().trim().max(1000, 'note is too long').optional()
+})
+
+export const reviewCatalogProposalBodySchema = z.object({
+  mangaId: optionalTrimmedString,
+  note: z.string().trim().max(1000, 'note is too long').optional()
+})
+
+export const submitCatalogReportBodySchema = z.object({
+  mangaId: requiredString('mangaId is required'),
+  chapterId: optionalTrimmedString,
+  kind: z.enum(CatalogReportKind, { error: 'kind is required' }),
+  note: z.string().trim().max(1000, 'note is too long').optional()
+}).superRefine((data, ctx) => {
+  if (data.kind === CatalogReportKind.UnreadableChapter && !data.chapterId) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['chapterId'],
+      message: 'chapterId is required for an unreadable chapter'
+    })
+  }
+  if (data.kind === CatalogReportKind.Other && (!data.note || data.note.length < 8)) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['note'],
+      message: 'Describe the problem in a short note'
+    })
+  }
+})
+
+export const reviewCatalogReportBodySchema = z.object({
+  note: z.string().trim().max(1000, 'note is too long').optional()
+})
+
 const ingestBenchmarkCustomProfileSchema = z.object({
   id: requiredString('Custom profile id is required'),
   label: optionalTrimmedString,
@@ -262,3 +304,7 @@ export type BulkMangaBody = z.infer<typeof bulkMangaBodySchema>
 export type SyncRangeBody = z.infer<typeof syncRangeBodySchema>
 export type PopularityPutBody = z.infer<typeof popularityPutBodySchema>
 export type UpsertProgressBody = z.infer<typeof upsertProgressBodySchema>
+export type SubmitCatalogProposalBody = z.infer<typeof submitCatalogProposalBodySchema>
+export type ReviewCatalogProposalBody = z.infer<typeof reviewCatalogProposalBodySchema>
+export type SubmitCatalogReportBody = z.infer<typeof submitCatalogReportBodySchema>
+export type ReviewCatalogReportBody = z.infer<typeof reviewCatalogReportBodySchema>

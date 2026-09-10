@@ -54,6 +54,14 @@ _Avoid_: exposing “collection” as a second guest-facing concept beside Libra
 A Member's lightweight public endorsement of a Manga (heart). Feeds Catalog popularity / trending only — not the Library and not recommendation membership. Independent of Library: liking does not add to Library; adding to Library does not like.
 _Avoid_: upvote, follow (MangaDex sense), star (that is Library)
 
+**Catalog Proposal**:
+A Member ticket asking Admin to add a work that is not yet a Manga. Stored as its own row — never an unpublished Manga stub. Accept reuses Import (Admin searches Sources and imports); Link marks an already-hosted Manga; Decline closes the ticket. Duplicate pending titles with the same match key become supporters on one ticket.
+_Avoid_: request, suggestion (Fallback already says “Suggested sources”), Import (that is the Admin operation), treating a Report as a Proposal
+
+**Catalog Report**:
+A Member ticket about a problem on an existing Manga or Chapter (unreadable chapter, missing chapters, bad metadata). Admin reviews, then uses Fallback / Sync / refresh-metadata / hide — not Import of a new title.
+_Avoid_: Proposal, request, bug (too generic), folding Reports into Proposals
+
 **Shelf**:
 A Member's continue-reading view — Manga with an active Reading position still in progress.
 _Avoid_: Library, Reading history

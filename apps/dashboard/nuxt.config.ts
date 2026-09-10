@@ -51,6 +51,7 @@ export default defineNuxtConfig({
     '/import/**': { auth: { user: { role: 'admin' } } },
     '/sources/**': { auth: { user: { role: 'admin' } } },
     '/jobs/**': { auth: { user: { role: 'admin' } } },
+    '/inbox/**': { auth: { user: { role: 'admin' } } },
     '/settings/**': { auth: { user: { role: 'admin' } } },
     '/users/**': { auth: { user: { role: 'admin' } } }
   },

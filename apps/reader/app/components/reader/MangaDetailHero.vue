@@ -15,6 +15,7 @@ defineProps<{
 
 const emit = defineEmits<{
   toggleLibrary: []
+  report: []
 }>()
 
 function parseTags(tags: string | null): string[] {
@@ -138,6 +139,15 @@ function formatDate(ts: number): string {
           >
             {{ continueLabel ?? 'Start reading' }}
           </ReaderRavenButton>
+          <UButton
+            color="neutral"
+            variant="ghost"
+            icon="i-lucide-flag"
+            class="font-mono uppercase tracking-wider text-xs"
+            @click="emit('report')"
+          >
+            Report a problem
+          </UButton>
         </div>
       </div>
     </div>

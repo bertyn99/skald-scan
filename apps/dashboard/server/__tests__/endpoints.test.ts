@@ -9,6 +9,7 @@ import getProgressHandler from '../api/reading-progress/[mangaId].get'
 import putProgressHandler from '../api/reading-progress/index.put'
 
 import syncStatusHandler from '../api/manga/[mangaId]/sync-status.get'
+import chapterProgressHandler from '../api/manga/[mangaId]/chapter-progress.get'
 import {
   createAdminEvent,
   createAnonymousEvent,
@@ -348,3 +349,42 @@ describe('GET /api/manga/:mangaId/sync-status', () => {
     await expectThrowWithStatus(401)(() => syncStatusHandler(event))
   })
 })
+
+describe('GET /api/manga/:mangaId/chapter-progress', () => {
+  it('returns status for selected chapters', async () => {
+    const db = createMockD1([{
+      allResult: {
+        results: [{
+          id: 'ch-1',
+          chapter_number: 4,
+          language: 'en',
+          status: 'processing',
+          source_id: 'weebcentral',
+          source_chapter_id: 'wc-4',
+          pages_count: 0
+        }]
+      }
+    }])
+    const event = createAdminEvent({
+      env: { DB: db },
+      params: { mangaId: 'manga-1' },
+      query: { ids: 'ch-1' }
+    })
+
+    const result = await chapterProgressHandler(event)
+    expect(result.items).toHaveLength(1)
+    expect(result.items[0]).toMatchObject({
+      id: 'ch-1',
+      status: 'processing'
+    })
+  })
+
+  it('requires admin role', async () => {
+    const event = createReaderEvent({
+      params: { mangaId: 'manga-1' },
+      query: { ids: 'ch-1' }
+    })
+    await expectThrowWithStatus(403)(() => chapterProgressHandler(event))
+  })
+})
+

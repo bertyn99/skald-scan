@@ -2,6 +2,9 @@ import type { InferInsertModel, InferSelectModel } from 'drizzle-orm'
 
 import {
   accounts,
+  catalogProposals,
+  catalogProposalSupporters,
+  catalogReports,
   chapters,
   collectionManga,
   collections,
@@ -74,3 +77,12 @@ export type InsertHomepageSection = InferInsertModel<typeof homepageSections>
 
 export type HomepageSectionItem = InferSelectModel<typeof homepageSectionItems>
 export type InsertHomepageSectionItem = InferInsertModel<typeof homepageSectionItems>
+
+export type CatalogProposal = InferSelectModel<typeof catalogProposals>
+export type InsertCatalogProposal = InferInsertModel<typeof catalogProposals>
+
+export type CatalogProposalSupporter = InferSelectModel<typeof catalogProposalSupporters>
+export type InsertCatalogProposalSupporter = InferInsertModel<typeof catalogProposalSupporters>
+
+export type CatalogReport = InferSelectModel<typeof catalogReports>
+export type InsertCatalogReport = InferInsertModel<typeof catalogReports>

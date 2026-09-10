@@ -137,6 +137,7 @@ useHead({ title: 'Import — Skald Scan Dashboard' })
 
 const toast = useToast()
 const mangaOps = useMangaOps()
+const route = useRoute()
 
 const query = ref('')
 const lastQuery = ref('')
@@ -337,4 +338,12 @@ async function triggerImport(
     importingKey.value = null
   }
 }
+
+onMounted(() => {
+  const q = typeof route.query.q === 'string' ? route.query.q.trim() : ''
+  if (q) {
+    query.value = q
+    doSearch()
+  }
+})
 </script>

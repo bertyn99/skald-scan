@@ -77,6 +77,16 @@
               >
                 Settings
               </UButton>
+              <UButton
+                to="/propose"
+                color="neutral"
+                variant="ghost"
+                size="sm"
+                icon="i-lucide-plus"
+                class="font-mono uppercase tracking-wider text-xs"
+              >
+                Propose
+              </UButton>
             </div>
           </div>
 

@@ -37,6 +37,14 @@
             variant="ghost"
             color="neutral"
             class="text-white hover:bg-white/10"
+            icon="i-lucide-flag"
+            aria-label="Report a problem with this chapter"
+            @click="reportOpen = true"
+          />
+          <ReaderRavenButton
+            variant="ghost"
+            color="neutral"
+            class="text-white hover:bg-white/10"
             icon="i-lucide-settings"
             @click="showSettings = true"
           />
@@ -159,6 +167,14 @@
         </div>
       </div>
     </div>
+
+    <ReaderReportProblemModal
+      v-model:open="reportOpen"
+      :manga-id="mangaId"
+      :manga-title="response?.manga?.title"
+      :chapter-id="chapterId"
+      :chapter-label="chapterTitle || (chapterNumber ? `Ch. ${chapterNumber}` : undefined)"
+    />
   </div>
 </template>
 
@@ -175,6 +191,7 @@ const chapterId = computed(() => route.params.chapterId as string)
 
 const showOverlay = ref(true)
 const showSettings = ref(false)
+const reportOpen = ref(false)
 const currentPage = ref(1)
 const currentScrollPosition = ref<number | null>(null)
 const totalPages = ref(0)

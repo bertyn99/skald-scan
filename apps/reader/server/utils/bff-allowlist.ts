@@ -36,7 +36,9 @@ const RULES: readonly BffRule[] = [
   { methods: new Set(['GET', 'HEAD', 'PUT']), pattern: /^\/api\/reading-preferences$/ },
   { methods: new Set(['DELETE']), pattern: /^\/api\/reading-preferences\/[^/]+$/ },
   { methods: READ, pattern: /^\/api\/users\/me$/ },
-  { methods: new Set(['PUT']), pattern: /^\/api\/users\/me\/preferences$/ }
+  { methods: new Set(['PUT']), pattern: /^\/api\/users\/me\/preferences$/ },
+  { methods: new Set(['GET', 'HEAD', 'POST']), pattern: /^\/api\/proposals$/ },
+  { methods: new Set(['GET', 'HEAD', 'POST']), pattern: /^\/api\/reports$/ }
 ]
 
 export function normalizeBffApiPath(apiPath: string): string {

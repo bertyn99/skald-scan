@@ -6,7 +6,8 @@ Admin + auth app. Owns every write path and the entire multi-source sync pipelin
 
 ```
 server/api/
-  admin/                        requireAdminRole gated. stats/, users/, jobs/, sources/health.
+  admin/                        requireAdminRole gated. stats/, users/, jobs/, inbox/,
+                                proposals/, reports/, sources/health.
                                 seed-admin.post.ts runs Nitro task `seed-admin` (unauthenticated in
                                 local dev; production allows bootstrap only while no enabled admin exists).
   manga/                        CRUD + chapters + pages + cover + sources + fallback. Writes gated.
@@ -15,6 +16,8 @@ server/api/
   cover/external.get.ts         Proxied external cover thumbnails for admin import search (public).
   reading-progress/             Per-user progress. Authenticated.
   collections/                  User collections. Authenticated.
+  proposals/                    Member Catalog Proposal writes. Authenticated.
+  reports/                      Member Catalog Report writes. Authenticated.
   storage/                      upload-url.post.ts (presigned R2), upload-zip.post.ts (extract-zip enqueue).
 server/auth.config.ts           @nuxtjs/better-auth `defineServerAuth` — owns `/api/auth/**`. Reuses createAuthOptions.
                                 Reads D1/KV via `resolveAuthCloudflareEnv()` (captured from the request
@@ -30,7 +33,7 @@ server/queries/                 All Drizzle access. Handlers/services call these
   manga.ts / catalog.ts / chapters.ts / pages.ts
   sources.ts / jobs.ts / stats.ts
   library.ts / progress.ts / preferences.ts
-  popularity.ts / taxonomy.ts / engagement.ts
+  popularity.ts / taxonomy.ts / engagement.ts / inbox.ts
 server/services/                Queue worker implementations. Each checks processed_jobs for idempotency.
 server/tasks/                   Nitro tasks: admit-download-wave, sync-chapters,
                                 maintain-popularity, prune-processed-jobs (CF Cron Triggers).
@@ -115,6 +118,6 @@ const event = createAdminEvent({
 
 ## App-side
 
-`app/pages/` (library, import, sources, jobs, settings, users) and `app/components/admin/` are the admin UI. Browser auth uses `@nuxtjs/better-auth` (`useUserSession` / `useSignIn`, `app/auth.config.ts`) against `/api/auth/*`. Pages gate with `auth: { user: { role: 'admin' } }` — not a custom admin middleware. Wrap UI in `<BetterAuthState>` (or wait for `ready`) to avoid session flashes. Tailwind v4 + Nuxt UI v4, entry `~/assets/css/main.css`. Custom domain: `admin.skaldscan.com` (no `/admin` UI path prefix).
+`app/pages/` (library, import, sources, jobs, inbox, settings, users) and `app/components/admin/` are the admin UI. Browser auth uses `@nuxtjs/better-auth` (`useUserSession` / `useSignIn`, `app/auth.config.ts`) against `/api/auth/*`. Pages gate with `auth: { user: { role: 'admin' } }` — not a custom admin middleware. Wrap UI in `<BetterAuthState>` (or wait for `ready`) to avoid session flashes. Tailwind v4 + Nuxt UI v4, entry `~/assets/css/main.css`. Custom domain: `admin.skaldscan.com` (no `/admin` UI path prefix).
 
 **MangaOps** (`app/utils/manga-ops.ts` + `useMangaOps()`): Admin Catalog mutations for a Manga — sync, Fallback (start + poll), link Source, prune duplicates, range sync, languages, metadata, delete, Import search/import + Job poll, Job cancel. Library detail / import / sources / jobs cancel call this module, not raw `$fetch` paths. Tests: `app/__tests__/manga-ops.test.ts`.

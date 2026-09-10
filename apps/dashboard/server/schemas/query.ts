@@ -76,6 +76,16 @@ export const chaptersListQuerySchema = z.object({
   lang: queryString()
 })
 
+export const chapterProgressQuerySchema = z.object({
+  ids: requiredQueryString('ids query parameter is required')
+    .transform(value => [...new Set(
+      value.split(',').map(id => id.trim()).filter(Boolean)
+    )])
+    .refine(ids => ids.length > 0 && ids.length <= 50, {
+      error: 'ids must contain 1–50 chapter ids'
+    })
+})
+
 export const fallbackCandidatesQuerySchema = z.object({
   jobId: requiredQueryString('jobId query parameter is required')
 })
@@ -95,6 +105,11 @@ export const backfillTaxonomyQuerySchema = z.object({
   offset: queryInt(0)
 })
 
+export const adminInboxListQuerySchema = z.object({
+  status: queryString()
+})
+
 export type CatalogListQuery = z.infer<typeof catalogListQuerySchema>
 export type StoragePreviewQuery = z.infer<typeof storagePreviewQuerySchema>
 export type StorageBrowseQuery = z.infer<typeof storageBrowseQuerySchema>
+export type AdminInboxListQuery = z.infer<typeof adminInboxListQuerySchema>

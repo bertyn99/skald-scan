@@ -2,6 +2,15 @@ import type { NavigationMenuItem } from '@nuxt/ui'
 
 export function useAdminNav() {
   const route = useRoute()
+  const { data: inbox } = useFetch<{ pendingProposals: number, pendingReports: number }>(
+    '/api/admin/inbox',
+    { default: () => ({ pendingProposals: 0, pendingReports: 0 }) }
+  )
+
+  const inboxBadge = computed(() => {
+    const total = (inbox.value?.pendingProposals ?? 0) + (inbox.value?.pendingReports ?? 0)
+    return total > 0 ? total : undefined
+  })
 
   const mainItems = computed<NavigationMenuItem[]>(() => [
     {
@@ -45,6 +54,13 @@ export function useAdminNav() {
       icon: 'i-lucide-list-checks',
       to: '/jobs',
       active: route.path.startsWith('/jobs')
+    },
+    {
+      label: 'Inbox',
+      icon: 'i-lucide-inbox',
+      to: '/inbox',
+      active: route.path.startsWith('/inbox'),
+      badge: inboxBadge.value
     },
     {
       label: 'Settings',
