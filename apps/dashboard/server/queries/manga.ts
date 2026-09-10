@@ -118,6 +118,22 @@ export async function findMangaIdByCanonicalMatchKey(
   return row?.id ?? null
 }
 
+export async function listGuestCatalogMatchesByMatchKey(
+  db: DrizzleD1Database,
+  matchKey: string,
+  extraWhere: SQL[],
+  limit = 5
+): Promise<Array<{ id: string, title: string }>> {
+  return db.select({
+    id: manga.id,
+    title: manga.title
+  })
+    .from(manga)
+    .where(and(eq(manga.canonicalMatchKey, matchKey), ...extraWhere))
+    .limit(limit)
+    .all()
+}
+
 export async function getMangaEditRow(
   db: DrizzleD1Database,
   mangaId: string
