@@ -6,33 +6,14 @@
 import { h } from 'vue'
 import AdminRangeSyncToastBody from '~/components/admin/AdminRangeSyncToastBody.vue'
 import {
-  RANGE_SYNC_POLL_MS,
   rangeSyncTaskSummary,
   type RangeSyncTask
 } from '~/utils/admin-task-dock'
 
 const toast = useToast()
-const { tasks, dismiss, refreshOpenTasks } = useAdminTaskDock()
+const { tasks, dismiss } = useAdminTaskDock()
 
 const published = new Map<string, boolean>()
-
-const hasOpenTasks = computed(() => tasks.value.some(task => !task.settled))
-
-let timer: ReturnType<typeof setInterval> | undefined
-
-watch(hasOpenTasks, (open) => {
-  if (open && !timer) {
-    timer = setInterval(() => {
-      void refreshOpenTasks()
-    }, RANGE_SYNC_POLL_MS)
-    void refreshOpenTasks()
-    return
-  }
-  if (!open && timer) {
-    clearInterval(timer)
-    timer = undefined
-  }
-}, { immediate: true })
 
 watch(tasks, (list) => {
   const ids = new Set(list.map(task => task.id))
@@ -62,13 +43,9 @@ watch(tasks, (list) => {
   }
 }, { deep: true, immediate: true })
 
-onUnmounted(() => {
-  if (timer) clearInterval(timer)
-})
-
 function toastChrome(task: RangeSyncTask) {
   const summary = rangeSyncTaskSummary(task)
-  const failed = task.settled && summary.failed > 0
+  const failed = task.phase === 'failed' || (task.settled && summary.failed > 0)
 
   return {
     title: task.title,

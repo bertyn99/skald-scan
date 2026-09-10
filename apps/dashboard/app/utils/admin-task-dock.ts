@@ -1,12 +1,17 @@
-import { ChapterStatus } from '@skald-scan/shared'
+export const RANGE_SYNC_STEP_MS = 450
 
-export const RANGE_SYNC_POLL_MS = 2000
+export const RANGE_SYNC_STEPS = [
+  'Submitting',
+  'Matching range',
+  'Resetting to pending',
+  'Queued'
+] as const
+
+export type RangeSyncPhase = 'submitting' | 'complete' | 'failed'
 
 export type RangeSyncTaskChapter = {
   id: string
   chapterNumber: number
-  status: string
-  pagesCount: number | null
   error?: string
 }
 
@@ -18,41 +23,67 @@ export type RangeSyncTask = {
   sourceId: string
   fromChapter: number
   toChapter: number
+  phase: RangeSyncPhase
+  step: number
   queued: number
   admitted: number
   skipped: Array<{ chapterNumber: number, reason: string }>
   chapters: RangeSyncTaskChapter[]
+  error?: string
   settled: boolean
 }
 
+export function rangeSyncStepIndex(task: RangeSyncTask) {
+  switch (task.phase) {
+    case 'complete':
+      return RANGE_SYNC_STEPS.length
+    case 'failed':
+      return RANGE_SYNC_STEPS.length
+    case 'submitting':
+      return Math.min(task.step + 1, RANGE_SYNC_STEPS.length - 1)
+    default: {
+      const _never: never = task.phase
+      return _never
+    }
+  }
+}
+
 export function rangeSyncTaskSummary(task: RangeSyncTask) {
-  const available = task.chapters.filter(ch => ch.status === ChapterStatus.Available).length
-  const processing = task.chapters.filter(ch => ch.status === ChapterStatus.Processing).length
-  const pending = task.chapters.filter(ch => ch.status === ChapterStatus.Pending).length
-  const unavailable = task.chapters.filter(ch => ch.status === ChapterStatus.Unavailable).length
-  const failed = task.chapters.filter(ch => Boolean(ch.error) || ch.status === ChapterStatus.Unavailable).length
-  const total = task.chapters.length
-  const done = total === 0 ? 1 : (available + unavailable) / total
+  const queued = task.queued
+  const skipped = task.skipped.length
+  const failed = task.chapters.filter(ch => Boolean(ch.error)).length
+    + (task.phase === 'failed' ? 1 : 0)
+  const total = queued + skipped + task.chapters.filter(ch => Boolean(ch.error)).length
+  const percent = Math.round(
+    (rangeSyncStepIndex(task) / RANGE_SYNC_STEPS.length) * 100
+  )
 
   return {
-    available,
-    processing,
-    pending,
-    unavailable,
+    queued,
+    skipped,
     failed,
-    skipped: task.skipped.length,
     total,
-    percent: Math.round(done * 100)
+    percent
   }
 }
 
 export function rangeSyncSummaryLine(task: RangeSyncTask) {
   const summary = rangeSyncTaskSummary(task)
-  if (task.settled) {
-    if (summary.failed > 0) {
-      return `${summary.available} available, ${summary.failed} unavailable · ${summary.skipped} skipped`
+  switch (task.phase) {
+    case 'submitting': {
+      const label = RANGE_SYNC_STEPS[Math.min(task.step, RANGE_SYNC_STEPS.length - 2)]
+      return `${label} · chapters ${task.fromChapter}–${task.toChapter}`
     }
-    return `${summary.available} available · ${summary.skipped} skipped`
+    case 'failed':
+      return task.error || 'Range sync failed'
+    case 'complete':
+      if (summary.failed > 0) {
+        return `${summary.queued} queued · ${summary.failed} failed · ${summary.skipped} skipped`
+      }
+      return `${summary.queued} queued for re-download · ${summary.skipped} skipped`
+    default: {
+      const _never: never = task.phase
+      return _never
+    }
   }
-  return `${summary.available}/${summary.total} available · ${summary.processing} downloading · ${summary.pending} waiting`
 }

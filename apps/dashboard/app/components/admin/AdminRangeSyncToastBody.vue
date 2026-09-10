@@ -4,9 +4,12 @@
     <UProgress
       :model-value="summary.percent"
       size="xs"
-      :color="task.settled && summary.failed > 0 ? 'warning' : 'primary'"
+      :color="progressColor"
     />
-    <UCollapsible v-model:open="open">
+    <UCollapsible
+      v-if="task.settled"
+      v-model:open="open"
+    >
       <UButton
         :label="open ? 'Hide details' : 'Details'"
         color="neutral"
@@ -24,11 +27,11 @@
           >
             <span>Ch. {{ chapter.chapterNumber }}</span>
             <UBadge
-              :color="statusColor(chapter.status)"
+              :color="chapter.error ? 'error' : 'warning'"
               variant="subtle"
               size="xs"
             >
-              {{ chapter.status }}
+              {{ chapter.error ? 'failed' : 'pending' }}
             </UBadge>
           </div>
           <div
@@ -52,7 +55,6 @@
 </template>
 
 <script setup lang="ts">
-import { ChapterStatus } from '@skald-scan/shared'
 import {
   rangeSyncSummaryLine,
   rangeSyncTaskSummary
@@ -72,27 +74,15 @@ const summary = computed(() => {
   return rangeSyncTaskSummary(task.value)
 })
 
+const progressColor = computed(() => {
+  if (!task.value) return 'primary' as const
+  if (task.value.phase === 'failed' || summary.value.failed > 0) return 'warning' as const
+  if (task.value.phase === 'complete') return 'success' as const
+  return 'primary' as const
+})
+
 const sortedChapters = computed(() => {
   if (!task.value) return []
   return [...task.value.chapters].sort((a, b) => a.chapterNumber - b.chapterNumber)
 })
-
-function statusColor(status: string) {
-  const value = status as ChapterStatus
-  switch (value) {
-    case ChapterStatus.Available:
-      return 'success' as const
-    case ChapterStatus.Processing:
-      return 'info' as const
-    case ChapterStatus.Pending:
-      return 'warning' as const
-    case ChapterStatus.Unavailable:
-      return 'error' as const
-    default: {
-      const _never: never = value
-      void _never
-      return 'neutral' as const
-    }
-  }
-}
 </script>

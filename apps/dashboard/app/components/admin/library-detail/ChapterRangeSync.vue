@@ -91,9 +91,8 @@ const emit = defineEmits<{
   synced: []
 }>()
 
-const toast = useToast()
 const mangaOps = useMangaOps()
-const { trackRangeSync } = useAdminTaskDock()
+const { beginRangeSync, completeRangeSync, failRangeSync } = useAdminTaskDock()
 
 const rangeSourceId = ref('')
 const rangeLanguage = ref<string | undefined>(undefined)
@@ -114,6 +113,13 @@ async function syncRange() {
   if (!rangeSourceId.value || rangeFromChapter.value > rangeToChapter.value) return
   rangeSyncing.value = true
   rangeSyncError.value = null
+  const taskId = beginRangeSync({
+    mangaId: props.mangaId,
+    title: props.mangaTitle || 'Range sync',
+    sourceId: rangeSourceId.value,
+    fromChapter: rangeFromChapter.value,
+    toChapter: rangeToChapter.value
+  })
   try {
     const result = await mangaOps.syncRange(props.mangaId, {
       sourceId: rangeSourceId.value,
@@ -121,23 +127,11 @@ async function syncRange() {
       toChapter: rangeToChapter.value,
       ...(rangeLanguage.value ? { language: rangeLanguage.value } : {})
     })
-    trackRangeSync({
-      mangaId: props.mangaId,
-      title: props.mangaTitle || 'Range sync',
-      sourceId: rangeSourceId.value,
-      fromChapter: rangeFromChapter.value,
-      toChapter: rangeToChapter.value,
-      result
-    })
+    completeRangeSync(taskId, result)
     emit('synced')
   } catch (err) {
     rangeSyncError.value = err instanceof Error ? err.message : 'Range sync failed'
-    toast.add({
-      title: 'Range sync failed',
-      description: rangeSyncError.value,
-      color: 'error',
-      icon: 'i-lucide-alert-circle'
-    })
+    failRangeSync(taskId, rangeSyncError.value)
   } finally {
     rangeSyncing.value = false
   }

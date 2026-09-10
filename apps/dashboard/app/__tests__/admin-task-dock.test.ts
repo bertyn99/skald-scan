@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { ChapterStatus } from '@skald-scan/shared'
 
-import { rangeSyncSummaryLine, rangeSyncTaskSummary, type RangeSyncTask } from '../../app/utils/admin-task-dock'
+import {
+  RANGE_SYNC_STEPS,
+  rangeSyncStepIndex,
+  rangeSyncSummaryLine,
+  rangeSyncTaskSummary,
+  type RangeSyncTask
+} from '../../app/utils/admin-task-dock'
 
-function task(chapters: RangeSyncTask['chapters']): RangeSyncTask {
+function task(overrides: Partial<RangeSyncTask> = {}): RangeSyncTask {
   return {
     id: 't1',
     kind: 'range-sync',
@@ -12,34 +17,44 @@ function task(chapters: RangeSyncTask['chapters']): RangeSyncTask {
     sourceId: 'weebcentral',
     fromChapter: 4,
     toChapter: 34,
-    queued: chapters.length,
-    admitted: 6,
-    skipped: [{ chapterNumber: 13, reason: 'No matching chapter on selected source' }],
-    chapters,
-    settled: false
+    phase: 'submitting',
+    step: 0,
+    queued: 0,
+    admitted: 0,
+    skipped: [],
+    chapters: [],
+    settled: false,
+    ...overrides
   }
 }
 
 describe('rangeSyncTaskSummary', () => {
-  it('counts available vs in-flight chapters for the collapsed dock', () => {
-    const summary = rangeSyncTaskSummary(task([
-      { id: 'a', chapterNumber: 4, status: ChapterStatus.Available, pagesCount: 22 },
-      { id: 'b', chapterNumber: 5, status: ChapterStatus.Processing, pagesCount: 0 },
-      { id: 'c', chapterNumber: 6, status: ChapterStatus.Pending, pagesCount: 0 }
-    ]))
+  it('advances the bar through queueing steps until every chapter is pending', () => {
+    expect(rangeSyncStepIndex(task({ step: 0 }))).toBe(1)
+    expect(rangeSyncTaskSummary(task({ step: 0 })).percent).toBe(25)
+    expect(rangeSyncSummaryLine(task({ step: 0 }))).toBe('Submitting · chapters 4–34')
+    expect(rangeSyncSummaryLine(task({ step: 2 }))).toBe('Resetting to pending · chapters 4–34')
 
-    expect(summary).toMatchObject({
-      available: 1,
-      processing: 1,
-      pending: 1,
-      total: 3,
-      skipped: 1,
-      percent: 33
+    const complete = task({
+      phase: 'complete',
+      step: RANGE_SYNC_STEPS.length - 1,
+      queued: 10,
+      admitted: 6,
+      skipped: [{ chapterNumber: 13, reason: 'No matching chapter on selected source' }],
+      chapters: [
+        { id: 'a', chapterNumber: 4 },
+        { id: 'b', chapterNumber: 5 }
+      ],
+      settled: true
     })
-    expect(rangeSyncSummaryLine(task([
-      { id: 'a', chapterNumber: 4, status: ChapterStatus.Available, pagesCount: 22 },
-      { id: 'b', chapterNumber: 5, status: ChapterStatus.Processing, pagesCount: 0 },
-      { id: 'c', chapterNumber: 6, status: ChapterStatus.Pending, pagesCount: 0 }
-    ]))).toBe('1/3 available · 1 downloading · 1 waiting')
+
+    expect(rangeSyncStepIndex(complete)).toBe(RANGE_SYNC_STEPS.length)
+    expect(rangeSyncTaskSummary(complete)).toMatchObject({
+      queued: 10,
+      skipped: 1,
+      failed: 0,
+      percent: 100
+    })
+    expect(rangeSyncSummaryLine(complete)).toBe('10 queued for re-download · 1 skipped')
   })
 })
