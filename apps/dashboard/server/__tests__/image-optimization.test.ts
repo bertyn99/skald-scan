@@ -26,9 +26,9 @@ describe('parseMediaCdnQuery', () => {
   })
 
   it('accepts slow-connection mobile quality', () => {
-    expect(parseMediaCdnQuery({ w: '800', q: '75' })).toEqual({
+    expect(parseMediaCdnQuery({ w: '800', q: '70' })).toEqual({
       width: 800,
-      quality: 75,
+      quality: 70,
       format: 'webp',
       fit: 'scale-down'
     })

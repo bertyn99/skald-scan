@@ -7,6 +7,7 @@ import {
   externalPreviewUrl,
   MEDIA_QUALITY_WIDTHS,
   MEDIA_SLOW_CONNECTION_QUALITY,
+  isSlowPageNetwork,
   mediaQuery,
   pageUrl,
   resolveAdaptivePageQuality
@@ -74,30 +75,61 @@ describe('externalPreviewUrl', () => {
   })
 })
 
+describe('isSlowPageNetwork', () => {
+  it('treats Save-Data as slow regardless of effectiveType', () => {
+    expect(isSlowPageNetwork({ effectiveType: '4g', saveData: true })).toBe(true)
+  })
+
+  it('treats 3G as slow and 4G as not', () => {
+    expect(isSlowPageNetwork({ effectiveType: '3g' })).toBe(true)
+    expect(isSlowPageNetwork({ effectiveType: '4g' })).toBe(false)
+  })
+})
+
 describe('resolveAdaptivePageQuality', () => {
-  it('lowers encode quality on mobile 3G', () => {
+  it('lowers encode quality on mobile 3G at Standard preset', () => {
     expect(resolveAdaptivePageQuality({
       mobile: true,
-      effectiveType: '3g'
+      effectiveType: '3g',
+      imageQuality: ImageQuality.Standard
     })).toBe(MEDIA_SLOW_CONNECTION_QUALITY)
   })
 
-  it('lowers encode quality on mobile 4G', () => {
-    expect(resolveAdaptivePageQuality({
-      mobile: true,
-      effectiveType: '4g'
-    })).toBe(75)
-  })
-
-  it('uses the slow preset when Save-Data is enabled', () => {
+  it('keeps CDN default on mobile 4G', () => {
     expect(resolveAdaptivePageQuality({
       mobile: true,
       effectiveType: '4g',
-      saveData: true
+      imageQuality: ImageQuality.Standard
+    })).toBeUndefined()
+  })
+
+  it('uses the slow preset when Save-Data is enabled on desktop', () => {
+    expect(resolveAdaptivePageQuality({
+      mobile: false,
+      effectiveType: '4g',
+      saveData: true,
+      imageQuality: ImageQuality.Standard
     })).toBe(MEDIA_SLOW_CONNECTION_QUALITY)
   })
 
-  it('keeps CDN default on desktop even on 3G', () => {
+  it('does not override an explicit High quality preset', () => {
+    expect(resolveAdaptivePageQuality({
+      mobile: true,
+      effectiveType: '3g',
+      imageQuality: ImageQuality.High
+    })).toBeUndefined()
+  })
+
+  it('does not override an explicit Low quality preset', () => {
+    expect(resolveAdaptivePageQuality({
+      mobile: true,
+      effectiveType: '3g',
+      saveData: true,
+      imageQuality: ImageQuality.Low
+    })).toBeUndefined()
+  })
+
+  it('keeps CDN default on desktop 3G without Save-Data', () => {
     expect(resolveAdaptivePageQuality({
       mobile: false,
       effectiveType: '3g'

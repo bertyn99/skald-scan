@@ -44,9 +44,9 @@ describe('storeIngestedPage', () => {
     expect(keys).toContain('manga/m/chapters/c/pages/1_400w.webp')
     expect(keys).toContain('manga/m/chapters/c/pages/1_800w.webp')
     expect(keys).toContain('manga/m/chapters/c/pages/1_1200w.webp')
-    expect(keys).toContain('manga/m/chapters/c/pages/1_800w_q75.webp')
+    expect(keys).toContain('manga/m/chapters/c/pages/1_800w_q70.webp')
     expect(keys).toContain('manga/m/chapters/c/pages/1_800w_q90.webp')
-    expect(keys).toHaveLength(18)
+    expect(keys).toHaveLength(15)
   })
 
   it('stores a single full-res WebP at q80 method 6', async () => {

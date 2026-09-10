@@ -210,7 +210,11 @@ const progressRestoreDone = ref(false)
 
 const { currentPrefs, fetch: fetchPrefs } = useReadingPreferences(() => mangaId.value)
 const { isOnline, getCachedChapter, listCachedChapters } = useOfflineCache()
-const { pageEncodeQuality } = useAdaptivePageQuality(usingOfflineMeta)
+const { pageEncodeQuality } = useAdaptivePageQuality({
+  offline: usingOfflineMeta,
+  imageQuality: computed(() => currentPrefs.value.quality),
+  chapterKey: computed(() => `${mangaId.value}:${chapterId.value}`)
+})
 
 const suggestedMode = computed(() => {
   const raw = response.value?.manga?.suggestedReadingMode

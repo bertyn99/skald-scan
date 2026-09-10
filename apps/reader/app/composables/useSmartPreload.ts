@@ -1,3 +1,4 @@
+import { isSlowPageNetwork } from '@skald-scan/shared'
 import { useNetwork } from '@vueuse/core'
 import { useOfflineCache } from './useOfflineCache'
 
@@ -8,11 +9,18 @@ export function useSmartPreload(
 ) {
   const { loggedIn } = useUserSession()
   const { isOnline, cacheChapter } = useOfflineCache()
-  const { effectiveType } = useNetwork()
+  const { effectiveType, saveData } = useNetwork()
   const isPreloading = ref(false)
   const preloadedChapterId = ref<string | null>(null)
 
   let timer: ReturnType<typeof setTimeout> | null = null
+
+  function shouldSkipForNetwork(): boolean {
+    return isSlowPageNetwork({
+      effectiveType: effectiveType.value,
+      saveData: saveData.value
+    })
+  }
 
   watch(nextChapterId, (chapterId) => {
     if (timer) clearTimeout(timer)
@@ -20,13 +28,16 @@ export function useSmartPreload(
     if (!precacheEnabled.value) return
     if (!isOnline.value) return
     if (!chapterId) return
-
-    if (effectiveType.value === 'slow-2g' || effectiveType.value === '2g') return
+    if (shouldSkipForNetwork()) return
 
     isPreloading.value = true
 
     timer = setTimeout(async () => {
       if (!loggedIn.value || !precacheEnabled.value || !isOnline.value) {
+        isPreloading.value = false
+        return
+      }
+      if (shouldSkipForNetwork()) {
         isPreloading.value = false
         return
       }
