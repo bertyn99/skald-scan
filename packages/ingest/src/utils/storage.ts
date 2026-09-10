@@ -113,7 +113,7 @@ export type StorageBucketBinding = {
     }
   ) => Promise<unknown>
   get: (key: string) => Promise<StorageObject | null>
-  delete?: (key: string) => Promise<void>
+  delete?: (keys: string | string[]) => Promise<void>
 }
 
 export type CacheKvBinding = {

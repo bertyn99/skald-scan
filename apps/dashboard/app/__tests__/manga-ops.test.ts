@@ -21,6 +21,7 @@ describe('createMangaOps', () => {
     await ops.linkSource('m1', 'comick', 'c-1')
     await ops.pruneDuplicates('m1')
     await ops.syncRange('m1', { sourceId: 'comick', fromChapter: 1, toChapter: 10 })
+    await ops.getChapterProgress('m1', ['c1', 'c2'])
     await ops.updateLanguages('m1', ['en', 'fr'])
     await ops.updateMetadata('m1', {
       title: ' Solo ',
@@ -45,6 +46,9 @@ describe('createMangaOps', () => {
       ['/api/manga/m1/sync-range', {
         method: 'POST',
         body: { sourceId: 'comick', fromChapter: 1, toChapter: 10 }
+      }],
+      ['/api/manga/m1/chapter-progress', {
+        query: { ids: 'c1,c2' }
       }],
       ['/api/manga/m1/languages', { method: 'PUT', body: { languages: ['en', 'fr'] } }],
       ['/api/manga/m1', {

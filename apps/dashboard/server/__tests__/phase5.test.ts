@@ -224,13 +224,12 @@ describe('POST /api/manga/:mangaId/sync-range', () => {
           ]
         }
       },
-      { allResult: { results: [] } },
-      { runResult: { success: true } },
       { runResult: { success: true } },
       { runResult: { success: true } }
     ])
+    const storage = createMockR2()
     const event = createAdminEvent({
-      env: { DB: db, STORAGE: createMockR2(), SYNC_QUEUE: queue, SYNC_DOWNLOAD_QUEUE: downloadQueue },
+      env: { DB: db, STORAGE: storage, SYNC_QUEUE: queue, SYNC_DOWNLOAD_QUEUE: downloadQueue },
       params: { mangaId: 'manga-1' },
       body: { sourceId: 'mangahere', fromChapter: 1, toChapter: 10, language: 'en' }
     })
@@ -248,6 +247,7 @@ describe('POST /api/manga/:mangaId/sync-range', () => {
       'manga-1',
       { priorityChapterIds: ['ch-1', 'ch-2'] }
     )
+    expect(storage.delete).not.toHaveBeenCalled()
   })
 
   it('creates new chapters and updates existing ones within the range', async () => {
@@ -269,9 +269,6 @@ describe('POST /api/manga/:mangaId/sync-range', () => {
           }]
         }
       },
-      // Chapter 1: exists (updated)
-      { allResult: { results: [] } }, // purge: SELECT pages
-      { runResult: { success: true } }, // purge: DELETE pages
       { runResult: { success: true } }, // UPDATE ch 1
       // Chapter 2: doesn't exist (created)
       { runResult: { success: true, meta: { rows_written: 1 } } } // INSERT ch 2 (not skipped)
@@ -354,8 +351,6 @@ describe('POST /api/manga/:mangaId/sync-range', () => {
         }
       },
       { runResult: { success: true } }, // cancelQueueJob update
-      { allResult: { results: [] } }, // purge pages select
-      { runResult: { success: true } }, // purge delete
       { runResult: { success: true } } // update chapter
     ])
 
@@ -442,8 +437,6 @@ describe('POST /api/manga/:mangaId/sync-range', () => {
           }]
         }
       },
-      { allResult: { results: [] } }, // purge pages
-      { runResult: { success: true } }, // purge delete
       { runResult: { success: true } } // update chapter
     ])
     const event = createAdminEvent({

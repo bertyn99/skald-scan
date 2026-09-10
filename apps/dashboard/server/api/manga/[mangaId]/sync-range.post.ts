@@ -22,7 +22,6 @@ import {
   cancelQueueJob,
   findProcessingJobsForChapter,
   getDatabaseFromEvent,
-  purgeChapterStorage,
   readValidatedBody,
   requireEventParam,
   requireAdminRole,
@@ -333,13 +332,8 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  const idsToPurge = pendingWrites
-    .filter(row => row.existing)
-    .map(row => row.chapterId)
-  if (idsToPurge.length > 0) {
-    await purgeChapterStorage(queueEnv, idsToPurge)
-  }
-
+  // Do not purge R2 on this request. download-pages deletes that chapter's
+  // pages when it claims the Job (Workers subrequest budget; HTTP must return).
   for (const pending of pendingWrites) {
     const { chapterId, sourceChapter, existing, action, cancelledJobs } = pending
     try {

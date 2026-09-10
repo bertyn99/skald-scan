@@ -4,7 +4,8 @@ import { type D1Binding, useDrizzle } from './drizzle'
 import { pageVariantR2Keys } from './media-image'
 import type { StorageBucketBinding } from './storage'
 
-const R2_DELETE_CONCURRENCY = 5
+/** R2 Workers API: one `delete(keys[])` is a single subrequest, max 1000 keys. */
+const R2_DELETE_BATCH = 1000
 const CHAPTER_ID_CHUNK = 90
 
 function expandR2KeysWithVariants(baseKeys: string[]): string[] {
@@ -16,6 +17,35 @@ function expandR2KeysWithVariants(baseKeys: string[]): string[] {
     }
   }
   return [...keys]
+}
+
+async function deleteR2Keys(
+  storage: StorageBucketBinding,
+  keys: string[]
+): Promise<void> {
+  if (keys.length === 0) {
+    return
+  }
+  if (!storage.delete) {
+    console.warn(JSON.stringify({
+      level: 'warn',
+      message: 'STORAGE.delete unavailable; R2 objects orphaned',
+      count: keys.length
+    }))
+    return
+  }
+
+  for (let i = 0; i < keys.length; i += R2_DELETE_BATCH) {
+    const batch = keys.slice(i, i + R2_DELETE_BATCH)
+    await storage.delete(batch).catch((err) => {
+      console.warn(JSON.stringify({
+        level: 'warn',
+        message: 'R2 delete failed',
+        count: batch.length,
+        error: String(err)
+      }))
+    })
+  }
 }
 
 // Reclaims R2 objects + hard-deletes page rows for chapters being soft-deleted.
@@ -45,29 +75,7 @@ export const purgeChapterStorage = async (
     }
   }
 
-  const allKeys = expandR2KeysWithVariants(keysToDelete)
-
-  if (!env.STORAGE.delete) {
-    console.warn(JSON.stringify({
-      level: 'warn',
-      message: 'STORAGE.delete unavailable; R2 objects orphaned',
-      count: allKeys.length
-    }))
-  } else {
-    for (let i = 0; i < allKeys.length; i += R2_DELETE_CONCURRENCY) {
-      const batch = allKeys.slice(i, i + R2_DELETE_CONCURRENCY)
-      await Promise.all(batch.map(key =>
-        env.STORAGE.delete!(key).catch((err) => {
-          console.warn(JSON.stringify({
-            level: 'warn',
-            message: 'R2 delete failed',
-            key,
-            error: String(err)
-          }))
-        })
-      ))
-    }
-  }
+  await deleteR2Keys(env.STORAGE, expandR2KeysWithVariants(keysToDelete))
 
   for (let i = 0; i < chapterIds.length; i += CHAPTER_ID_CHUNK) {
     const chunk = chapterIds.slice(i, i + CHAPTER_ID_CHUNK)
@@ -88,30 +96,7 @@ export const purgeR2BaseKeys = async (
 ): Promise<void> => {
   if (baseKeys.length === 0) return
 
-  const allKeys = expandR2KeysWithVariants(baseKeys)
-
-  if (!env.STORAGE.delete) {
-    console.warn(JSON.stringify({
-      level: 'warn',
-      message: 'STORAGE.delete unavailable; R2 objects orphaned',
-      count: allKeys.length
-    }))
-    return
-  }
-
-  for (let i = 0; i < allKeys.length; i += R2_DELETE_CONCURRENCY) {
-    const batch = allKeys.slice(i, i + R2_DELETE_CONCURRENCY)
-    await Promise.all(batch.map(key =>
-      env.STORAGE.delete!(key).catch((err) => {
-        console.warn(JSON.stringify({
-          level: 'warn',
-          message: 'R2 delete failed',
-          key,
-          error: String(err)
-        }))
-      })
-    ))
-  }
+  await deleteR2Keys(env.STORAGE, expandR2KeysWithVariants(baseKeys))
 }
 
 // Soft-deletes all non-unavailable chapters for the given manga ids and reclaims storage.

@@ -123,6 +123,7 @@
         <AdminLibraryDetailChapterRangeSync
           v-if="sourceList.length"
           :manga-id="mangaId"
+          :manga-title="mangaData.title"
           :source-options="rangeSourceOptions"
           :language-options="rangeLanguageOptions"
           @synced="softRefresh"

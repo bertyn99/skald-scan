@@ -67,15 +67,6 @@
         </div>
 
         <UAlert
-          v-if="rangeSyncResult"
-          color="success"
-          variant="subtle"
-          icon="i-lucide-check-circle"
-          title="Range sync started"
-          :description="`${rangeSyncResult.queued} marked Pending; ${rangeSyncResult.admitted} admitted to the Download wave.`"
-        />
-
-        <UAlert
           v-if="rangeSyncError"
           color="error"
           variant="subtle"
@@ -91,6 +82,7 @@
 <script setup lang="ts">
 const props = defineProps<{
   mangaId: string
+  mangaTitle?: string
   sourceOptions: { label: string, value: string }[]
   languageOptions?: { label: string, value: string }[]
 }>()
@@ -101,13 +93,13 @@ const emit = defineEmits<{
 
 const toast = useToast()
 const mangaOps = useMangaOps()
+const { trackRangeSync } = useAdminTaskDock()
 
 const rangeSourceId = ref('')
 const rangeLanguage = ref<string | undefined>(undefined)
 const rangeFromChapter = ref(1)
 const rangeToChapter = ref(10)
 const rangeSyncing = ref(false)
-const rangeSyncResult = ref<{ queued: number, admitted: number } | null>(null)
 const rangeSyncError = ref<string | null>(null)
 
 const languageOptions = computed(() => props.languageOptions ?? [])
@@ -121,7 +113,6 @@ watch(() => languageOptions.value, (opts) => {
 async function syncRange() {
   if (!rangeSourceId.value || rangeFromChapter.value > rangeToChapter.value) return
   rangeSyncing.value = true
-  rangeSyncResult.value = null
   rangeSyncError.value = null
   try {
     const result = await mangaOps.syncRange(props.mangaId, {
@@ -130,14 +121,15 @@ async function syncRange() {
       toChapter: rangeToChapter.value,
       ...(rangeLanguage.value ? { language: rangeLanguage.value } : {})
     })
-    rangeSyncResult.value = result
-    toast.add({
-      title: 'Range sync started',
-      description: `${result.queued} marked Pending; ${result.admitted} admitted to the Download wave.`,
-      color: 'success',
-      icon: 'i-lucide-check-circle'
+    trackRangeSync({
+      mangaId: props.mangaId,
+      title: props.mangaTitle || 'Range sync',
+      sourceId: rangeSourceId.value,
+      fromChapter: rangeFromChapter.value,
+      toChapter: rangeToChapter.value,
+      result
     })
-    setTimeout(() => emit('synced'), 2000)
+    emit('synced')
   } catch (err) {
     rangeSyncError.value = err instanceof Error ? err.message : 'Range sync failed'
     toast.add({

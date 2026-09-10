@@ -43,6 +43,36 @@ export type FallbackSnapshot = {
   error?: string
 }
 
+export type SyncRangeSkipped = {
+  chapterNumber: number
+  sourceChapterId: string
+  reason: string
+}
+
+export type SyncRangeChapter = {
+  id: string
+  chapterNumber: number
+  sourceId: string
+  action: 'updated' | 'created' | 'replaced'
+  cancelledJobs?: string[]
+  error?: string
+}
+
+export type SyncRangeResult = {
+  queued: number
+  admitted: number
+  chapters: SyncRangeChapter[]
+  skipped: SyncRangeSkipped[]
+}
+
+export type ChapterProgressItem = {
+  id: string
+  chapterNumber: number
+  status: string
+  pagesCount: number | null
+  language: string | null
+}
+
 export type SyncRangeInput
   = { sourceId: string, chapterIds: string[], language?: string }
     | { sourceId: string, fromChapter: number, toChapter: number, language?: string }
@@ -174,10 +204,17 @@ export function createMangaOps(transport: MangaOpsTransport) {
     },
 
     syncRange(mangaId: string, input: SyncRangeInput) {
-      return transport.request<{ queued: number, admitted: number }>(`/api/manga/${mangaId}/sync-range`, {
+      return transport.request<SyncRangeResult>(`/api/manga/${mangaId}/sync-range`, {
         method: 'POST',
         body: input
       })
+    },
+
+    getChapterProgress(mangaId: string, chapterIds: string[]) {
+      return transport.request<{ items: ChapterProgressItem[] }>(
+        `/api/manga/${mangaId}/chapter-progress`,
+        { query: { ids: chapterIds.join(',') } }
+      )
     },
 
     updateLanguages(mangaId: string, languages: string[]) {

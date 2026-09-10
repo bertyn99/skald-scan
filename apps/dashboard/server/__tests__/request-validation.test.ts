@@ -8,7 +8,7 @@ import {
   syncRangeBodySchema,
   upsertProgressBodySchema
 } from '../schemas/body'
-import { catalogListQuerySchema, sourceSearchQuerySchema } from '../schemas/query'
+import { catalogListQuerySchema, chapterProgressQuerySchema, sourceSearchQuerySchema } from '../schemas/query'
 import {
   getValidatedQuery,
   parseWithSchema,
@@ -145,5 +145,20 @@ describe('request body schemas', () => {
     expect(parseWithSchema(inviteUserBodySchema, {
       email: 'ops@skaldscan.com'
     }, 'Invalid request body').email).toBe('ops@skaldscan.com')
+  })
+})
+
+describe('request query schemas', () => {
+  it('accepts up to 50 chapter-progress ids', () => {
+    const parsed = parseWithSchema(chapterProgressQuerySchema, {
+      ids: 'a, b, a'
+    }, 'Invalid query')
+    expect(parsed.ids).toEqual(['a', 'b'])
+  })
+
+  it('rejects an empty chapter-progress ids list', () => {
+    expect(() => parseWithSchema(chapterProgressQuerySchema, {
+      ids: ' , '
+    }, 'Invalid query')).toThrow()
   })
 })

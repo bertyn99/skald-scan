@@ -323,6 +323,8 @@ describe('handleDownloadPages', () => {
       { allResult: { results: [] } }, // findProcessingJobsForChapter (no concurrent)
       { firstResult: null }, // no Available sibling
       {}, // chapters status update (Processing)
+      { allResult: { results: [] } }, // purge SELECT before rewrite
+      {}, // purge DELETE
       {}, // page inserts
       {}, // chapters status update (Available)
       { allResult: { results: [] } } // completeQueueJob
@@ -363,8 +365,10 @@ describe('handleDownloadPages', () => {
       { allResult: { results: [] } }, // findProcessingJobsForChapter
       { firstResult: null }, // no Available sibling
       {}, // chapters status update (Processing)
-      { allResult: { results: [] } }, // purge SELECT pages
-      {}, // purge DELETE pages
+      { allResult: { results: [] } }, // purge SELECT before rewrite
+      {}, // purge DELETE
+      { allResult: { results: [] } }, // catch purge SELECT
+      {}, // catch purge DELETE
       { firstResult: null }, // readJobMetadata before failQueueJob
       { onBind: args => capturedBinds.push(args) }, // failQueueJob
       {} // scheduleChapterDownloadRetry → Pending
@@ -396,6 +400,8 @@ describe('handleDownloadPages', () => {
       { firstResult: { chapter_number: 1, language: 'en', download_attempt_count: 2 } },
       { allResult: { results: [] } },
       { firstResult: null },
+      {},
+      { allResult: { results: [] } },
       {},
       { allResult: { results: [] } },
       {},
@@ -440,6 +446,8 @@ describe('handleDownloadPages', () => {
       {},
       { allResult: { results: [] } },
       {},
+      { allResult: { results: [] } },
+      {},
       { firstResult: null },
       {},
       {}
@@ -477,6 +485,8 @@ describe('handleDownloadPages', () => {
       {},
       { allResult: { results: [] } },
       {},
+      { allResult: { results: [] } },
+      {},
       { firstResult: null },
       {}
     ])
@@ -505,6 +515,8 @@ describe('handleDownloadPages', () => {
       { firstResult: { chapter_number: 12, language: 'en', download_attempt_count: 2 } },
       { allResult: { results: [] } },
       { firstResult: null },
+      {},
+      { allResult: { results: [] } },
       {},
       { allResult: { results: [] } },
       {},

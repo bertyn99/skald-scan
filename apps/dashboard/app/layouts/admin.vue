@@ -118,6 +118,7 @@ function toggleColorMode() {
           />
           <div class="relative">
             <slot />
+            <AdminTaskDock />
           </div>
         </div>
       </template>

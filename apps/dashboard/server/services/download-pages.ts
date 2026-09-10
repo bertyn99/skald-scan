@@ -209,6 +209,8 @@ export async function handleDownloadPages(
       .set({ status: ChapterStatus.Processing })
       .where(eq(chapters.id, message.chapterId))
 
+    await purgeChapterPartialPages(env, [message.chapterId])
+
     const pagesData = await getSources().pages(message.sourceId, message.sourceChapterId)
     pagesListed = pagesData.length
     if (pagesListed === 0) {
