@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect"
 import { fileURLToPath } from "node:url"
 
 import { Dashboard } from "./Dashboard.ts"
+import { readerNuxtMemo } from "./nuxt-memo.ts"
 
 const rootDir = fileURLToPath(new URL("../apps/reader", import.meta.url))
 
@@ -19,6 +20,7 @@ export const Reader = Effect.gen(function* () {
   return yield* Cloudflare.Website.Nuxt("reader", {
     name: `skald-scan-${stage}-reader`,
     rootDir,
+    memo: readerNuxtMemo,
     dev: {
       host: "localhost",
       port: 3001,

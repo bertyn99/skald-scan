@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url"
 import { Cache } from "./Cache.ts"
 import { DASHBOARD_CRONS } from "./dashboard-scheduled.ts"
 import { Database } from "./Db.ts"
+import { dashboardNuxtMemo } from "./nuxt-memo.ts"
 import { Queues } from "./Queues.ts"
 import { Storage } from "./Storage.ts"
 
@@ -40,6 +41,7 @@ export const Dashboard = Effect.gen(function* () {
   const dashboard = yield* Cloudflare.Website.Nuxt("dashboard", {
     name: `skald-scan-${stage}-dashboard`,
     rootDir,
+    memo: dashboardNuxtMemo,
     limits: { cpuMs: 300_000 },
     crons: DASHBOARD_CRONS,
     dev: {
