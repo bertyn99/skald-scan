@@ -33,6 +33,8 @@ describe('isAllowedBffRequest', () => {
     expect(isAllowedBffRequest('POST', '/api/proposals')).toBe(true)
     expect(isAllowedBffRequest('GET', '/api/reports')).toBe(true)
     expect(isAllowedBffRequest('POST', '/api/reports')).toBe(true)
+    expect(isAllowedBffRequest('GET', '/api/app-reports')).toBe(true)
+    expect(isAllowedBffRequest('POST', '/api/app-reports')).toBe(true)
   })
 
   it('allows Better Auth under /api/auth', () => {
@@ -63,6 +65,7 @@ describe('isAllowedBffRequest', () => {
     expect(isAllowedBffRequest('GET', '/api/admin/proposals')).toBe(false)
     expect(isAllowedBffRequest('POST', '/api/admin/proposals/p1/accept')).toBe(false)
     expect(isAllowedBffRequest('GET', '/api/admin/reports')).toBe(false)
+    expect(isAllowedBffRequest('GET', '/api/admin/app-reports')).toBe(false)
     expect(isAllowedBffRequest('GET', '/api/mangadex/search')).toBe(false)
     expect(isAllowedBffRequest('GET', '/api/')).toBe(false)
   })

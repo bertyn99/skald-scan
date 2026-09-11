@@ -2,13 +2,15 @@ import type { NavigationMenuItem } from '@nuxt/ui'
 
 export function useAdminNav() {
   const route = useRoute()
-  const { data: inbox } = useFetch<{ pendingProposals: number, pendingReports: number }>(
+  const { data: inbox } = useFetch<{ pendingProposals: number, pendingReports: number, pendingAppReports: number }>(
     '/api/admin/inbox',
-    { default: () => ({ pendingProposals: 0, pendingReports: 0 }) }
+    { default: () => ({ pendingProposals: 0, pendingReports: 0, pendingAppReports: 0 }) }
   )
 
   const inboxBadge = computed(() => {
-    const total = (inbox.value?.pendingProposals ?? 0) + (inbox.value?.pendingReports ?? 0)
+    const total = (inbox.value?.pendingProposals ?? 0)
+      + (inbox.value?.pendingReports ?? 0)
+      + (inbox.value?.pendingAppReports ?? 0)
     return total > 0 ? total : undefined
   })
 

@@ -1,10 +1,14 @@
 import {
+  appReports,
   catalogProposals,
   catalogReports,
+  AppReportStatus,
   CatalogProposalStatus,
   CatalogReportKind,
   CatalogReportStatus,
   normalizeMatchKey,
+  type AppReportKind,
+  type AppReportSummary,
   type CatalogMatchHint,
   type CatalogProposalSummary,
   type CatalogReportSummary
@@ -14,20 +18,27 @@ import { createError } from 'h3'
 
 import { findChapterIdInManga } from '../../queries/chapters'
 import {
+  countPendingAppReports,
   countPendingProposals,
   countPendingReports,
+  findAppReportById,
+  findPendingAppReportForUser,
   findPendingProposalByMatchKey,
   findPendingReportForUser,
   findProposalById,
   findReportById,
   incrementProposalSupporterCount,
+  insertAppReport,
   insertCatalogProposal,
   insertCatalogReport,
   insertProposalSupporter,
+  listAdminAppReports,
   listAdminProposals,
   listAdminReports,
+  listMemberAppReports,
   listMemberProposals,
   listMemberReports,
+  reviewAppReport,
   reviewCatalogProposal,
   reviewCatalogReport
 } from '../../queries/inbox'
@@ -84,6 +95,28 @@ function toReportSummary(row: {
     kind: row.kind as CatalogReportKind,
     note: row.note,
     status: row.status as CatalogReportStatus,
+    createdAt: timestampMs(row.createdAt)
+  }
+}
+
+function toAppReportSummary(row: {
+  id: string
+  kind: string
+  note: string
+  pagePath: string
+  userAgent: string | null
+  viewport: string | null
+  status: string
+  createdAt: Date | null
+}): AppReportSummary {
+  return {
+    id: row.id,
+    kind: row.kind as AppReportKind,
+    note: row.note,
+    pagePath: row.pagePath,
+    userAgent: row.userAgent,
+    viewport: row.viewport,
+    status: row.status as AppReportStatus,
     createdAt: timestampMs(row.createdAt)
   }
 }
@@ -401,9 +434,132 @@ export async function listAdminCatalogReports(
 }
 
 export async function getAdminInboxSummary(db: DrizzleD1Database) {
-  const [pendingProposals, pendingReports] = await Promise.all([
+  const [pendingProposals, pendingReports, pendingAppReports] = await Promise.all([
     countPendingProposals(db),
-    countPendingReports(db)
+    countPendingReports(db),
+    countPendingAppReports(db)
   ])
-  return { pendingProposals, pendingReports }
+  return { pendingProposals, pendingReports, pendingAppReports }
+}
+
+export async function submitAppReport(
+  db: DrizzleD1Database,
+  userId: string,
+  input: {
+    kind: AppReportKind
+    note: string
+    pagePath: string
+    userAgent?: string
+    viewport?: string
+  }
+) {
+  const existing = await findPendingAppReportForUser(db, {
+    userId,
+    kind: input.kind,
+    pagePath: input.pagePath
+  })
+  if (existing) {
+    return {
+      report: toAppReportSummary(existing),
+      alreadyReported: true
+    }
+  }
+
+  const id = crypto.randomUUID()
+  await insertAppReport(db, {
+    id,
+    kind: input.kind,
+    note: input.note,
+    pagePath: input.pagePath,
+    userAgent: input.userAgent ?? null,
+    viewport: input.viewport ?? null,
+    status: AppReportStatus.Pending,
+    reportedByUserId: userId
+  })
+
+  return {
+    report: toAppReportSummary({
+      id,
+      kind: input.kind,
+      note: input.note,
+      pagePath: input.pagePath,
+      userAgent: input.userAgent ?? null,
+      viewport: input.viewport ?? null,
+      status: AppReportStatus.Pending,
+      createdAt: new Date()
+    }),
+    alreadyReported: false
+  }
+}
+
+export async function listMyAppReports(db: DrizzleD1Database, userId: string) {
+  const rows = await listMemberAppReports(db, userId)
+  return { reports: rows.map(toAppReportSummary) }
+}
+
+async function requirePendingAppReport(db: DrizzleD1Database, reportId: string) {
+  const report = await findAppReportById(db, reportId)
+  if (!report) {
+    throw createError({ statusCode: 404, statusMessage: 'App report not found' })
+  }
+  if (report.status !== AppReportStatus.Pending) {
+    throw createError({ statusCode: 409, statusMessage: 'Report is already reviewed' })
+  }
+  return report
+}
+
+export async function declineAppReport(
+  db: DrizzleD1Database,
+  adminUserId: string,
+  reportId: string,
+  note?: string
+) {
+  await requirePendingAppReport(db, reportId)
+  await reviewAppReport(db, reportId, {
+    status: AppReportStatus.Declined,
+    adminNote: note ?? null,
+    reviewedByUserId: adminUserId,
+    reviewedAt: new Date()
+  })
+  return { ok: true as const }
+}
+
+export async function resolveAppReport(
+  db: DrizzleD1Database,
+  adminUserId: string,
+  reportId: string,
+  note?: string
+) {
+  await requirePendingAppReport(db, reportId)
+  await reviewAppReport(db, reportId, {
+    status: AppReportStatus.Resolved,
+    adminNote: note ?? null,
+    reviewedByUserId: adminUserId,
+    reviewedAt: new Date()
+  })
+  return { ok: true as const }
+}
+
+export async function listAdminAppReportsInbox(
+  db: DrizzleD1Database,
+  status?: AppReportStatus
+) {
+  const extraWhere = status ? [eq(appReports.status, status)] : []
+  const [reports, pendingCount] = await Promise.all([
+    listAdminAppReports(db, extraWhere),
+    countPendingAppReports(db)
+  ])
+  return {
+    pendingCount,
+    reports: reports.map(row => ({
+      ...toAppReportSummary(row),
+      reportedBy: {
+        id: row.reportedByUserId,
+        name: row.reportedByName,
+        email: row.reportedByEmail
+      },
+      adminNote: row.adminNote,
+      reviewedAt: timestampMs(row.reviewedAt)
+    }))
+  }
 }

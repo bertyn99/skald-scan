@@ -1,4 +1,6 @@
 import {
+  APP_REPORT_USER_LIMIT_PER_DAY,
+  assertAppReportWriteAllowed,
   assertProposalWriteAllowed,
   assertReportWriteAllowed,
   createInboxRateLimitStore,
@@ -36,6 +38,16 @@ describe('inbox rate limit', () => {
       await expect(assertReportWriteAllowed(store, `user-${i}`, 'manga-1')).resolves.toBeUndefined()
     }
     await expect(assertReportWriteAllowed(store, 'user-extra', 'manga-1')).rejects.toMatchObject({
+      statusCode: 429
+    })
+  })
+
+  it('allows up to the app-report daily cap then rejects', async () => {
+    const store = new MemoryInboxRateLimitStore()
+    for (let i = 0; i < APP_REPORT_USER_LIMIT_PER_DAY; i++) {
+      await expect(assertAppReportWriteAllowed(store, 'user-1')).resolves.toBeUndefined()
+    }
+    await expect(assertAppReportWriteAllowed(store, 'user-1')).rejects.toMatchObject({
       statusCode: 429
     })
   })

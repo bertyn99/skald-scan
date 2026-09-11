@@ -87,6 +87,16 @@
               >
                 Propose
               </UButton>
+              <UButton
+                to="/reports"
+                color="neutral"
+                variant="ghost"
+                size="sm"
+                icon="i-lucide-flag"
+                class="font-mono uppercase tracking-wider text-xs"
+              >
+                Reports
+              </UButton>
             </div>
           </div>
 

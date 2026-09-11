@@ -1,6 +1,9 @@
 import type {
+  MemberAppReportsResponse,
   MemberCatalogProposalsResponse,
   MemberCatalogReportsResponse,
+  SubmitAppReportRequest,
+  SubmitAppReportResponse,
   SubmitCatalogProposalRequest,
   SubmitCatalogProposalResponse,
   SubmitCatalogReportRequest,
@@ -34,10 +37,23 @@ export function useCatalogInbox() {
     return authedFetch<MemberCatalogReportsResponse>(dashboardApi('/reports'))
   }
 
+  function submitAppReport(body: SubmitAppReportRequest) {
+    return authedFetch<SubmitAppReportResponse>(dashboardApi('/app-reports'), {
+      method: 'POST',
+      body
+    })
+  }
+
+  function listMyAppReports() {
+    return authedFetch<MemberAppReportsResponse>(dashboardApi('/app-reports'))
+  }
+
   return {
     submitProposal,
     listMyProposals,
     submitReport,
-    listMyReports
+    listMyReports,
+    submitAppReport,
+    listMyAppReports
   }
 }

@@ -21,6 +21,7 @@ describe('isAppTabActive', () => {
     expect(isAppTabActive('/downloads', '/profile')).toBe(true)
     expect(isAppTabActive('/auth/sign-in', '/profile')).toBe(true)
     expect(isAppTabActive('/propose', '/profile')).toBe(true)
+    expect(isAppTabActive('/reports', '/profile')).toBe(true)
   })
 })
 

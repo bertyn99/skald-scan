@@ -8,6 +8,7 @@ const { signOut } = useAuthSession()
 const { isMember } = useMemberAccess()
 const { initTheme } = useEmberTheme()
 const { toggleSearch } = useSearchCommand()
+const { openReport } = useAppBugReport()
 const siteSettingsOpen = useState('site-settings-open', () => false)
 const tabBarVisible = computed(() => showAppTabBar(route.path))
 
@@ -66,6 +67,11 @@ const menuItems = computed<DropdownMenuItem[][]>(() => [
       to: '/profile'
     },
     {
+      label: 'Your reports',
+      icon: 'i-lucide-flag',
+      to: '/reports'
+    },
+    {
       label: 'Settings',
       icon: 'i-lucide-settings',
       onSelect: () => openSiteSettings()
@@ -76,6 +82,11 @@ const menuItems = computed<DropdownMenuItem[][]>(() => [
     { label: 'Continue', icon: 'i-lucide-bookmark', to: '/shelf' },
     { label: 'Downloads', icon: 'i-lucide-download', to: '/downloads' }
   ],
+  [{
+    label: 'Report a bug',
+    icon: 'i-lucide-bug',
+    onSelect: () => openReport()
+  }],
   [{
     label: 'Sign Out',
     icon: 'i-lucide-log-out',
@@ -241,9 +252,20 @@ const menuItems = computed<DropdownMenuItem[][]>(() => [
             </p>
           </div>
         </div>
-        <p class="text-sm text-muted">
-          &copy; {{ new Date().getFullYear() }} Skald Scan
-        </p>
+        <div class="flex flex-wrap items-center gap-3">
+          <p class="text-sm text-muted">
+            &copy; {{ new Date().getFullYear() }} Skald Scan
+          </p>
+          <UButton
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            class="font-mono uppercase tracking-wider"
+            @click="openReport"
+          >
+            Report a bug
+          </UButton>
+        </div>
       </UContainer>
     </footer>
   </div>

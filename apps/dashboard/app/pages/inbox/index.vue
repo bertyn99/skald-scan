@@ -2,7 +2,7 @@
   <UPage>
     <UPageHeader
       title="Inbox"
-      description="Member Catalog Proposals and Catalog Reports. Accept reuses Import — it does not auto-ingest."
+      description="Member Catalog Proposals, Catalog Reports, and App Reports. Accept reuses Import — it does not auto-ingest."
     />
 
     <UPageBody class="space-y-6">
@@ -142,7 +142,7 @@
                 :items="reportStatusItems"
                 value-key="value"
                 class="w-44"
-                aria-label="Report status"
+                aria-label="Catalog report status"
               />
               <UButton
                 color="neutral"
@@ -165,7 +165,7 @@
             <UEmpty
               v-else-if="reportRows.length === 0 && !reportsPending"
               icon="i-lucide-flag"
-              title="No reports"
+              title="No catalog reports"
               description="Problems Members flag on hosted titles appear here."
               variant="subtle"
             />
@@ -227,6 +227,105 @@
                     variant="ghost"
                     size="sm"
                     @click="declineReport(item.id)"
+                  >
+                    Decline
+                  </UButton>
+                </div>
+              </li>
+            </ul>
+          </div>
+        </template>
+
+        <template #app>
+          <div class="pt-4 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <USelect
+                v-model="appReportStatus"
+                :items="reportStatusItems"
+                value-key="value"
+                class="w-44"
+                aria-label="App report status"
+              />
+              <UButton
+                color="neutral"
+                variant="outline"
+                icon="i-lucide-refresh-cw"
+                :loading="appReportsPending"
+                @click="refreshAppReports()"
+              >
+                Refresh
+              </UButton>
+            </div>
+
+            <UAlert
+              v-if="appReportsError"
+              color="error"
+              variant="subtle"
+              title="Could not load app reports"
+              :actions="[{ label: 'Retry', color: 'error', variant: 'outline', onClick: () => refreshAppReports() }]"
+            />
+            <UEmpty
+              v-else-if="appReportRows.length === 0 && !appReportsPending"
+              icon="i-lucide-bug"
+              title="No app reports"
+              description="Layout, broken-control, and other reader bugs appear here."
+              variant="subtle"
+            />
+            <ul
+              v-else
+              class="space-y-3"
+            >
+              <li
+                v-for="item in appReportRows"
+                :key="item.id"
+                class="border border-default rounded-lg p-4 space-y-3 bg-elevated"
+              >
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                  <div class="min-w-0 space-y-1">
+                    <p class="font-display font-semibold text-highlighted">
+                      {{ appKindLabel(item.kind) }}
+                    </p>
+                    <p class="text-sm text-muted">
+                      {{ item.pagePath }}
+                      · {{ item.reportedBy.name || item.reportedBy.email }}
+                      · {{ formatDate(item.createdAt) }}
+                    </p>
+                    <p class="text-sm text-toned">
+                      {{ item.note }}
+                    </p>
+                    <p
+                      v-if="item.viewport || item.userAgent"
+                      class="font-mono text-[10px] uppercase tracking-wider text-muted break-all"
+                    >
+                      <span v-if="item.viewport">{{ item.viewport }}</span>
+                      <span v-if="item.userAgent"> · {{ truncateAgent(item.userAgent) }}</span>
+                    </p>
+                  </div>
+                  <UBadge
+                    :color="appReportColor(item.status)"
+                    variant="subtle"
+                    class="font-mono uppercase"
+                  >
+                    {{ item.status }}
+                  </UBadge>
+                </div>
+                <div
+                  v-if="item.status === AppReportStatus.Pending"
+                  class="flex flex-wrap gap-2"
+                >
+                  <UButton
+                    color="neutral"
+                    variant="outline"
+                    size="sm"
+                    @click="resolveAppReport(item.id)"
+                  >
+                    Mark resolved
+                  </UButton>
+                  <UButton
+                    color="neutral"
+                    variant="ghost"
+                    size="sm"
+                    @click="declineAppReport(item.id)"
                   >
                     Decline
                   </UButton>
@@ -307,9 +406,12 @@
 <script setup lang="ts">
 import type { TabsItem } from '@nuxt/ui'
 import {
+  AppReportKind,
+  AppReportStatus,
   CatalogProposalStatus,
   CatalogReportKind,
   CatalogReportStatus,
+  type AdminAppReportsResponse,
   type AdminCatalogProposal,
   type AdminCatalogProposalsResponse,
   type AdminCatalogReportsResponse,
@@ -325,10 +427,12 @@ const toast = useToast()
 const tab = ref('proposals')
 const proposalStatus = ref<'pending' | 'all'>('pending')
 const reportStatus = ref<'pending' | 'all'>('pending')
+const appReportStatus = ref<'pending' | 'all'>('pending')
 
 const tabItems = computed<TabsItem[]>(() => [
   { label: 'Proposals', value: 'proposals', slot: 'proposals' },
-  { label: 'Reports', value: 'reports', slot: 'reports' }
+  { label: 'Catalog', value: 'reports', slot: 'reports' },
+  { label: 'App', value: 'app', slot: 'app' }
 ])
 
 const proposalStatusItems = [
@@ -346,6 +450,9 @@ const proposalQuery = computed(() => ({
 }))
 const reportQuery = computed(() => ({
   status: reportStatus.value === 'all' ? undefined : reportStatus.value
+}))
+const appReportQuery = computed(() => ({
+  status: appReportStatus.value === 'all' ? undefined : appReportStatus.value
 }))
 
 const {
@@ -366,8 +473,18 @@ const {
   query: reportQuery
 })
 
+const {
+  data: appReportsResponse,
+  pending: appReportsPending,
+  error: appReportsError,
+  refresh: refreshAppReports
+} = await useFetch<AdminAppReportsResponse>('/api/admin/app-reports', {
+  query: appReportQuery
+})
+
 const proposalRows = computed(() => proposalsResponse.value?.proposals ?? [])
 const reportRows = computed(() => reportsResponse.value?.reports ?? [])
+const appReportRows = computed(() => appReportsResponse.value?.reports ?? [])
 
 type ReviewMode = 'decline' | 'link' | 'accept'
 const reviewOpen = ref(false)
@@ -491,6 +608,38 @@ function reportKindLabel(kind: CatalogReportKind) {
   }
 }
 
+function appReportColor(status: AppReportStatus) {
+  switch (status) {
+    case AppReportStatus.Pending:
+      return 'warning' as const
+    case AppReportStatus.Resolved:
+      return 'success' as const
+    case AppReportStatus.Declined:
+      return 'neutral' as const
+    default: {
+      const _exhaustive: never = status
+      return _exhaustive
+    }
+  }
+}
+
+function appKindLabel(kind: AppReportKind) {
+  switch (kind) {
+    case AppReportKind.Layout:
+      return 'Layout / responsive'
+    case AppReportKind.BrokenControl:
+      return 'Button or control'
+    case AppReportKind.Performance:
+      return 'Slow or janky'
+    case AppReportKind.Other:
+      return 'Something else'
+    default: {
+      const _exhaustive: never = kind
+      return _exhaustive
+    }
+  }
+}
+
 function formatDate(ts: number): string {
   if (!ts) return '—'
   return new Date(ts).toLocaleDateString('en-US', {
@@ -498,6 +647,11 @@ function formatDate(ts: number): string {
     month: 'short',
     day: 'numeric'
   })
+}
+
+function truncateAgent(value: string): string {
+  if (value.length <= 80) return value
+  return `${value.slice(0, 77)}...`
 }
 
 function openReview(mode: ReviewMode, item: AdminCatalogProposal) {
@@ -557,6 +711,26 @@ async function declineReport(id: string) {
     await $fetch(`/api/admin/reports/${id}/decline`, { method: 'POST', body: {} })
     toast.add({ title: 'Declined', color: 'success' })
     await refreshReports()
+  } catch {
+    toast.add({ title: 'Update failed', color: 'error' })
+  }
+}
+
+async function resolveAppReport(id: string) {
+  try {
+    await $fetch(`/api/admin/app-reports/${id}/resolve`, { method: 'POST', body: {} })
+    toast.add({ title: 'Marked resolved', color: 'success' })
+    await refreshAppReports()
+  } catch {
+    toast.add({ title: 'Update failed', color: 'error' })
+  }
+}
+
+async function declineAppReport(id: string) {
+  try {
+    await $fetch(`/api/admin/app-reports/${id}/decline`, { method: 'POST', body: {} })
+    toast.add({ title: 'Declined', color: 'success' })
+    await refreshAppReports()
   } catch {
     toast.add({ title: 'Update failed', color: 'error' })
   }

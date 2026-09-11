@@ -189,6 +189,20 @@ export enum CatalogReportKind {
   Other = 'other'
 }
 
+/** Member ticket about the reader app itself (layout, broken control, etc.). */
+export enum AppReportStatus {
+  Pending = 'pending',
+  Resolved = 'resolved',
+  Declined = 'declined'
+}
+
+export enum AppReportKind {
+  Layout = 'layout',
+  BrokenControl = 'broken-control',
+  Performance = 'performance',
+  Other = 'other'
+}
+
 /** Minimum likes+library saves for Popular / sort=popular confidence gate. */
 export const POPULAR_CONFIDENCE_MIN = 3
 

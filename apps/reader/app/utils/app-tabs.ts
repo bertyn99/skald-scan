@@ -23,6 +23,7 @@ export function isAppTabActive(path: string, tabTo: AppTabTo): boolean {
         || path.startsWith('/shelf')
         || path.startsWith('/downloads')
         || path.startsWith('/propose')
+        || path.startsWith('/reports')
         || path.startsWith('/auth')
     default: {
       const _exhaustive: never = tabTo

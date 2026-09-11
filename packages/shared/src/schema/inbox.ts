@@ -9,6 +9,8 @@ import {
 } from 'drizzle-orm/sqlite-core'
 
 import {
+  AppReportKind,
+  AppReportStatus,
   CatalogProposalStatus,
   CatalogReportKind,
   CatalogReportStatus
@@ -97,5 +99,34 @@ export const catalogReports = sqliteTable(
     uniqueIndex('catalog_reports_open_manga_kind_uniq')
       .on(table.reportedByUserId, table.mangaId, table.kind)
       .where(sql`status = 'pending' AND chapter_id IS NULL`)
+  ]
+)
+
+export const appReports = sqliteTable(
+  'app_reports',
+  {
+    id: text('id').primaryKey(),
+    kind: text('kind').notNull().default(AppReportKind.Other),
+    note: text('note').notNull(),
+    pagePath: text('page_path').notNull(),
+    userAgent: text('user_agent'),
+    viewport: text('viewport'),
+    status: text('status').notNull().default(AppReportStatus.Pending),
+    reportedByUserId: text('reported_by_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    adminNote: text('admin_note'),
+    reviewedByUserId: text('reviewed_by_user_id')
+      .references(() => users.id, { onDelete: 'set null' }),
+    reviewedAt: integer('reviewed_at', { mode: 'timestamp_ms' }),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).$defaultFn(now),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).$defaultFn(now).$onUpdate(now)
+  },
+  table => [
+    index('app_reports_status_created_idx').on(table.status, table.createdAt),
+    index('app_reports_reported_by_idx').on(table.reportedByUserId, table.createdAt),
+    uniqueIndex('app_reports_open_page_kind_uniq')
+      .on(table.reportedByUserId, table.kind, table.pagePath)
+      .where(sql`status = 'pending'`)
   ]
 )

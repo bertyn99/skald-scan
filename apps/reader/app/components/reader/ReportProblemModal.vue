@@ -20,6 +20,7 @@ const { loggedIn } = useUserSession()
 const route = useRoute()
 const toast = useToast()
 const inbox = useCatalogInbox()
+const { openReport: openAppBug } = useAppBugReport()
 
 const submitting = ref(false)
 const kind = ref<ReportKind>(
@@ -55,6 +56,11 @@ watch(() => props.open, (open) => {
     : CatalogReportKind.MissingChapters
   note.value = ''
 })
+
+function switchToAppBug() {
+  emit('update:open', false)
+  openAppBug()
+}
 
 async function onSubmit() {
   if (submitting.value || !canSubmit.value) return
@@ -154,6 +160,15 @@ async function onSubmit() {
               Send report
             </UButton>
           </div>
+          <UButton
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            class="font-mono uppercase tracking-wider"
+            @click="switchToAppBug"
+          >
+            This is an app problem instead
+          </UButton>
         </template>
       </div>
     </template>

@@ -60,7 +60,11 @@ _Avoid_: request, suggestion (Fallback already says “Suggested sources”), Im
 
 **Catalog Report**:
 A Member ticket about a problem on an existing Manga or Chapter (unreadable chapter, missing chapters, bad metadata). Admin reviews, then uses Fallback / Sync / refresh-metadata / hide — not Import of a new title.
-_Avoid_: Proposal, request, bug (too generic), folding Reports into Proposals
+_Avoid_: Proposal, request, App Report, folding Reports into Proposals
+
+**App Report**:
+A Member ticket about the reader app itself (layout, broken control, performance). Captures the page path and optional viewport / user agent. Admin reviews in the same Inbox — not a Catalog Report and not a Proposal.
+_Avoid_: Catalog Report, bug (as a table name), mixing into catalog_reports
 
 **Shelf**:
 A Member's continue-reading view — Manga with an active Reading position still in progress.

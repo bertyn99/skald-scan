@@ -1,4 +1,6 @@
 import type {
+  AppReportKind,
+  AppReportStatus,
   CatalogProposalStatus,
   CatalogReportKind,
   CatalogReportStatus,
@@ -347,4 +349,48 @@ export type ReviewCatalogReportRequest = {
 export type AdminInboxSummaryResponse = {
   pendingProposals: number
   pendingReports: number
+  pendingAppReports: number
+}
+
+export type AppReportSummary = {
+  id: string
+  kind: AppReportKind
+  note: string
+  pagePath: string
+  userAgent: string | null
+  viewport: string | null
+  status: AppReportStatus
+  createdAt: number
+}
+
+export type SubmitAppReportRequest = {
+  kind: AppReportKind
+  note: string
+  pagePath: string
+  userAgent?: string
+  viewport?: string
+}
+
+export type SubmitAppReportResponse = {
+  report: AppReportSummary
+  alreadyReported: boolean
+}
+
+export type MemberAppReportsResponse = {
+  reports: AppReportSummary[]
+}
+
+export type AdminAppReport = AppReportSummary & {
+  reportedBy: { id: string, name: string | null, email: string }
+  adminNote: string | null
+  reviewedAt: number | null
+}
+
+export type AdminAppReportsResponse = {
+  reports: AdminAppReport[]
+  pendingCount: number
+}
+
+export type ReviewAppReportRequest = {
+  note?: string
 }

@@ -17,9 +17,10 @@ Public reader for end users. Server-side: stateless BFF proxy only. Client-side:
 | Profile (`/profile`) | Sign-in CTA | ✅ Stats + Library / History / Downloads tabs |
 | Propose a title (`/propose`) | Sign-in CTA | ✅ Catalog Proposal ticket |
 | Report a problem (manga / read) | Sign-in CTA | ✅ Catalog Report ticket |
+| Report a bug (`/reports`, any page) | Sign-in CTA | ✅ App Report ticket |
 | Language preference persistence | Cookie only | ✅ Server + cookie |
 
-Guests can read everything freely online. Auth-gated features are **offline downloads**, the **downloads library**, **server-side progress tracking**, the **bookshelf**, and **Catalog Proposal / Catalog Report** tickets. Do not expose Source search or Import from the reader.
+Guests can read everything freely online. Auth-gated features are **offline downloads**, the **downloads library**, **server-side progress tracking**, the **bookshelf**, and **Catalog Proposal / Catalog Report / App Report** tickets. Do not expose Source search or Import from the reader.
 
 ## Architecture
 
@@ -41,11 +42,12 @@ Guests can read everything freely online. Auth-gated features are **offline down
 | `/downloads` | **Auth-only** offline library — list/remove cached chapters on this device. |
 | `/profile` | Account hub — stats + Library / History / Downloads tabs. **Auth-only** CTA for guests. |
 | `/propose` | Catalog Proposal form + the Member's tickets. **Auth-only** CTA for guests. |
+| `/reports` | Catalog Report + App Report history, plus Report a bug. **Auth-only** CTA for guests. |
 | `/auth/sign-in`, `/auth/sign-up` | Auth forms — not linked from header nav |
 
 ## Composables
 
-- `useMemberAccess` — Guest vs Member policy (`requireMember | guestOk`); Bearer/localStorage stay behind this interface. `definePageMeta({ memberAccess: 'requireMember' })` on Library/Shelf/downloads/profile.
+- `useMemberAccess` — Guest vs Member policy (`requireMember | guestOk`); Bearer/localStorage stay behind this interface. `definePageMeta({ memberAccess: 'requireMember' })` on Library/Shelf/downloads/profile/propose/reports.
 - `useMemberCatalog` — Library, Like, and progress/Shelf client with Guest adapters (no network when Guest).
 - `useUserSession` — auto-imported session state (`user`, `loggedIn`, `ready`, `signOut`, `fetchSession`). Use in pages/components; wait for `ready` to avoid guest/member flashes.
 - `useAuthSession` — Bearer sign-in/up/out via `useAuthClient()`; stores the dashboard token through MemberAccess, then `fetchSession({ force: true })`.

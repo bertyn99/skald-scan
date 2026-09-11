@@ -8,6 +8,7 @@ const DAY_MS = 86_400_000
 export const PROPOSAL_USER_LIMIT_PER_DAY = 8
 export const REPORT_USER_LIMIT_PER_DAY = 8
 export const REPORT_MANGA_LIMIT_PER_DAY = 20
+export const APP_REPORT_USER_LIMIT_PER_DAY = 8
 
 export type InboxRateLimitStore = {
   tryAcquireWindow: (key: string, limit: number) => Promise<boolean>
@@ -97,6 +98,22 @@ export async function assertReportWriteAllowed(
     throw createError({
       statusCode: 429,
       statusMessage: 'Too many reports on this title today — retry later'
+    })
+  }
+}
+
+export async function assertAppReportWriteAllowed(
+  store: InboxRateLimitStore,
+  userId: string
+): Promise<void> {
+  const allowed = await store.tryAcquireWindow(
+    windowKey('app-report-user', userId),
+    APP_REPORT_USER_LIMIT_PER_DAY
+  )
+  if (!allowed) {
+    throw createError({
+      statusCode: 429,
+      statusMessage: 'Too many app reports today — try again tomorrow'
     })
   }
 }

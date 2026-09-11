@@ -115,8 +115,8 @@ Dashboard UI uses `useUserSession()` / `useSignIn()` from the module (`app/auth.
 | Tier | Examples | Who |
 |---|---|---|
 | Public catalog | `GET /api/manga/**`, pages, cover, `GET /api/cover/external`, CBZ download, `GET /api/health`, `GET /api/mangadex/search` | Anyone (guests included) |
-| User | `GET/PUT /api/reading-progress`, `GET/POST /api/collections`, `GET /api/users/me`, `GET /api/manga/:id/sync-status`, `GET/POST /api/proposals`, `GET/POST /api/reports` | Authenticated `reader` or `admin` (Bearer or cookie) |
-| Admin | `/api/manga` writes, `/api/sources/*`, `/api/storage/*`, `/api/admin/*` (inbox, proposals, reports) | `admin` role only |
+| User | `GET/PUT /api/reading-progress`, `GET/POST /api/collections`, `GET /api/users/me`, `GET /api/manga/:id/sync-status`, `GET/POST /api/proposals`, `GET/POST /api/reports`, `GET/POST /api/app-reports` | Authenticated `reader` or `admin` (Bearer or cookie) |
+| Admin | `/api/manga` writes, `/api/sources/*`, `/api/storage/*`, `/api/admin/*` (inbox, proposals, reports, app-reports) | `admin` role only |
 
 ### Reader access model
 
@@ -125,7 +125,7 @@ Guests (no account) can browse, search, read, and download freely. Only **server
 | Reader feature | Guest | Authenticated |
 |---|---|---|
 | Browse `/browse`, `/manga/:id` | ✅ Public | ✅ Public |
-| Propose `/propose`, Report a problem | Sign-in CTA | ✅ Catalog Proposal / Catalog Report tickets |
+| Propose `/propose`, Report a problem, Report a bug `/reports` | Sign-in CTA | ✅ Catalog Proposal / Catalog Report / App Report tickets |
 | Library `/library`, Shelf `/shelf`, `/downloads`, `/profile` | Sign-in CTA | ✅ Member data |
 | Read `/read/:mangaId/:chapterId` | ✅ Starts page 1 | ✅ Resumes saved position |
 | Download/offline (`useOfflineCache`) | Sign-in CTA | ✅ Device-local cache + `/downloads` |

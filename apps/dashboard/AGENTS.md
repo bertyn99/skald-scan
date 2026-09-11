@@ -7,7 +7,7 @@ Admin + auth app. Owns every write path and the entire multi-source sync pipelin
 ```
 server/api/
   admin/                        requireAdminRole gated. stats/, users/, jobs/, inbox/,
-                                proposals/, reports/, sources/health.
+                                proposals/, reports/, app-reports/, sources/health.
                                 seed-admin.post.ts runs Nitro task `seed-admin` (unauthenticated in
                                 local dev; production allows bootstrap only while no enabled admin exists).
   manga/                        CRUD + chapters + pages + cover + sources + fallback. Writes gated.
@@ -18,6 +18,7 @@ server/api/
   collections/                  User collections. Authenticated.
   proposals/                    Member Catalog Proposal writes. Authenticated.
   reports/                      Member Catalog Report writes. Authenticated.
+  app-reports/                  Member App Report writes. Authenticated.
   storage/                      upload-url.post.ts (presigned R2), upload-zip.post.ts (extract-zip enqueue).
 server/auth.config.ts           @nuxtjs/better-auth `defineServerAuth` — owns `/api/auth/**`. Reuses createAuthOptions.
                                 Reads D1/KV via `resolveAuthCloudflareEnv()` (captured from the request

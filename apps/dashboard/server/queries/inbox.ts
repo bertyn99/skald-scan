@@ -1,13 +1,17 @@
 import {
+  appReports,
   catalogProposals,
   catalogProposalSupporters,
   catalogReports,
+  AppReportStatus,
   CatalogProposalStatus,
   CatalogReportStatus,
   manga,
   users,
+  type AppReport,
   type CatalogProposal,
   type CatalogReport,
+  type InsertAppReport,
   type InsertCatalogProposal,
   type InsertCatalogReport
 } from '@skald-scan/shared'
@@ -48,6 +52,24 @@ export type CatalogReportListRow = Pick<
   | 'createdAt'
 > & {
   mangaTitle: string | null
+  reportedByName: string | null
+  reportedByEmail: string
+}
+
+export type AppReportListRow = Pick<
+  AppReport,
+  | 'id'
+  | 'kind'
+  | 'note'
+  | 'pagePath'
+  | 'userAgent'
+  | 'viewport'
+  | 'status'
+  | 'reportedByUserId'
+  | 'adminNote'
+  | 'reviewedAt'
+  | 'createdAt'
+> & {
   reportedByName: string | null
   reportedByEmail: string
 }
@@ -363,6 +385,127 @@ export async function countPendingReports(db: DrizzleD1Database): Promise<number
   const row = await db.select({ count: sql<number>`count(*)` })
     .from(catalogReports)
     .where(eq(catalogReports.status, CatalogReportStatus.Pending))
+    .get()
+  return Number(row?.count) || 0
+}
+
+export async function findPendingAppReportForUser(
+  db: DrizzleD1Database,
+  input: { userId: string, kind: string, pagePath: string }
+): Promise<Pick<AppReport, 'id' | 'kind' | 'note' | 'pagePath' | 'userAgent' | 'viewport' | 'status' | 'createdAt'> | null> {
+  const row = await db.select({
+    id: appReports.id,
+    kind: appReports.kind,
+    note: appReports.note,
+    pagePath: appReports.pagePath,
+    userAgent: appReports.userAgent,
+    viewport: appReports.viewport,
+    status: appReports.status,
+    createdAt: appReports.createdAt
+  })
+    .from(appReports)
+    .where(and(
+      eq(appReports.reportedByUserId, input.userId),
+      eq(appReports.kind, input.kind),
+      eq(appReports.pagePath, input.pagePath),
+      eq(appReports.status, AppReportStatus.Pending)
+    ))
+    .get()
+  return row ?? null
+}
+
+export async function findAppReportById(
+  db: DrizzleD1Database,
+  reportId: string
+): Promise<Pick<AppReport, 'id' | 'status'> | null> {
+  const row = await db.select({
+    id: appReports.id,
+    status: appReports.status
+  })
+    .from(appReports)
+    .where(eq(appReports.id, reportId))
+    .get()
+  return row ?? null
+}
+
+export async function insertAppReport(
+  db: DrizzleD1Database,
+  values: InsertAppReport
+): Promise<void> {
+  await db.insert(appReports).values(values)
+}
+
+export async function reviewAppReport(
+  db: DrizzleD1Database,
+  reportId: string,
+  patch: {
+    status: AppReportStatus
+    adminNote: string | null
+    reviewedByUserId: string
+    reviewedAt: Date
+  }
+): Promise<void> {
+  await db.update(appReports)
+    .set({
+      status: patch.status,
+      adminNote: patch.adminNote,
+      reviewedByUserId: patch.reviewedByUserId,
+      reviewedAt: patch.reviewedAt,
+      updatedAt: patch.reviewedAt
+    })
+    .where(eq(appReports.id, reportId))
+}
+
+export async function listMemberAppReports(
+  db: DrizzleD1Database,
+  userId: string
+): Promise<Array<Pick<AppReport, 'id' | 'kind' | 'note' | 'pagePath' | 'userAgent' | 'viewport' | 'status' | 'createdAt'>>> {
+  return db.select({
+    id: appReports.id,
+    kind: appReports.kind,
+    note: appReports.note,
+    pagePath: appReports.pagePath,
+    userAgent: appReports.userAgent,
+    viewport: appReports.viewport,
+    status: appReports.status,
+    createdAt: appReports.createdAt
+  })
+    .from(appReports)
+    .where(eq(appReports.reportedByUserId, userId))
+    .orderBy(desc(appReports.createdAt))
+    .all()
+}
+
+export async function listAdminAppReports(
+  db: DrizzleD1Database,
+  extraWhere: SQL[] = []
+): Promise<AppReportListRow[]> {
+  return db.select({
+    id: appReports.id,
+    kind: appReports.kind,
+    note: appReports.note,
+    pagePath: appReports.pagePath,
+    userAgent: appReports.userAgent,
+    viewport: appReports.viewport,
+    status: appReports.status,
+    reportedByUserId: appReports.reportedByUserId,
+    adminNote: appReports.adminNote,
+    reviewedAt: appReports.reviewedAt,
+    createdAt: appReports.createdAt,
+    reportedByName: users.name,
+    reportedByEmail: users.email
+  })
+    .from(appReports)
+    .innerJoin(users, eq(users.id, appReports.reportedByUserId))
+    .where(extraWhere.length > 0 ? and(...extraWhere) : undefined)
+    .orderBy(desc(appReports.createdAt))
+    .all()
+}
+
+export async function countPendingAppReports(db: DrizzleD1Database): Promise<number> {
+  const row = await db.select({ count: sql<number>`count(*)` })
+    .from(appReports)
+    .where(eq(appReports.status, AppReportStatus.Pending))
     .get()
   return Number(row?.count) || 0
 }

@@ -1,4 +1,5 @@
 import {
+  AppReportKind,
   CatalogReportKind,
   ImageQuality,
   MangaStatus,
@@ -9,6 +10,7 @@ import * as z from 'zod'
 
 import {
   nullableTrimmedString,
+  optionalEpochMs,
   optionalTrimmedString,
   requiredString
 } from './primitives'
@@ -197,7 +199,7 @@ export const upsertProgressBodySchema = z.object({
   chapterId: requiredString('mangaId, chapterId, and lastPageRead are required'),
   lastPageRead: z.number({ error: 'mangaId, chapterId, and lastPageRead are required' }).finite(),
   read: z.boolean().optional(),
-  updatedAt: z.number().finite().optional(),
+  updatedAt: optionalEpochMs,
   scrollPosition: z.number().finite().optional(),
   deviceLabel: optionalTrimmedString
 })
@@ -255,6 +257,21 @@ export const reviewCatalogReportBodySchema = z.object({
   note: z.string().trim().max(1000, 'note is too long').optional()
 })
 
+export const submitAppReportBodySchema = z.object({
+  kind: z.enum(AppReportKind, { error: 'kind is required' }),
+  note: requiredString('Describe what went wrong').min(8, 'Describe the problem in a short note').max(1000, 'note is too long'),
+  pagePath: requiredString('pagePath is required').max(300, 'pagePath is too long').refine(
+    value => value.startsWith('/') && !value.startsWith('//') && !looksLikeHttpUrl(value),
+    { error: 'pagePath must be a reader path' }
+  ),
+  userAgent: z.string().trim().max(400, 'userAgent is too long').optional(),
+  viewport: z.string().trim().regex(/^\d{2,5}x\d{2,5}$/, 'viewport must look like 390x844').optional()
+})
+
+export const reviewAppReportBodySchema = z.object({
+  note: z.string().trim().max(1000, 'note is too long').optional()
+})
+
 const ingestBenchmarkCustomProfileSchema = z.object({
   id: requiredString('Custom profile id is required'),
   label: optionalTrimmedString,
@@ -308,3 +325,5 @@ export type SubmitCatalogProposalBody = z.infer<typeof submitCatalogProposalBody
 export type ReviewCatalogProposalBody = z.infer<typeof reviewCatalogProposalBodySchema>
 export type SubmitCatalogReportBody = z.infer<typeof submitCatalogReportBodySchema>
 export type ReviewCatalogReportBody = z.infer<typeof reviewCatalogReportBodySchema>
+export type SubmitAppReportBody = z.infer<typeof submitAppReportBodySchema>
+export type ReviewAppReportBody = z.infer<typeof reviewAppReportBodySchema>

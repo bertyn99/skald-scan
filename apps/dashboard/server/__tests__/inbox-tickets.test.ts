@@ -1,7 +1,8 @@
-import { CatalogProposalStatus, CatalogReportKind } from '@skald-scan/shared'
+import { AppReportKind, CatalogProposalStatus, CatalogReportKind } from '@skald-scan/shared'
 import { describe, expect, it } from 'vitest'
 
 import {
+  submitAppReportBodySchema,
   submitCatalogProposalBodySchema,
   submitCatalogReportBodySchema
 } from '../schemas/body'
@@ -45,6 +46,38 @@ describe('submitCatalogReportBodySchema', () => {
       mangaId: 'm1',
       kind: CatalogReportKind.Other
     })
+  })
+})
+
+describe('submitAppReportBodySchema', () => {
+  it('requires a note and a reader path', () => {
+    const result = submitAppReportBodySchema.safeParse({
+      kind: AppReportKind.Layout,
+      pagePath: '/browse'
+    })
+    expect(result.success).toBe(false)
+  })
+
+  it('accepts a layout bug on the current page', () => {
+    expect(submitAppReportBodySchema.parse({
+      kind: AppReportKind.BrokenControl,
+      note: 'The next chapter button does nothing',
+      pagePath: '/read/m1/c1',
+      viewport: '390x844'
+    })).toMatchObject({
+      kind: AppReportKind.BrokenControl,
+      pagePath: '/read/m1/c1',
+      viewport: '390x844'
+    })
+  })
+
+  it('rejects an http pagePath', () => {
+    const result = submitAppReportBodySchema.safeParse({
+      kind: AppReportKind.Other,
+      note: 'Something is broken in the reader',
+      pagePath: 'https://example.com/browse'
+    })
+    expect(result.success).toBe(false)
   })
 })
 

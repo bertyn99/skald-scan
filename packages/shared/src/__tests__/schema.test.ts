@@ -20,6 +20,7 @@ describe('schema', () => {
     expect(schema).toHaveProperty('catalogProposals')
     expect(schema).toHaveProperty('catalogProposalSupporters')
     expect(schema).toHaveProperty('catalogReports')
+    expect(schema).toHaveProperty('appReports')
   })
 
   it('defines all required explicit indexes', () => {
@@ -63,6 +64,14 @@ describe('schema', () => {
         'catalog_reports_status_created_idx',
         'catalog_reports_manga_idx',
         'catalog_reports_reported_by_idx',
+      ]),
+    )
+
+    expect(indexNames(schema.appReports)).toEqual(
+      expect.arrayContaining([
+        'app_reports_status_created_idx',
+        'app_reports_reported_by_idx',
+        'app_reports_open_page_kind_uniq',
       ]),
     )
   })

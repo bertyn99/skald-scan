@@ -2,6 +2,7 @@ import type { InferInsertModel, InferSelectModel } from 'drizzle-orm'
 
 import {
   accounts,
+  appReports,
   catalogProposals,
   catalogProposalSupporters,
   catalogReports,
@@ -86,3 +87,6 @@ export type InsertCatalogProposalSupporter = InferInsertModel<typeof catalogProp
 
 export type CatalogReport = InferSelectModel<typeof catalogReports>
 export type InsertCatalogReport = InferInsertModel<typeof catalogReports>
+
+export type AppReport = InferSelectModel<typeof appReports>
+export type InsertAppReport = InferInsertModel<typeof appReports>
