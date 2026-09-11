@@ -147,6 +147,93 @@ describe('FlameComicsSource', () => {
     expect(manga.translations.tags.en).toEqual(['Fantasy', 'Mystery', 'Adventure'])
   })
 
+  it('getManga skips Organization JSON-LD and uses the series block', async () => {
+    const pageHtml = `<html><head>
+<script type="application/ld+json">${JSON.stringify({
+      '@type': 'Organization',
+      name: 'Flame Comics',
+      description: 'We are a scanlation group, that dedicates itself to creating quality English translations for Mangas, Manhwas, and Manhuas!'
+    })}</script>
+<script type="application/ld+json">${JSON.stringify({
+      '@type': 'WebSite',
+      name: 'Flame Comics'
+    })}</script>
+<script type="application/ld+json">${JSON.stringify({
+      '@type': 'CreativeWorkSeries',
+      name: 'Solo Leveling',
+      description: 'Sung Jin-Woo is an E-rank Hunter.',
+      image: 'https://cdn.flamecomics.xyz/uploads/images/series/1/thumbnail.png',
+      genre: ['Action', 'Fantasy'],
+      author: { '@type': 'Person', name: 'Chugong' },
+      illustrator: { '@type': 'Person', name: 'Redice Studio' }
+    })}</script>
+</head><body></body></html>`
+    const s = new FlameComicsSource({
+      fetch: mockFetch({
+        '/series/1': () => html(pageHtml),
+        '/api/series?page=1': () => json([{ id: 1, label: 'Solo Leveling', status: 'Completed', image: 'thumbnail.png', chapter_count: '200' }])
+      })
+    })
+    const manga = await s.getManga('1')
+    expect(manga.title).toBe('Solo Leveling')
+    expect(manga.description).toBe('Sung Jin-Woo is an E-rank Hunter.')
+    expect(manga.author).toBe('Chugong')
+    expect(manga.status).toBe(MangaStatus.Completed)
+    expect(manga.coverUrl).toBe('https://cdn.flamecomics.xyz/uploads/images/series/1/thumbnail.png')
+  })
+
+  it('getManga prefers __NEXT_DATA__ series over Organization JSON-LD', async () => {
+    const pageHtml = `<html><head>
+<script type="application/ld+json">${JSON.stringify({
+      '@type': 'Organization',
+      name: 'Flame Comics',
+      description: 'We are a scanlation group'
+    })}</script>
+<script id="__NEXT_DATA__" type="application/json">${JSON.stringify({
+      props: {
+        pageProps: {
+          series: {
+            series_id: 1,
+            title: 'Solo Leveling',
+            description: '<p>10 years ago, after the Gate opened.</p>',
+            type: 'Manhwa',
+            country: 'KR',
+            tags: ['Action', 'Fantasy'],
+            author: ['Chugong'],
+            artist: ['Redice Studio'],
+            status: 'Completed',
+            cover: 'thumbnail.png',
+            last_edit: 1771776575,
+            altTitles: [' Only I Level Up ']
+          }
+        }
+      }
+    })}</script>
+</head><body></body></html>`
+    const s = new FlameComicsSource({ fetch: mockFetch({ '/series/1': () => html(pageHtml) }) })
+    const manga = await s.getManga('1')
+    expect(manga.title).toBe('Solo Leveling')
+    expect(manga.description).toBe('10 years ago, after the Gate opened.')
+    expect(manga.status).toBe(MangaStatus.Completed)
+    expect(manga.originFormat).toBe('manhwa')
+    expect(manga.isWebtoon).toBe(true)
+    expect(manga.coverUrl).toBe('https://cdn.flamecomics.xyz/uploads/images/series/1/thumbnail.png?1771776575')
+    expect(manga.translations.altTitles.en).toEqual(['Only I Level Up'])
+  })
+
+  it('searchManga maps string statuses and bare thumbnail filenames', async () => {
+    const s = new FlameComicsSource({
+      fetch: mockFetch({
+        '/api/series?page=1': () => json([
+          { id: 1, label: 'Solo Leveling', status: 'Completed', image: 'thumbnail.png', chapter_count: '200' }
+        ])
+      })
+    })
+    const { data } = await s.searchManga('solo')
+    expect(data[0]!.status).toBe(MangaStatus.Completed)
+    expect(data[0]!.coverUrl).toBe('https://cdn.flamecomics.xyz/uploads/images/series/1/thumbnail.png')
+  })
+
   it('getManga throws NOT_FOUND when JSON-LD is missing', async () => {
     const routes: Record<string, (url: string) => Response> = {
       '/series/999': () => html('<html><body>not found</body></html>'),

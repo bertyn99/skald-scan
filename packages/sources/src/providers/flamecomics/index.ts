@@ -9,7 +9,7 @@
 // injectable `fetch` for tests). HTML parsing uses the thin `node-html-parser`
 // wrapper (`../../html`).
 
-import { absolutize, load } from '../../html'
+import { absolutize, load, wrap } from '../../html'
 import { BROWSER_USER_AGENT, HttpClient, fetchJson, fetchText } from '../../http'
 
 import { MangaStatus } from '../../constants'
@@ -38,9 +38,9 @@ const FLAME_CDN_URL = 'https://cdn.flamecomics.xyz'
 interface FlameSeriesListItem {
   id: number
   label: string
-  status: number
+  status: number | string
   image: string
-  chapter_count: number
+  chapter_count: number | string
 }
 
 /**
@@ -84,19 +84,172 @@ export interface FlameComicsSourceOptions {
   timeoutMs?: number
 }
 
+const SERIES_JSON_LD_TYPES = new Set([
+  'CreativeWorkSeries',
+  'BookSeries',
+  'ComicSeries',
+  'Book',
+  'ComicStory',
+])
+
 /**
  * Map a FlameComics status code to the local enum.
  *
- * FlameComics encodes status as a number: 1=Ongoing, 2=Completed, 3=Hiatus,
- * 4=Cancelled. String equivalents ("1".."4") are also accepted. We default to
- * Ongoing for anything we don't recognise.
+ * Live `/api/series` and `__NEXT_DATA__` send English labels (`Ongoing`,
+ * `Completed`, `Hiatus`, `Cancelled`, `Dropped`). Older fixtures used
+ * numbers: 1=Ongoing, 2=Completed, 3=Hiatus, 4=Cancelled.
  */
 function mapFlameStatus(status: number | string | undefined): MangaStatus {
-  if (status === 1 || status === '1') return MangaStatus.Ongoing
-  if (status === 2 || status === '2') return MangaStatus.Completed
-  if (status === 3 || status === '3') return MangaStatus.Hiatus
-  if (status === 4 || status === '4') return MangaStatus.Cancelled
-  return MangaStatus.Ongoing
+  if (status == null) return MangaStatus.Ongoing
+  if (typeof status === 'number' || /^\d+$/.test(String(status).trim())) {
+    switch (Number(status)) {
+      case 1:
+        return MangaStatus.Ongoing
+      case 2:
+        return MangaStatus.Completed
+      case 3:
+        return MangaStatus.Hiatus
+      case 4:
+        return MangaStatus.Cancelled
+      default:
+        return MangaStatus.Ongoing
+    }
+  }
+
+  switch (String(status).trim().toLowerCase()) {
+    case 'ongoing':
+      return MangaStatus.Ongoing
+    case 'completed':
+      return MangaStatus.Completed
+    case 'hiatus':
+      return MangaStatus.Hiatus
+    case 'cancelled':
+    case 'canceled':
+    case 'dropped':
+      return MangaStatus.Cancelled
+    default:
+      return MangaStatus.Ongoing
+  }
+}
+
+function stripHtml(input: string | null | undefined): string | null {
+  if (!input) return null
+  const text = input
+    .replace(/<br\s*\/?>(?:\n)?/gi, '\n')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  return text.length > 0 ? text : null
+}
+
+function jsonLdTypes(value: unknown): string[] {
+  if (typeof value === 'string') return [value]
+  if (Array.isArray(value)) {
+    return value.filter((entry): entry is string => typeof entry === 'string')
+  }
+  return []
+}
+
+function isSeriesJsonLd(value: unknown): value is Record<string, unknown> {
+  if (value == null || typeof value !== 'object' || Array.isArray(value)) return false
+  return jsonLdTypes((value as Record<string, unknown>)['@type'])
+    .some(type => SERIES_JSON_LD_TYPES.has(type))
+}
+
+function collectJsonLdNodes(raw: string): unknown[] {
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (Array.isArray(parsed)) return parsed
+    if (parsed && typeof parsed === 'object') {
+      const graph = (parsed as Record<string, unknown>)['@graph']
+      if (Array.isArray(graph)) return graph
+      return [parsed]
+    }
+  } catch {
+    return []
+  }
+  return []
+}
+
+function seriesCoverUrl(
+  cdnUrl: string,
+  seriesId: string,
+  image: string | null | undefined,
+  version?: number | string | null,
+): string | null {
+  if (!image || !image.trim()) return null
+  const trimmed = image.trim()
+  const path = /^https?:\/\//i.test(trimmed) || trimmed.includes('/')
+    ? trimmed
+    : `uploads/images/series/${seriesId}/${trimmed}`
+  const url = absolutize(cdnUrl, path)
+  if (version == null || version === '') return url
+  return `${url}?${version}`
+}
+
+function mapFlameOrigin(type: string | undefined, country: string | undefined): SourceManga['originFormat'] {
+  const kind = (type ?? '').trim().toLowerCase()
+  const region = (country ?? '').trim().toUpperCase()
+  if (kind === 'manhwa' || region === 'KR') return 'manhwa'
+  if (kind === 'manhua' || region === 'CN') return 'manhua'
+  return 'manga'
+}
+
+type FlamePageQuery = ReturnType<typeof load>
+
+interface FlameNextSeries {
+  title?: string
+  altTitles?: unknown
+  description?: string
+  type?: string
+  tags?: unknown
+  country?: string
+  author?: unknown
+  artist?: unknown
+  status?: string | number
+  cover?: string
+  last_edit?: number
+}
+
+function stringList(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  return value
+    .filter((entry): entry is string => typeof entry === 'string')
+    .map(entry => entry.trim())
+    .filter(Boolean)
+}
+
+function readSeriesJsonLd($: FlamePageQuery): Record<string, unknown> | null {
+  let found: Record<string, unknown> | null = null
+  $.find('script[type="application/ld+json"]').each((_, el) => {
+    if (found) return
+    const raw = wrap(el).text().trim()
+    if (!raw) return
+    for (const node of collectJsonLdNodes(raw)) {
+      if (isSeriesJsonLd(node)) {
+        found = node
+        return
+      }
+    }
+  })
+  return found
+}
+
+function readNextDataSeries($: FlamePageQuery): FlameNextSeries | null {
+  const raw = $.find('script#__NEXT_DATA__').first().text().trim()
+  if (!raw) return null
+  try {
+    const nd = JSON.parse(raw) as Record<string, unknown>
+    const props = (nd.props as Record<string, unknown> | undefined) ?? {}
+    const pageProps = (props.pageProps as Record<string, unknown> | undefined) ?? {}
+    const series = pageProps.series
+    if (!series || typeof series !== 'object' || Array.isArray(series)) return null
+    const title = (series as FlameNextSeries).title
+    if (typeof title !== 'string' || !title.trim()) return null
+    return series as FlameNextSeries
+  } catch {
+    return null
+  }
 }
 
 /** Build the per-language translations map. FlameComics is English-only. */
@@ -201,8 +354,7 @@ export class FlameComicsSource implements MangaSource {
       if (!title) continue
       if (needle && !title.toLowerCase().includes(needle)) continue
 
-      const coverRaw = series.image ?? ''
-      const coverUrl = coverRaw ? absolutize(this.cdnUrl, coverRaw) : null
+      const coverUrl = seriesCoverUrl(this.cdnUrl, String(series.id), series.image)
 
       matched.push({
         id: String(series.id),
@@ -246,24 +398,16 @@ export class FlameComicsSource implements MangaSource {
     const seriesUrl = `${this.baseUrl}/series/${encodeURIComponent(mangaId)}`
     const html = await fetchText(this.client, seriesUrl, { label: 'FlameComics' })
     const $ = load(html)
-
-    const ldNode = $.find('script[type="application/ld+json"]').first()
-    const ldRaw = ldNode.length > 0 ? ldNode.text().trim() : ''
-    if (!ldRaw) {
-      throw new SourceError(
-        `FlameComics: manga ${mangaId} not found (no JSON-LD on page)`,
-        'NOT_FOUND',
-      )
+    const nextSeries = readNextDataSeries($)
+    if (nextSeries) {
+      return this.mangaFromNextData(mangaId, nextSeries)
     }
 
-    let ld: Record<string, unknown>
-    try {
-      ld = JSON.parse(ldRaw) as Record<string, unknown>
-    } catch (err) {
+    const ld = readSeriesJsonLd($)
+    if (!ld) {
       throw new SourceError(
-        `FlameComics: failed to parse JSON-LD for ${mangaId}`,
-        'PARSE_ERROR',
-        err,
+        `FlameComics: manga ${mangaId} not found (no series JSON-LD on page)`,
+        'NOT_FOUND',
       )
     }
 
@@ -275,12 +419,12 @@ export class FlameComicsSource implements MangaSource {
       )
     }
 
-    const description = typeof ld.description === 'string' && ld.description.trim().length > 0
-      ? ld.description.trim()
-      : null
+    const description = stripHtml(
+      typeof ld.description === 'string' ? ld.description : null,
+    )
 
     const imageRaw = typeof ld.image === 'string' ? ld.image : ''
-    const coverUrl = imageRaw ? absolutize(this.cdnUrl, imageRaw) : null
+    const coverUrl = imageRaw ? seriesCoverUrl(this.cdnUrl, mangaId, imageRaw) : null
 
     const tags = Array.isArray(ld.genre)
       ? ld.genre.filter((g): g is string => typeof g === 'string' && g.trim().length > 0)
@@ -289,11 +433,10 @@ export class FlameComicsSource implements MangaSource {
     const author = pickPersonName(ld.author)
     const artist = pickPersonName(ld.illustrator)
 
-    // Status is not part of JSON-LD; look it up via the /api/series listing.
     const status = await this.resolveStatus(mangaId)
 
     const altTitles: string[] = []
-    const altRaw = ld.alternativeHeadline
+    const altRaw = ld.alternateName ?? ld.alternativeHeadline
     if (Array.isArray(altRaw)) {
       for (const a of altRaw) {
         if (typeof a === 'string' && a.trim()) altTitles.push(a.trim())
@@ -312,7 +455,6 @@ export class FlameComicsSource implements MangaSource {
       artist,
       coverUrl,
       translations: buildTranslations(title, description, altTitles, tags),
-      // FlameComics is English scanlation of Japanese titles — seed stays 0.
       originFormat: 'manga',
       isWebtoon: false,
       contentRating: 'safe'
@@ -496,6 +638,37 @@ export class FlameComicsSource implements MangaSource {
       // Status is best-effort — fall through to Ongoing on any error.
     }
     return MangaStatus.Ongoing
+  }
+
+  private mangaFromNextData(mangaId: string, series: FlameNextSeries): SourceManga {
+    const title = (series.title ?? '').trim()
+    const description = stripHtml(series.description)
+    const tags = stringList(series.tags)
+    const altTitles = stringList(series.altTitles)
+    const author = pickPersonName(series.author)
+    const artist = pickPersonName(series.artist)
+    const originFormat = mapFlameOrigin(series.type, series.country)
+    const coverUrl = seriesCoverUrl(
+      this.cdnUrl,
+      mangaId,
+      series.cover,
+      series.last_edit,
+    )
+
+    return {
+      id: mangaId,
+      title,
+      description,
+      status: mapFlameStatus(series.status),
+      tags,
+      author,
+      artist,
+      coverUrl,
+      translations: buildTranslations(title, description, altTitles, tags),
+      originFormat,
+      isWebtoon: originFormat === 'manhwa' || originFormat === 'manhua',
+      contentRating: 'safe'
+    }
   }
 
 }
