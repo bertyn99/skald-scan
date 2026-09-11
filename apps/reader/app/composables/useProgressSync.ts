@@ -22,6 +22,8 @@ export function useProgressSync(mangaId: () => string, chapterId: () => string, 
   const { authedFetch } = useAuthedFetch()
   const { requireMember } = useMemberAccess()
   let lastSyncedPage = 0
+  let pendingPage: number | null = null
+  let pendingScroll: number | null = null
   let timer: ReturnType<typeof setTimeout> | null = null
   let lastUpdatedAt: number | null = null
 
@@ -32,12 +34,21 @@ export function useProgressSync(mangaId: () => string, chapterId: () => string, 
     return `skald-progress:${mId}:${cId}`
   }
 
+  function seedSyncedPage(page: number) {
+    lastSyncedPage = page
+  }
+
   function onPageChange(page: number, scrollPosition: number | null = null) {
+    pendingPage = page
+    pendingScroll = scrollPosition
     if (page === lastSyncedPage) return
     lastSyncedPage = page
 
     if (timer) clearTimeout(timer)
-    timer = setTimeout(() => sync(page, scrollPosition), 500)
+    timer = setTimeout(() => {
+      timer = null
+      void sync(page, scrollPosition)
+    }, 500)
   }
 
   async function sync(page: number, scrollPosition: number | null = null) {
@@ -75,7 +86,7 @@ export function useProgressSync(mangaId: () => string, chapterId: () => string, 
       : 'unknown'
 
     try {
-      const response = await authedFetch<{ success: boolean, updatedAt: string }>(
+      const response = await authedFetch<{ success: boolean, updatedAt: string | number }>(
         dashboardApi('/reading-progress'),
         {
           method: 'PUT',
@@ -86,7 +97,7 @@ export function useProgressSync(mangaId: () => string, chapterId: () => string, 
             read,
             scrollPosition,
             deviceLabel,
-            updatedAt: new Date(updatedAtMs)
+            updatedAt: updatedAtMs
           }
         }
       )
@@ -108,6 +119,19 @@ export function useProgressSync(mangaId: () => string, chapterId: () => string, 
       // Reset lastSyncedPage so the next onPageChange for the same page retries
       lastSyncedPage = 0
     }
+  }
+
+  async function flush() {
+    if (timer) {
+      clearTimeout(timer)
+      timer = null
+    }
+    if (pendingPage == null) return
+    const page = pendingPage
+    const scroll = pendingScroll
+    pendingPage = null
+    pendingScroll = null
+    await sync(page, scroll)
   }
 
   async function restoreProgress(): Promise<{
@@ -136,6 +160,7 @@ export function useProgressSync(mangaId: () => string, chapterId: () => string, 
               const ts = new Date(data.updatedAt).getTime()
               if (Number.isFinite(ts)) lastUpdatedAt = ts
             }
+            seedSyncedPage(data.lastPageRead)
             return {
               lastPageRead: data.lastPageRead,
               scrollPosition: data.scrollPosition ?? null
@@ -167,6 +192,7 @@ export function useProgressSync(mangaId: () => string, chapterId: () => string, 
             const ts = new Date(entry.updatedAt).getTime()
             if (Number.isFinite(ts)) lastUpdatedAt = ts
           }
+          seedSyncedPage(entry.lastPageRead)
           return {
             lastPageRead: entry.lastPageRead,
             scrollPosition: entry.scrollPosition ?? null
@@ -180,7 +206,7 @@ export function useProgressSync(mangaId: () => string, chapterId: () => string, 
   }
 
   function destroy() {
-    if (timer) clearTimeout(timer)
+    void flush()
   }
 
   async function resolveConflict(page: number, scrollPosition: number | null, useServer: boolean) {
@@ -194,8 +220,8 @@ export function useProgressSync(mangaId: () => string, chapterId: () => string, 
     // than the server's conflict data so the stale-check passes.
     const serverTs = conflictData.value?.updatedAt
     const forceUpdatedAt = serverTs
-      ? new Date(new Date(serverTs).getTime() + 1000)
-      : new Date()
+      ? new Date(serverTs).getTime() + 1000
+      : Date.now()
 
     const mId = mangaId()
     const cId = chapterId()
@@ -220,7 +246,7 @@ export function useProgressSync(mangaId: () => string, chapterId: () => string, 
           updatedAt: forceUpdatedAt
         }
       })
-      lastUpdatedAt = forceUpdatedAt.getTime()
+      lastUpdatedAt = forceUpdatedAt
       conflictData.value = null
     } catch (err: unknown) {
       // If the force-PUT also 409s (another device wrote even newer data),
@@ -233,5 +259,14 @@ export function useProgressSync(mangaId: () => string, chapterId: () => string, 
     }
   }
 
-  return { onPageChange, sync, restoreProgress, resolveConflict, destroy, lastUpdatedAt: () => lastUpdatedAt }
+  return {
+    onPageChange,
+    sync,
+    flush,
+    seedSyncedPage,
+    restoreProgress,
+    resolveConflict,
+    destroy,
+    lastUpdatedAt: () => lastUpdatedAt
+  }
 }

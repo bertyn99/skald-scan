@@ -1,17 +1,36 @@
 <template>
   <div
-    ref="container"
-    class="w-full"
-    :style="{ aspectRatio: loaded && !failed ? undefined : '3/4' }"
+    class="w-full page-slot"
+    :style="slotStyle"
   >
-    <img
-      v-if="inViewport && !failed"
-      :key="activeSrc"
-      :src="activeSrc"
+    <NuxtImg
+      v-if="showImage && !failed && !useOriginal"
+      :key="src"
+      :src="src"
+      provider="skaldPages"
       :alt="`Page ${pageNumber}`"
       class="w-full h-auto block"
-      loading="lazy"
+      :width="width"
+      :quality="quality"
+      :sizes="sizes"
+      densities="x1"
+      :modifiers="cdnModifiers"
+      :preload="preload"
+      :fetchpriority="priority"
+      loading="eager"
       decoding="async"
+      @load="onLoad"
+      @error="onError"
+    />
+    <img
+      v-else-if="showImage && !failed"
+      :key="`${src}:orig`"
+      :src="src"
+      :alt="`Page ${pageNumber}`"
+      class="w-full h-auto block"
+      loading="eager"
+      decoding="async"
+      :fetchpriority="priority"
       @load="onLoad"
       @error="onError"
     >
@@ -35,47 +54,47 @@
 </template>
 
 <script setup lang="ts">
-const props = defineProps<{
+import { whenever } from '@vueuse/core'
+
+const props = withDefaults(defineProps<{
   src: string
   pageNumber: number
-}>()
-
-const emit = defineEmits<{
-  visible: [page: number]
-}>()
-
-const container = ref<HTMLElement | null>(null)
-const loaded = ref(false)
-const failed = ref(false)
-const inViewport = ref(false)
-const useOriginal = ref(false)
-
-const activeSrc = computed(() => {
-  if (!useOriginal.value) {
-    return props.src
-  }
-  if (import.meta.client) {
-    try {
-      const url = new URL(props.src, window.location.origin)
-      url.search = ''
-      return `${url.pathname}${url.hash}`
-    } catch {
-      // fall through
-    }
-  }
-  const base = props.src.split('?')[0]
-  return base ?? props.src
+  active?: boolean
+  priority?: 'high' | 'low'
+  width?: number
+  quality?: number
+  sizes?: string
+  preload?: boolean | { fetchPriority: 'high' | 'low' | 'auto' }
+}>(), {
+  active: false,
+  priority: 'low'
 })
 
-let observer: IntersectionObserver | null = null
+const loaded = shallowRef(false)
+const failed = shallowRef(false)
+const keepLoaded = shallowRef(false)
+const useOriginal = shallowRef(false)
+
+const showImage = computed(() => props.active || keepLoaded.value)
+const cdnModifiers = computed(() => (
+  props.width != null ? { maxWidth: props.width } : undefined
+))
+
+const slotStyle = computed(() => {
+  if (loaded.value && !failed.value) {
+    return undefined
+  }
+  return { aspectRatio: '3 / 4' }
+})
 
 function onLoad() {
   loaded.value = true
   failed.value = false
+  keepLoaded.value = true
 }
 
 function onError() {
-  if (!useOriginal.value && props.src.includes('?')) {
+  if (!useOriginal.value) {
     useOriginal.value = true
     loaded.value = false
     return
@@ -88,32 +107,17 @@ watch(() => props.src, () => {
   loaded.value = false
   failed.value = false
   useOriginal.value = false
+  keepLoaded.value = props.active
 })
 
-onMounted(() => {
-  if (!container.value) return
-
-  observer = new IntersectionObserver(
-    (entries) => {
-      for (const entry of entries) {
-        if (entry.isIntersecting) {
-          inViewport.value = true
-          emit('visible', props.pageNumber)
-        } else if (!entry.isIntersecting && Math.abs(entry.boundingClientRect.top) > window.innerHeight * 3) {
-          inViewport.value = false
-        }
-      }
-    },
-    {
-      rootMargin: '200% 0px',
-      threshold: 0.1
-    }
-  )
-
-  observer.observe(container.value)
-})
-
-onUnmounted(() => {
-  observer?.disconnect()
+whenever(() => props.active, () => {
+  keepLoaded.value = true
 })
 </script>
+
+<style scoped>
+.page-slot {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 75vw;
+}
+</style>

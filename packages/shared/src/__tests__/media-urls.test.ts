@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { ImageQuality } from '../constants'
 import {
+  applyMediaModifiers,
   coverPath,
   coverUrl,
   externalPreviewUrl,
@@ -10,7 +11,10 @@ import {
   isSlowPageNetwork,
   mediaQuery,
   pageUrl,
-  resolveAdaptivePageQuality
+  resolveAdaptivePageQuality,
+  resolveAdaptivePageWidth,
+  snapMediaQuality,
+  snapMediaWidth
 } from '../utils/media-urls'
 
 describe('mediaQuery', () => {
@@ -150,5 +154,60 @@ describe('MEDIA_QUALITY_WIDTHS', () => {
     expect(MEDIA_QUALITY_WIDTHS[ImageQuality.Low]).toBe(400)
     expect(MEDIA_QUALITY_WIDTHS[ImageQuality.Standard]).toBe(800)
     expect(MEDIA_QUALITY_WIDTHS[ImageQuality.High]).toBe(1200)
+  })
+})
+
+describe('snapMediaWidth', () => {
+  it('snaps IPX-style widths onto the CDN allowlist', () => {
+    expect(snapMediaWidth(320)).toBe(400)
+    expect(snapMediaWidth(640)).toBe(800)
+    expect(snapMediaWidth(1600)).toBe(1200)
+  })
+
+  it('caps 2x densities at the quality-preset max', () => {
+    expect(snapMediaWidth(1600, 800)).toBe(800)
+    expect(snapMediaWidth(900, 400)).toBe(400)
+  })
+})
+
+describe('snapMediaQuality', () => {
+  it('snaps encode quality onto the CDN allowlist', () => {
+    expect(snapMediaQuality(72)).toBe(70)
+    expect(snapMediaQuality(85)).toBe(80)
+  })
+})
+
+describe('applyMediaModifiers', () => {
+  it('appends allowlisted w and omits default quality', () => {
+    expect(applyMediaModifiers('/api/pages/m1/c1/3', { width: 640, quality: 80 }))
+      .toBe('/api/pages/m1/c1/3?w=800')
+  })
+
+  it('keeps non-default quality and strips a prior query string', () => {
+    expect(applyMediaModifiers('/api/pages/m1/c1/3?w=1200', { width: 400, quality: 70 }))
+      .toBe('/api/pages/m1/c1/3?w=400&q=70')
+  })
+})
+
+describe('resolveAdaptivePageWidth', () => {
+  it('drops Standard to 400 on mobile 3G', () => {
+    expect(resolveAdaptivePageWidth({
+      mobile: true,
+      effectiveType: '3g',
+      imageQuality: ImageQuality.Standard
+    })).toBe(400)
+  })
+
+  it('keeps High and offline cache keys unchanged', () => {
+    expect(resolveAdaptivePageWidth({
+      mobile: true,
+      effectiveType: '2g',
+      imageQuality: ImageQuality.High
+    })).toBe(1200)
+    expect(resolveAdaptivePageWidth({
+      mobile: true,
+      effectiveType: '2g',
+      offline: true
+    })).toBe(800)
   })
 })

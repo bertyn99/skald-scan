@@ -61,6 +61,77 @@ export function isSlowPageNetwork(input: {
   return effectiveType != null && SLOW_EFFECTIVE_TYPES.has(effectiveType)
 }
 
+function toFiniteNumber(value: number | string | undefined): number | undefined {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? value : undefined
+  }
+  if (typeof value === 'string' && value.trim() !== '') {
+    const parsed = Number(value)
+    return Number.isFinite(parsed) ? parsed : undefined
+  }
+  return undefined
+}
+
+function snapToAllowlist<T extends number>(requested: number, allowlist: readonly T[]): T {
+  const first = allowlist[0]
+  if (first == null) {
+    throw new Error('Media allowlist is empty')
+  }
+  let best = first
+  let bestDist = Math.abs(requested - best)
+  for (const candidate of allowlist) {
+    const dist = Math.abs(requested - candidate)
+    if (dist < bestDist) {
+      best = candidate
+      bestDist = dist
+    }
+  }
+  return best
+}
+
+/** Nearest allowlisted width, optionally capped by a quality-preset max. */
+export function snapMediaWidth(
+  requested: number,
+  maxWidth?: MediaAllowedWidth
+): MediaAllowedWidth {
+  const cap = maxWidth ?? MEDIA_ALLOWED_WIDTHS[MEDIA_ALLOWED_WIDTHS.length - 1]!
+  const pool = MEDIA_ALLOWED_WIDTHS.filter(width => width <= cap)
+  return snapToAllowlist(requested, pool.length > 0 ? pool : MEDIA_ALLOWED_WIDTHS)
+}
+
+export function snapMediaQuality(requested: number): MediaAllowedQuality {
+  return snapToAllowlist(requested, MEDIA_ALLOWED_QUALITIES)
+}
+
+export type MediaImageModifiers = {
+  width?: number | string
+  quality?: number | string
+  format?: string
+  fit?: string
+  maxWidth?: number | string
+}
+
+/**
+ * Map Nuxt Image modifiers onto the dashboard media CDN query.
+ * Default quality is omitted so cache keys stay `?w=` (not `?w=&q=80`).
+ * Format/fit are omitted for the same reason — they are CDN defaults.
+ */
+export function applyMediaModifiers(src: string, modifiers: MediaImageModifiers): string {
+  const path = src.split('?')[0] ?? src
+  const requestedWidth = toFiniteNumber(modifiers.width)
+  const maxWidthRaw = toFiniteNumber(modifiers.maxWidth)
+  const maxWidth = maxWidthRaw != null ? snapMediaWidth(maxWidthRaw) : undefined
+  const w = requestedWidth != null ? snapMediaWidth(requestedWidth, maxWidth) : undefined
+  const requestedQuality = toFiniteNumber(modifiers.quality)
+  const snappedQuality = requestedQuality != null
+    ? snapMediaQuality(requestedQuality)
+    : undefined
+  const q = snappedQuality != null && snappedQuality !== DEFAULT_QUALITY
+    ? snappedQuality
+    : undefined
+  return `${path}${mediaQuery({ w, q })}`
+}
+
 /**
  * Lower WebP encode quality when Save-Data is on or a narrow viewport reports
  * 2G/3G. Omits `q` before client snapshot, on 4G, offline reads, and non-Standard presets.
@@ -84,6 +155,31 @@ export function resolveAdaptivePageQuality(
     return MEDIA_SLOW_CONNECTION_QUALITY
   }
   return undefined
+}
+
+/**
+ * Max `w=` for this chapter. Standard + slow/Save-Data drops to 400 so first
+ * paint is cheaper. Offline stays on 800 to match the Cache API keys.
+ * Low / High presets are never auto-tuned.
+ */
+export function resolveAdaptivePageWidth(
+  input: AdaptivePageQualityInput
+): MediaAllowedWidth {
+  if (input.offline) {
+    return MEDIA_QUALITY_WIDTHS[ImageQuality.Standard]
+  }
+  const preset = input.imageQuality ?? ImageQuality.Standard
+  const presetWidth = MEDIA_QUALITY_WIDTHS[preset]
+  if (preset !== ImageQuality.Standard) {
+    return presetWidth
+  }
+  if (isSlowPageNetwork({
+    effectiveType: input.effectiveType,
+    saveData: input.saveData
+  })) {
+    return MEDIA_QUALITY_WIDTHS[ImageQuality.Low]
+  }
+  return presetWidth
 }
 
 const isAbsoluteMediaUrl = (value: string): boolean =>

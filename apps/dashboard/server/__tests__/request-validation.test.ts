@@ -138,6 +138,32 @@ describe('request body schemas', () => {
     }, 'Invalid request body')).toThrow()
   })
 
+  it('accepts epoch ms or ISO updatedAt on progress upserts', () => {
+    expect(parseWithSchema(upsertProgressBodySchema, {
+      mangaId: 'm1',
+      chapterId: 'c1',
+      lastPageRead: 5,
+      updatedAt: 1_700_000_000_000
+    }, 'Invalid request body').updatedAt).toBe(1_700_000_000_000)
+
+    const iso = '2024-01-15T12:00:00.000Z'
+    expect(parseWithSchema(upsertProgressBodySchema, {
+      mangaId: 'm1',
+      chapterId: 'c1',
+      lastPageRead: 5,
+      updatedAt: iso
+    }, 'Invalid request body').updatedAt).toBe(Date.parse(iso))
+  })
+
+  it('rejects non-timestamp updatedAt on progress upserts', () => {
+    expect(() => parseWithSchema(upsertProgressBodySchema, {
+      mangaId: 'm1',
+      chapterId: 'c1',
+      lastPageRead: 5,
+      updatedAt: 'not-a-date'
+    }, 'Invalid request body')).toThrow()
+  })
+
   it('requires a valid invite email', () => {
     expect(() => parseWithSchema(inviteUserBodySchema, {
       email: 'not-an-email'

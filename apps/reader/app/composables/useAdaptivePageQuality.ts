@@ -1,7 +1,13 @@
 import type { MaybeRefOrGetter } from 'vue'
-import { ImageQuality, resolveAdaptivePageQuality } from '@skald-scan/shared'
+import type { ImageQuality } from '@skald-scan/shared'
+import {
+  isSlowPageNetwork,
+  resolveAdaptivePageQuality,
+  resolveAdaptivePageWidth
+} from '@skald-scan/shared'
 import { useNetwork } from '@vueuse/core'
 
+import { pageImageSizes } from '~/utils/page-image-modifiers'
 import { useViewportWide } from './useViewportWide'
 
 type NetworkSnapshot = {
@@ -40,19 +46,38 @@ export function useAdaptivePageQuality(options: {
     }
   )
 
-  const pageEncodeQuality = computed(() => {
+  const adaptiveInput = computed(() => {
     const network = frozenNetwork.value
-    if (network == null) {
-      return undefined
-    }
-    return resolveAdaptivePageQuality({
-      mobile: network.mobile,
-      effectiveType: network.effectiveType,
-      saveData: network.saveData,
+    return {
+      mobile: network?.mobile ?? false,
+      effectiveType: network?.effectiveType,
+      saveData: network?.saveData ?? false,
       offline: toValue(options.offline),
       imageQuality: toValue(options.imageQuality)
-    })
+    }
   })
 
-  return { pageEncodeQuality }
+  const pageEncodeQuality = computed(() => resolveAdaptivePageQuality(adaptiveInput.value))
+  const pageMaxWidth = computed(() => resolveAdaptivePageWidth(adaptiveInput.value))
+  const dataSaver = computed(() => {
+    if (toValue(options.offline)) {
+      return false
+    }
+    const network = frozenNetwork.value
+    if (network == null) {
+      return false
+    }
+    return isSlowPageNetwork(network)
+  })
+  const pageSizes = computed(() => pageImageSizes({
+    offline: toValue(options.offline),
+    maxWidth: pageMaxWidth.value
+  }))
+
+  return {
+    pageEncodeQuality,
+    pageMaxWidth,
+    pageSizes,
+    dataSaver
+  }
 }

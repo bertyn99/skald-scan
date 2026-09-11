@@ -1,11 +1,14 @@
 import { isSlowPageNetwork } from '@skald-scan/shared'
 import { useNetwork } from '@vueuse/core'
 import { useOfflineCache } from './useOfflineCache'
+import { shouldPreloadNextChapter } from '~/utils/page-load-window'
 
 export function useSmartPreload(
   mangaId: () => string,
   nextChapterId: Ref<string | null>,
-  precacheEnabled: Ref<boolean>
+  precacheEnabled: Ref<boolean>,
+  currentPage: Ref<number>,
+  totalPages: Ref<number>
 ) {
   const { loggedIn } = useUserSession()
   const { isOnline, cacheChapter } = useOfflineCache()
@@ -22,13 +25,16 @@ export function useSmartPreload(
     })
   }
 
-  watch(nextChapterId, (chapterId) => {
+  function tryPreload() {
     if (timer) clearTimeout(timer)
     if (!loggedIn.value) return
     if (!precacheEnabled.value) return
     if (!isOnline.value) return
+    const chapterId = nextChapterId.value
     if (!chapterId) return
+    if (preloadedChapterId.value === chapterId) return
     if (shouldSkipForNetwork()) return
+    if (!shouldPreloadNextChapter(currentPage.value, totalPages.value)) return
 
     isPreloading.value = true
 
@@ -41,6 +47,10 @@ export function useSmartPreload(
         isPreloading.value = false
         return
       }
+      if (!shouldPreloadNextChapter(currentPage.value, totalPages.value)) {
+        isPreloading.value = false
+        return
+      }
       try {
         await cacheChapter(mangaId(), chapterId)
         preloadedChapterId.value = chapterId
@@ -50,7 +60,9 @@ export function useSmartPreload(
         isPreloading.value = false
       }
     }, 2000)
-  })
+  }
+
+  watch([nextChapterId, currentPage, totalPages], tryPreload, { immediate: true })
 
   onScopeDispose(() => {
     if (timer) clearTimeout(timer)

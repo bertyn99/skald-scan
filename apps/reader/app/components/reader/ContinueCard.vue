@@ -40,7 +40,7 @@
             {{ title }}
           </h3>
           <p class="font-mono text-xs text-muted">
-            Ch. {{ chapterNumber }} · Page {{ lastPageRead + 1 }}
+            Ch. {{ chapterNumber }} · Page {{ lastPageRead }}
           </p>
           <ReaderProgressBar
             v-if="chapterCount && chapterCount > 0"

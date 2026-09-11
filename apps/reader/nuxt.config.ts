@@ -6,7 +6,7 @@ const siteUrl
     || 'http://localhost:3001'
 
 export default defineNuxtConfig({
-  modules: ['@nuxt/eslint', '@nuxt/ui', '@vueuse/nuxt', '@nuxtjs/seo', '@nuxtjs/better-auth', '@vite-pwa/nuxt'],
+  modules: ['@nuxt/eslint', '@nuxt/ui', '@nuxt/image', '@vueuse/nuxt', '@nuxtjs/seo', '@nuxtjs/better-auth', '@vite-pwa/nuxt'],
 
   devtools: {
     enabled: true
@@ -215,5 +215,27 @@ export default defineNuxtConfig({
       { loc: '/', priority: 1, changefreq: 'daily' },
       { loc: '/browse', priority: 0.9, changefreq: 'daily' }
     ]
+  },
+
+  // Custom provider only — do not use IPX/Sharp on the reader Worker.
+  // Widths match MEDIA_ALLOWED_WIDTHS so srcset entries are already allowlisted.
+  image: {
+    provider: 'skaldPages',
+    densities: [1],
+    screens: {
+      xs: 400,
+      sm: 800,
+      md: 800,
+      lg: 1200,
+      xl: 1200,
+      xxl: 1200
+    },
+    providers: {
+      skaldPages: {
+        name: 'skaldPages',
+        provider: '~/providers/skald-pages',
+        options: {}
+      }
+    }
   }
 })

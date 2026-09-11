@@ -15,7 +15,7 @@
               Reading position conflict
             </p>
             <p class="opacity-80">
-              Server has page {{ conflictData.lastPageRead + 1 }}
+              Server has page {{ conflictData.lastPageRead }}
               <span v-if="conflictData.deviceLabel"> on {{ conflictData.deviceLabel }}</span>
               · {{ formattedTime }}
             </p>
