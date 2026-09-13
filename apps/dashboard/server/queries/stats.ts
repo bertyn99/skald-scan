@@ -9,14 +9,15 @@ export type AdminCatalogStats = {
   totalChapters: number
   totalUsers: number
   activeUsers: number
-  totalStorageBytes: number
+  /** Sum of `pages.fileSize` for Available chapters on active manga. */
+  catalogStorageBytes: number
 }
 
 export async function getAdminCatalogStats(
   db: DrizzleD1Database,
   activeSince: Date
 ): Promise<AdminCatalogStats> {
-  const [mangaCount, chapterCount, userCount, activeUsers, storageSum] = await Promise.all([
+  const [mangaCount, chapterCount, userCount, activeUsers, catalogStorageSum] = await Promise.all([
     db.select({ count: count() }).from(manga).where(isNull(manga.deletedAt)).get(),
     db.select({ count: count() })
       .from(chapters)
@@ -34,7 +35,7 @@ export async function getAdminCatalogStats(
       .innerJoin(manga, eq(chapters.mangaId, manga.id))
       .where(and(
         isNull(manga.deletedAt),
-        ne(chapters.status, ChapterStatus.Unavailable)
+        eq(chapters.status, ChapterStatus.Available)
       ))
       .get()
   ])
@@ -44,6 +45,6 @@ export async function getAdminCatalogStats(
     totalChapters: Number(chapterCount?.count) || 0,
     totalUsers: userCount,
     activeUsers,
-    totalStorageBytes: Number(storageSum?.total) || 0
+    catalogStorageBytes: Number(catalogStorageSum?.total) || 0
   }
 }

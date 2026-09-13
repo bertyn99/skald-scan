@@ -150,6 +150,9 @@ export type DashboardStorageEnv = {
   SYNC_QUEUE: QueueBinding
   SYNC_DOWNLOAD_QUEUE?: QueueBinding
   CACHE?: CacheKvBinding
+  R2_BUCKET_NAME?: string
+  CLOUDFLARE_ACCOUNT_ID?: string
+  CLOUDFLARE_API_TOKEN?: string
 }
 
 export type DashboardStorageCloudflareEnv = Partial<DashboardStorageEnv>

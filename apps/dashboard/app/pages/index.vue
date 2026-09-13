@@ -20,9 +20,9 @@
         v-if="pending"
         class="border border-default bg-elevated/30 clip-cut-sm p-1"
       >
-        <div class="grid grid-cols-1 sm:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-default">
+        <div class="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 divide-y sm:divide-y-0 sm:divide-x divide-default">
           <USkeleton
-            v-for="i in 5"
+            v-for="i in 6"
             :key="i"
             class="h-16 rounded-sm"
           />
@@ -43,7 +43,7 @@
         v-else-if="stats"
         class="corners border border-default bg-elevated/60 clip-cut-sm overflow-hidden"
       >
-        <div class="grid grid-cols-1 sm:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-default">
+        <div class="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 divide-y sm:divide-y-0 sm:divide-x divide-default">
           <div
             v-for="item in statItems"
             :key="item.label"
@@ -121,6 +121,8 @@
 </template>
 
 <script setup lang="ts">
+import { formatDecimalStorage } from '@skald-scan/shared'
+
 definePageMeta({ layout: 'admin', auth: { user: { role: 'admin' } } })
 
 useHead({ title: 'Dashboard — Skald Scan' })
@@ -132,7 +134,13 @@ const { data: stats, pending, error, refresh } = await useAuthAsyncData(
     totalChapters: number
     totalUsers: number
     activeUsers: number
-    totalStorageBytes: number
+    catalogStorageBytes: number
+    r2Bucket: {
+      payloadBytes: number
+      metadataBytes: number
+      objectCount: number
+      updatedAt: string | null
+    } | null
   }>('/api/admin/stats')
 )
 
@@ -165,16 +173,24 @@ const quickActions = [
 
 const statItems = computed(() => {
   if (!stats.value) return []
-  const bytes = stats.value.totalStorageBytes
-  const storageFormatted = bytes >= 1_073_741_824
-    ? `${(bytes / 1_073_741_824).toFixed(1)} GB`
-    : `${(bytes / 1_048_576).toFixed(1)} MB`
+  const r2Bytes = stats.value.r2Bucket
+    ? stats.value.r2Bucket.payloadBytes + stats.value.r2Bucket.metadataBytes
+    : null
   return [
     { label: 'manga', value: stats.value.totalManga, icon: 'i-lucide-book-open' },
     { label: 'chapters', value: stats.value.totalChapters, icon: 'i-lucide-list' },
     { label: 'users', value: stats.value.totalUsers, icon: 'i-lucide-users' },
     { label: 'active 7d', value: stats.value.activeUsers, icon: 'i-lucide-activity' },
-    { label: 'storage', value: storageFormatted, icon: 'i-lucide-hard-drive' }
+    {
+      label: 'page storage',
+      value: formatDecimalStorage(stats.value.catalogStorageBytes),
+      icon: 'i-lucide-images'
+    },
+    {
+      label: 'r2 bucket',
+      value: r2Bytes == null ? '—' : formatDecimalStorage(r2Bytes),
+      icon: 'i-lucide-hard-drive'
+    }
   ]
 })
 </script>

@@ -25,6 +25,7 @@ export const Dashboard = Effect.gen(function* () {
   const db = yield* Database
   const storage = yield* Storage
   const cache = yield* Cache
+  const r2BucketName = `skald-scan-${stage}-manga`
   const {
     syncControlQueue,
     syncControlDlq,
@@ -76,6 +77,13 @@ export const Dashboard = Effect.gen(function* () {
         Config.withDefault("")
       ),
       INGEST_SOURCE_PROXY_SECRET: Config.redacted("INGEST_SOURCE_PROXY_SECRET").pipe(
+        Config.withDefault(Redacted.make(""))
+      ),
+      R2_BUCKET_NAME: r2BucketName,
+      CLOUDFLARE_ACCOUNT_ID: Config.string("CLOUDFLARE_ACCOUNT_ID").pipe(
+        Config.withDefault("")
+      ),
+      CLOUDFLARE_API_TOKEN: Config.redacted("CLOUDFLARE_API_TOKEN").pipe(
         Config.withDefault(Redacted.make(""))
       )
     }
