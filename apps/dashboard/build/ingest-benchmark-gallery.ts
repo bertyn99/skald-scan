@@ -20,7 +20,8 @@ export function defaultIngestGalleryDir(): string {
 
 export async function writeIngestBenchmarkGallery(
   pages: IngestBenchmarkPageResult[],
-  outputDir = defaultIngestGalleryDir()
+  outputDir = defaultIngestGalleryDir(),
+  profileOrder: readonly string[] = [...VISUAL_PROFILE_ORDER]
 ): Promise<string> {
   await mkdir(outputDir, { recursive: true })
   const imagesDir = join(outputDir, 'images')
@@ -32,7 +33,7 @@ export async function writeIngestBenchmarkGallery(
     const chapterSlug = slug(page.chapterLabel ?? 'page')
     const cards: string[] = []
 
-    for (const profileId of VISUAL_PROFILE_ORDER) {
+    for (const profileId of profileOrder) {
       const profile = page.profiles.find(item => item.profileId === profileId)
       const artifact = profile?.artifacts[0]
       if (!artifact) {
@@ -83,7 +84,7 @@ export async function writeIngestBenchmarkGallery(
 </head>
 <body>
   <h1>Original vs WebP encodes</h1>
-  <p class="hint">Click any image for full resolution. Compare line art, screentones, and JPEG ringing — not just file size. q80 method 6 is the candidate ingest encode.</p>
+  <p class="hint">Click any image for full resolution. Compare line art, screentones, and JPEG ringing — not just file size. Production ingest is q76 method 6.</p>
   ${pageBlocks.join('')}
 </body>
 </html>

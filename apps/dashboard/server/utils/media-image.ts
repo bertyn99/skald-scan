@@ -1,3 +1,5 @@
+import { INGEST_WEBP_METHOD, INGEST_WEBP_QUALITY } from '@skald-scan/shared'
+
 import {
   buildMediaVariantR2Key,
   DEFAULT_QUALITY,
@@ -21,6 +23,8 @@ import {
 } from './media-cdn-rate-limit'
 import type { CacheKvBinding, StorageBucketBinding } from './storage'
 
+export { INGEST_WEBP_METHOD, INGEST_WEBP_QUALITY }
+
 type StoredObjectBody = ReadableStream<Uint8Array> | ArrayBuffer | ArrayBufferView
 
 export type StoredImageObject = {
@@ -30,10 +34,6 @@ export type StoredImageObject = {
 }
 
 const IMMUTABLE_CACHE = mediaCachePolicy('immutable-variant').cacheControl
-
-/** Full-res ingest encode. Reader `?w=` sizes are generated on demand. */
-export const INGEST_WEBP_QUALITY = 80
-export const INGEST_WEBP_METHOD = 6
 
 /** Every `?w=` / `?q=` object key that may exist next to a page original. */
 export function pageVariantR2Keys(baseKey: string): string[] {
@@ -209,7 +209,7 @@ export type StoredPageImage = {
 }
 
 /**
- * Encode one page to full-res WebP (q80, method 6) and put that object in R2.
+ * Encode one page to full-res WebP (q76, method 6) and put that object in R2.
  * Width variants are not written — reader `?w=` encodes on demand.
  * Leftover `_400w` / `_800w` keys from older ingest are deleted.
  */

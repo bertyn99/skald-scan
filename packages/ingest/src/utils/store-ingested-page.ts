@@ -2,11 +2,9 @@ import { mediaCachePolicy } from './media-cache-policy.ts'
 import { pageVariantR2Keys } from './page-r2-keys.ts'
 import type { StorageBucketBinding } from './storage.ts'
 
-const IMMUTABLE_CACHE = mediaCachePolicy('immutable-variant').cacheControl
+export { INGEST_WEBP_METHOD, INGEST_WEBP_QUALITY } from '@skald-scan/shared'
 
-/** Full-res ingest encode. Reader `?w=` sizes are generated on demand. */
-export const INGEST_WEBP_QUALITY = 80
-export const INGEST_WEBP_METHOD = 6
+const IMMUTABLE_CACHE = mediaCachePolicy('immutable-variant').cacheControl
 
 export type EncodedIngestPage = {
   bytes: ArrayBuffer

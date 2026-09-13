@@ -1,4 +1,4 @@
-import { DEFAULT_QUALITY } from './image-optimization'
+import { DEFAULT_QUALITY, INGEST_WEBP_METHOD, INGEST_WEBP_QUALITY } from '@skald-scan/shared'
 import { isImageCodecFallbackError, sharp, transformImageWidth } from './image-sharp'
 import type { StorageBucketBinding } from './storage'
 
@@ -7,6 +7,7 @@ export type IngestStorageProfileId
     | 'original-only'
     | 'original-plus-800'
     | 'webp-full'
+    | 'webp-q76-method6'
     | 'webp-q80-method6'
     | 'webp-q83-method6'
     | 'webp-q85-method6'
@@ -94,6 +95,7 @@ export const BUILTIN_INGEST_STORAGE_PROFILES: Record<IngestStorageProfileId, Ing
     reencodeOriginalAsWebp: true,
     quality: DEFAULT_QUALITY
   },
+  'webp-q76-method6': webpFullProfile('webp-q76-method6', INGEST_WEBP_QUALITY, INGEST_WEBP_METHOD),
   'webp-q80-method6': webpFullProfile('webp-q80-method6', 80, 6),
   'webp-q83-method6': webpFullProfile('webp-q83-method6', 83, 6),
   'webp-q85-method6': webpFullProfile('webp-q85-method6', 85, 6),

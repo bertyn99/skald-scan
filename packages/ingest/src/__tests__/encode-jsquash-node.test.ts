@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { encodeJsquashNode, warmNodeJsquash } from '../encode-jsquash-node.ts'
 import { isNodeJsquashReady } from '../jsquash-init-node.ts'
-import { INGEST_WEBP_METHOD, INGEST_WEBP_QUALITY } from '../utils/store-ingested-page.ts'
+import { INGEST_WEBP_METHOD, INGEST_WEBP_QUALITY } from '@skald-scan/shared'
 
 function oneByOnePng(): ArrayBuffer {
   const bytes = Buffer.from(
@@ -13,8 +13,8 @@ function oneByOnePng(): ArrayBuffer {
 }
 
 describe('encodeJsquashNode', () => {
-  it('keeps ingest WebP q80 method 6', () => {
-    expect(INGEST_WEBP_QUALITY).toBe(80)
+  it('keeps ingest WebP q76 method 6', () => {
+    expect(INGEST_WEBP_QUALITY).toBe(76)
     expect(INGEST_WEBP_METHOD).toBe(6)
   })
 

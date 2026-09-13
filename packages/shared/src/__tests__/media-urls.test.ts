@@ -5,7 +5,10 @@ import {
   applyMediaModifiers,
   coverPath,
   coverUrl,
+  DEFAULT_QUALITY,
   externalPreviewUrl,
+  INGEST_WEBP_METHOD,
+  INGEST_WEBP_QUALITY,
   MEDIA_QUALITY_WIDTHS,
   MEDIA_SLOW_CONNECTION_QUALITY,
   isSlowPageNetwork,
@@ -174,6 +177,15 @@ describe('snapMediaQuality', () => {
   it('snaps encode quality onto the CDN allowlist', () => {
     expect(snapMediaQuality(72)).toBe(70)
     expect(snapMediaQuality(85)).toBe(80)
+  })
+})
+
+describe('ingest WebP encode', () => {
+  it('stores pages at q76 method 6, separate from reader CDN default q80', () => {
+    expect(INGEST_WEBP_QUALITY).toBe(76)
+    expect(INGEST_WEBP_METHOD).toBe(6)
+    expect(DEFAULT_QUALITY).toBe(80)
+    expect(INGEST_WEBP_QUALITY).not.toBe(DEFAULT_QUALITY)
   })
 })
 

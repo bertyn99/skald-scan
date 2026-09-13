@@ -14,7 +14,6 @@ import {
   type SharpResizeOptions
 } from './image-sharp.ts'
 import { mediaCachePolicy } from './media-cache-policy.ts'
-import { log } from './logger.ts'
 import {
   assertMediaTransformAllowed,
   createMediaTransformRateLimitStore
@@ -31,10 +30,6 @@ export type StoredImageObject = {
 
 const IMMUTABLE_CACHE = mediaCachePolicy('immutable-variant').cacheControl
 
-/** Full-res ingest encode. Reader `?w=` sizes are generated on demand. */
-export const INGEST_WEBP_QUALITY = 80
-export const INGEST_WEBP_METHOD = 6
-
 /** Every `?w=` / `?q=` object key that may exist next to a page original. */
 export function pageVariantR2Keys(baseKey: string): string[] {
   const keys: string[] = []
@@ -44,19 +39,6 @@ export function pageVariantR2Keys(baseKey: string): string[] {
     }
   }
   return keys
-}
-
-async function deletePageVariantObjects(
-  storage: StorageBucketBinding,
-  baseKey: string
-): Promise<void> {
-  if (!storage.delete) {
-    return
-  }
-  const keys = pageVariantR2Keys(baseKey)
-  await Promise.all(keys.map(key =>
-    storage.delete!(key).catch(() => undefined)
-  ))
 }
 
 const sharpResizeFromFit = (fit: ResizeOptions['fit']): SharpResizeOptions => {
@@ -200,61 +182,4 @@ export async function serveMediaImageFromR2(
     status: 200,
     headers: imageResponseHeaders()
   })
-}
-
-export type StoredPageImage = {
-  bytes: ArrayBuffer
-  contentType: string
-  byteLength: number
-}
-
-/**
- * Encode one page to full-res WebP (q80, method 6) and put that object in R2.
- * Width variants are not written — reader `?w=` encodes on demand.
- * Leftover `_400w` / `_800w` keys from older ingest are deleted.
- */
-export async function storeIngestedPage(
-  env: {
-    STORAGE: StorageBucketBinding
-  },
-  baseKey: string,
-  originalBytes: ArrayBuffer,
-  contentType: string
-): Promise<StoredPageImage> {
-  const cacheControl = IMMUTABLE_CACHE
-  let storedBytes = originalBytes
-  let storedType = contentType
-
-  try {
-    storedBytes = await sharp(originalBytes, { contentType })
-      .webp({ quality: INGEST_WEBP_QUALITY, method: INGEST_WEBP_METHOD })
-      .toBuffer()
-    storedType = 'image/webp'
-  } catch (error) {
-    if (!isImageCodecFallbackError(error)) {
-      throw error
-    }
-    log.warn({
-      action: 'codec-fallback',
-      baseKey,
-      contentType,
-      byteLength: originalBytes.byteLength,
-      error: error instanceof Error ? error.message : String(error)
-    })
-  }
-
-  await env.STORAGE.put(baseKey, storedBytes, {
-    httpMetadata: {
-      contentType: storedType,
-      cacheControl
-    }
-  })
-
-  await deletePageVariantObjects(env.STORAGE, baseKey)
-
-  return {
-    bytes: storedBytes,
-    contentType: storedType,
-    byteLength: storedBytes.byteLength
-  }
 }

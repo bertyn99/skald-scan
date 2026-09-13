@@ -10,7 +10,7 @@ pnpm + Turborepo monorepo for a self-hosted manga reader. Two Nuxt 4 apps deploy
 
 ```
 apps/dashboard     Admin ops app (port 3000). Nuxt 4 + Better Auth + Drizzle. Control-queue consumer + download producers.
-apps/ingest        Download ingest. Local/preview: Cloudflare Worker queue consumer. Prod Coolify: Hono + pnpm (`pnpm --filter ingest start`), HTTP pull, jSquash q82 method 6.
+apps/ingest        Download ingest. Local/preview: Cloudflare Worker queue consumer. Prod Coolify: Hono + pnpm (`pnpm --filter ingest start`), HTTP pull, jSquash q76 method 6.
 apps/reader        End-user reader (port 3001). Client auth via Bearer; proxies `/api/proxy/*` → dashboard `/api/*`.
                    Three Workers (ADR 0003): dashboard, ingest, reader. Do not merge dashboard + ingest.
 packages/shared    @skald-scan/shared: Drizzle schema, enums, types. Source-of-truth for the DB.
@@ -71,7 +71,7 @@ One stack. `alchemy.run.ts` is the composition root; resource units live in `inf
 | `DB` | D1 (`skald-scan-<stage>-db`) | dashboard + ingest |
 | `STORAGE` | R2 (`skald-scan-<stage>-manga`) | dashboard + ingest |
 | `CACHE` | KV (`skald-scan-<stage>-cache`) | dashboard (auth + catalog cache); ingest (Source courtesy window + cooldown) |
-| Page ingest | jSquash WASM q82 method 6 (Worker `?module`; Coolify Node compile-from-file). Sharp is not used. | `storeIngestedPage` → one full-res WebP; reader `?w=` on demand |
+| Page ingest | jSquash WASM q76 method 6 (Worker `?module`; Coolify Node compile-from-file). Sharp is not used. | `storeIngestedPage` → one full-res WebP; reader `?w=` on demand |
 | `SYNC_QUEUE` | Queue (`skald-scan-<stage>-sync-control-queue`) | dashboard |
 | `SYNC_DOWNLOAD_QUEUE` | Queue (`skald-scan-<stage>-sync-download-queue`) | dashboard produces. Local/preview: ingest Worker consumer. Prod Coolify: HTTP pull. One consumer type per queue — do not enable HTTP pull until Coolify is live, and do not run Worker + HTTP pull together. |
 | DLQs | `skald-scan-<stage>-sync-control-dlq` / `sync-download-dlq` | dashboard (control); ingest (download) |

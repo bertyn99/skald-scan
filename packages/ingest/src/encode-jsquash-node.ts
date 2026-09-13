@@ -91,7 +91,7 @@ export function warmNodeJsquash(): Promise<void> {
 }
 
 /**
- * Node / Coolify jSquash encode. Same q80 / method 6 as the Worker encoder.
+ * Node / Coolify jSquash encode. Same q76 / method 6 as the Worker encoder.
  * WASM is compiled from disk (`jsquash-init-node.ts`), not `?module`.
  */
 export async function encodeJsquashNode(

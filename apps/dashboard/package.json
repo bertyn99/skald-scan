@@ -8,6 +8,7 @@
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare",
     "test": "vitest run",
+    "ingest:quality-gallery": "INGEST_QUALITY_GALLERY=1 vitest run server/__tests__/ingest-quality-gallery.test.ts --disable-console-intercept",
     "lint": "oxlint .",
     "typecheck": "nuxt typecheck"
   },

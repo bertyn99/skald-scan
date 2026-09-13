@@ -6,11 +6,6 @@ vi.mock('../utils/chapter-operations.ts', () => ({
   purgeChapterStorage: vi.fn()
 }))
 
-vi.mock('../utils/media-image.ts', () => ({
-  storeIngestedPage: vi.fn(),
-  pageVariantR2Keys: () => []
-}))
-
 vi.mock('../utils/jsquash-init.ts', () => ({
   ensureJsquashInit: vi.fn(),
   resetJsquashInit: vi.fn()

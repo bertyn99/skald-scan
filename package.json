@@ -13,7 +13,8 @@
     "db:reset:remote": "wrangler d1 execute skald-scan-bertyn-db --remote --file=packages/shared/scripts/reset-d1-remote.sql",
     "deploy": "NODE_OPTIONS='--max-old-space-size=8192' alchemy deploy alchemy.run.ts --stage ${STAGE:-prod}",
     "deploy:github": "alchemy deploy infra/stacks/github.ts --stage prod --profile ${ALCHEMY_PROFILE_ADMIN:-admin}",
-    "destroy": "alchemy destroy alchemy.run.ts --stage ${STAGE:-prod}"
+    "destroy": "alchemy destroy alchemy.run.ts --stage ${STAGE:-prod}",
+    "ingest:quality-gallery": "pnpm --filter dashboard ingest:quality-gallery"
   },
   "devDependencies": {
     "@alchemy.run/cloudflare-frameworks": "2.0.0-beta.72",

@@ -1,5 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 
+import { INGEST_WEBP_METHOD, INGEST_WEBP_QUALITY } from '@skald-scan/shared'
+
 import { storeIngestedPage, pageVariantR2Keys } from '../utils/media-image'
 
 import { createMockR2 } from './fixtures'
@@ -49,7 +51,7 @@ describe('storeIngestedPage', () => {
     expect(keys).toHaveLength(15)
   })
 
-  it('stores a single full-res WebP at q80 method 6', async () => {
+  it('stores a single full-res WebP at q76 method 6', async () => {
     const storage = createMockR2()
     const source = new Uint8Array([1, 2, 3]).buffer
 
@@ -61,7 +63,10 @@ describe('storeIngestedPage', () => {
     )
 
     expect(mockSharp).toHaveBeenCalledWith(source, { contentType: 'image/jpeg' })
-    expect(mockSharp.pipeline.webp).toHaveBeenCalledWith({ quality: 80, method: 6 })
+    expect(mockSharp.pipeline.webp).toHaveBeenCalledWith({
+      quality: INGEST_WEBP_QUALITY,
+      method: INGEST_WEBP_METHOD
+    })
     expect(storage.put).toHaveBeenCalledTimes(1)
     expect(storage.put).toHaveBeenCalledWith(
       'manga/m1/chapters/c1/pages/1.webp',
