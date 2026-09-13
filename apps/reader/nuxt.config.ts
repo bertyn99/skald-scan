@@ -5,8 +5,11 @@ const siteUrl
     || process.env.READER_URL
     || 'http://localhost:3001'
 
+const umamiHost = (process.env.NUXT_PUBLIC_UMAMI_HOST ?? '').replace(/\/$/, '')
+const umamiId = process.env.NUXT_PUBLIC_UMAMI_ID ?? ''
+
 export default defineNuxtConfig({
-  modules: ['@nuxt/eslint', '@nuxt/ui', '@nuxt/image', '@vueuse/nuxt', '@nuxtjs/seo', '@nuxtjs/better-auth', '@vite-pwa/nuxt'],
+  modules: ['@nuxt/eslint', '@nuxt/ui', '@nuxt/image', '@vueuse/nuxt', '@nuxtjs/seo', '@nuxtjs/better-auth', '@vite-pwa/nuxt', 'nuxt-umami'],
 
   devtools: {
     enabled: true
@@ -215,6 +218,26 @@ export default defineNuxtConfig({
       { loc: '/', priority: 1, changefreq: 'daily' },
       { loc: '/browse', priority: 0.9, changefreq: 'daily' }
     ]
+  },
+
+  // bgervan/nuxt-umami v3.4.0-bg.2. Heatmaps/replays load recorder.js from the
+  // Umami host, so proxy: 'cloak' cannot hide the endpoint. Host/id must be
+  // present at build (CI secrets) for recorder.js; runtime env can still
+  // override website/endpoint. Enable Replays & Heatmaps on the Umami website.
+  umami: {
+    enabled: Boolean(umamiHost && umamiId),
+    host: umamiHost,
+    id: umamiId,
+    autoTrack: true,
+    ignoreLocalhost: true,
+    performance: true,
+    heatmap: true,
+    replays: true,
+    proxy: false,
+    urlOptions: {
+      excludeSearch: true,
+      excludeHash: true
+    }
   },
 
   // Custom provider only — do not use IPX/Sharp on the reader Worker.

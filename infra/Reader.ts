@@ -1,5 +1,6 @@
 import * as Alchemy from "alchemy"
 import * as Cloudflare from "alchemy/Cloudflare"
+import * as Config from "effect/Config"
 import * as Effect from "effect/Effect"
 import { fileURLToPath } from "node:url"
 
@@ -17,6 +18,16 @@ export const Reader = Effect.gen(function* () {
   const isProd = stage === "prod"
   const dashboard = yield* Dashboard
 
+  const umamiHost = Config.string("NUXT_PUBLIC_UMAMI_HOST").pipe(
+    Config.withDefault("")
+  )
+  const umamiId = Config.string("NUXT_PUBLIC_UMAMI_ID").pipe(
+    Config.withDefault("")
+  )
+  const umamiEndpoint = umamiHost.pipe(
+    Config.map((host) => (host ? `${host.replace(/\/$/, "")}/api/send` : ""))
+  )
+
   return yield* Cloudflare.Website.Nuxt("reader", {
     name: `skald-scan-${stage}-reader`,
     rootDir,
@@ -27,6 +38,12 @@ export const Reader = Effect.gen(function* () {
       strictPort: true
     },
     ...(isProd ? { domain: "skaldscan.com" } : {}),
+    env: {
+      NUXT_PUBLIC_UMAMI_HOST: umamiHost,
+      NUXT_PUBLIC_UMAMI_ID: umamiId,
+      NUXT_PUBLIC_UMAMI_WEBSITE: umamiId,
+      NUXT_PUBLIC_UMAMI_ENDPOINT: umamiEndpoint
+    },
     ...(!isDev
       ? {
           nuxt: {
