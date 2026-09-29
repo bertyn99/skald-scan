@@ -19,7 +19,7 @@ export default defineEventHandler(async (event) => {
   const body = await readValidatedBody(event, readingPreferencesBodySchema)
 
   const mangaId = body.mangaId ?? null
-  const precacheEnabled = body.precacheEnabled ?? true
+  const precacheEnabled = body.precacheEnabled ?? false
 
   const db = useDrizzle(event)
 

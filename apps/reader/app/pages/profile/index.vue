@@ -235,7 +235,7 @@
                 v-else-if="downloadGroups.length === 0"
                 icon="i-lucide-download"
                 title="Nothing saved offline"
-                description="Download chapters from a manga page to read without a network."
+                description="Open a title, tap Download, and choose chapters to save on this device."
                 :actions="[{ label: 'Browse', icon: 'i-lucide-compass', to: '/browse' }]"
               />
               <template v-else>

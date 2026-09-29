@@ -18,6 +18,7 @@ const emit = defineEmits<{
 }>()
 
 const sortDesc = ref(true)
+const showDownloadPicker = ref(false)
 
 const sortedChapters = computed(() => {
   const list = [...props.chapters]
@@ -69,6 +70,11 @@ const readPercent = computed(() => {
         >
           {{ sortDesc ? 'Desc' : 'Asc' }}
         </ReaderRavenButton>
+        <ReaderDownloadButton
+          v-if="!offlineMode && totalChapters > 0"
+          show-label
+          @pick="showDownloadPicker = true"
+        />
       </div>
     </div>
 
@@ -156,13 +162,16 @@ const readPercent = computed(() => {
           >
             {{ chapter.language.toUpperCase() }}
           </UBadge>
-          <ReaderDownloadButton
-            v-if="loggedIn"
-            :manga-id="mangaId"
-            :chapter-id="chapter.id"
-          />
         </div>
       </div>
     </div>
+
+    <LazyReaderDownloadPickerSheet
+      v-if="showDownloadPicker"
+      :open="true"
+      :manga-id="mangaId"
+      :chapters="chapters"
+      @close="showDownloadPicker = false"
+    />
   </div>
 </template>

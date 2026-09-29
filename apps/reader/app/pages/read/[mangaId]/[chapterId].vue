@@ -40,9 +40,8 @@
         </button>
         <div class="flex items-center gap-1">
           <ReaderDownloadButton
-            :manga-id="mangaId"
-            :chapter-id="chapterId"
             on-dark
+            @pick="openDownloadPicker"
           />
           <ReaderRavenButton
             variant="ghost"
@@ -127,6 +126,16 @@
       @select="goToChapter"
     />
 
+    <LazyReaderDownloadPickerSheet
+      v-if="showDownloadPicker"
+      :open="true"
+      :manga-id="mangaId"
+      :chapters="pickerChapters"
+      :current-chapter-id="chapterId"
+      on-dark
+      @close="showDownloadPicker = false"
+    />
+
     <div
       v-if="mangaPending"
       class="flex-1 flex items-center justify-center text-muted font-mono text-sm"
@@ -178,12 +187,18 @@
     <div
       v-else
       ref="scrollContainer"
+      role="region"
+      aria-label="Chapter pages"
+      tabindex="0"
       class="flex-1 min-h-0 w-full"
       :style="readingMode.containerStyle.value"
       @click="onStripClick"
       @scroll="onScroll"
     >
-      <div :class="innerClass">
+      <div
+        :class="innerClass"
+        :style="pullInnerStyle"
+      >
         <div
           v-for="page in totalPages"
           :key="page"
@@ -206,6 +221,13 @@
         </div>
       </div>
     </div>
+
+    <ReaderChapterEndPull
+      v-if="!readerBlocked && nextChapterId"
+      :progress="endPullProgress"
+      :axis="pullAxis"
+      :settling="endPullSettling"
+    />
 
     <LazyReaderReportProblemModal
       v-if="reportOpen"
@@ -235,6 +257,7 @@ import {
 } from '@vueuse/core'
 import type { ChapterCacheMeta } from '~/utils/offline-cache-db'
 import { adjacentChapterIds } from '~/utils/chapter-nav'
+import type { ChapterEndPullAxis } from '~/utils/chapter-end-pull'
 import { shouldLoadPage } from '~/utils/page-load-window'
 import {
   captureScrollPosition,
@@ -251,6 +274,7 @@ const chapterId = computed(() => route.params.chapterId as string)
 const showOverlay = ref(true)
 const showSettings = ref(false)
 const showChapterPicker = ref(false)
+const showDownloadPicker = ref(false)
 const reportOpen = ref(false)
 const { openReport: openAppBug } = useAppBugReport()
 const currentPage = ref(1)
@@ -270,7 +294,9 @@ const pageEls = shallowRef<HTMLElement[]>([])
 const pageRatios = new Map<number, number>()
 let restoreGuardUntil = 0
 
-const overlayPinned = computed(() => showSettings.value || showChapterPicker.value)
+const overlayPinned = computed(() =>
+  showSettings.value || showChapterPicker.value || showDownloadPicker.value
+)
 
 const { start: scheduleOverlayHide, stop: cancelOverlayHide } = useTimeoutFn(() => {
   showOverlay.value = false
@@ -468,6 +494,34 @@ const readerBlocked = computed(() => {
   return mangaError.value || totalPages.value === 0
 })
 
+const pullAxis = computed<ChapterEndPullAxis>(() =>
+  isHorizontalPagedMode(effectiveMode.value) ? 'x' : 'y'
+)
+
+const {
+  progress: endPullProgress,
+  contentTransform,
+  settling: endPullSettling,
+  resetPull
+} = useChapterEndPull({
+  container: scrollContainer,
+  axis: pullAxis,
+  enabled: computed(() =>
+    Boolean(nextChapterId.value) && !readerBlocked.value && !overlayPinned.value
+  ),
+  onCommit: () => {
+    void goToChapter(nextChapterId.value)
+  }
+})
+
+const pullInnerStyle = computed(() => ({
+  transform: contentTransform.value,
+  transition: endPullSettling.value
+    ? 'transform 0.28s cubic-bezier(0.16, 1, 0.3, 1)'
+    : 'none',
+  willChange: contentTransform.value ? 'transform' : undefined
+}))
+
 function pageSrc(page: number): string {
   return mediaPageUrl({
     mangaId: mangaId.value,
@@ -534,6 +588,7 @@ watch([totalPages, readerBlocked], async () => {
 
 function onStripClick() {
   if (overlayPinned.value) return
+  if (endPullProgress.value > 0.05) return
   showOverlay.value = !showOverlay.value
 }
 
@@ -576,9 +631,15 @@ function openChapterPicker() {
   showOverlay.value = true
 }
 
+function openDownloadPicker() {
+  showDownloadPicker.value = true
+  showOverlay.value = true
+}
+
 async function goToChapter(id: string | null) {
   if (!id) return
   showChapterPicker.value = false
+  showDownloadPicker.value = false
   if (id === chapterId.value) return
   void progressSync.flush()
   await navigateTo(`/read/${mangaId.value}/${id}`)
@@ -631,7 +692,7 @@ onMounted(async () => {
 })
 
 useEventListener('keydown', (e: KeyboardEvent) => {
-  if (showSettings.value || showChapterPicker.value) return
+  if (showSettings.value || showChapterPicker.value || showDownloadPicker.value) return
   const action = readingMode.handleKey(e, {
     currentPage: currentPage.value,
     totalPages: totalPages.value,
@@ -649,7 +710,11 @@ useEventListener('keydown', (e: KeyboardEvent) => {
       if (currentPage.value > 1) scrollToPage(currentPage.value - 1)
       break
     case 'next-page':
-      if (currentPage.value < totalPages.value) scrollToPage(currentPage.value + 1)
+      if (currentPage.value < totalPages.value) {
+        scrollToPage(currentPage.value + 1)
+      } else {
+        void goToChapter(nextChapterId.value)
+      }
       break
     case 'none':
       break
@@ -675,6 +740,7 @@ watch(chapterId, async () => {
   progressRestoreDone.value = false
   currentPage.value = 1
   currentScrollPosition.value = null
+  resetPull()
   try {
     const saved = await progressSync.restoreProgress()
     if (saved) applyRestoredProgress(saved)

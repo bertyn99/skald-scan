@@ -9,6 +9,7 @@
 import { pageUrl } from '@skald-scan/shared'
 import { useOnline } from '@vueuse/core'
 import { dashboardApi } from '~/utils/dashboardApi'
+import { pendingDownloadIds } from '~/utils/download-selection'
 import {
   CACHE_NAME,
   dbClear,
@@ -21,6 +22,7 @@ import {
   groupCachedChapters,
   MAX_CACHE_BYTES
 } from '~/utils/offline-cache-db'
+import { pageCacheKeysForChapter } from '~/utils/offline-cache-keys'
 
 type MangaApiResponse = {
   manga: {
@@ -35,6 +37,12 @@ type MangaApiResponse = {
     chapterNumber: number
     language: string
   }>
+}
+
+export type CacheChaptersProgress = {
+  chapterId: string
+  completed: number
+  total: number
 }
 
 export function useOfflineCache() {
@@ -109,29 +117,24 @@ export function useOfflineCache() {
     }
   }
 
-  async function cacheChapter(mangaId: string, chapterId: string): Promise<void> {
-    if (!assertAuthForWrite()) {
-      throw new Error('Sign in required to save chapters offline')
+  async function loadMangaListing(mangaId: string): Promise<MangaApiResponse> {
+    const mangaRes = await fetch(dashboardApi(`/manga/${mangaId}`))
+    if (!mangaRes.ok) {
+      throw new Error('Could not load chapter metadata')
     }
+    return mangaRes.json() as Promise<MangaApiResponse>
+  }
 
+  async function cacheChapterFromListing(
+    mangaId: string,
+    chapterId: string,
+    mangaData: MangaApiResponse
+  ): Promise<void> {
     const cache = await getCache()
     if (!cache) {
       throw new Error('Offline storage is unavailable in this browser')
     }
 
-    const oldKeys = await cache.keys()
-    await Promise.all(
-      oldKeys
-        .filter(k => k.url.includes('/api/pages/'))
-        .map(k => cache.delete(k))
-    )
-
-    const mangaRes = await fetch(dashboardApi(`/manga/${mangaId}`))
-    if (!mangaRes.ok) {
-      throw new Error('Could not load chapter metadata')
-    }
-
-    const mangaData = await mangaRes.json() as MangaApiResponse
     const chapter = mangaData.chapters.find(c => c.id === chapterId)
     if (!chapter) {
       throw new Error('Chapter not found')
@@ -142,6 +145,7 @@ export function useOfflineCache() {
       throw new Error('Chapter has no pages to download')
     }
 
+    const oldMeta = await dbGet(chapterId)
     const pageUrls: string[] = []
     let totalSize = 0
     let cachedPages = 0
@@ -176,6 +180,22 @@ export function useOfflineCache() {
       throw new Error(`Only cached ${cachedPages} of ${totalPages} pages`)
     }
 
+    if (oldMeta) {
+      const keep = new Set(pageUrls)
+      await Promise.all(
+        oldMeta.pageUrls
+          .filter(url => !keep.has(url))
+          .map(url => cache.delete(url))
+      )
+    }
+
+    const extraKeys = pageCacheKeysForChapter(
+      (await cache.keys()).map(request => request.url),
+      mangaId,
+      chapterId
+    ).filter(url => !pageUrls.includes(url))
+    await Promise.all(extraKeys.map(url => cache.delete(url)))
+
     const meta: ChapterCacheMeta = {
       chapterId,
       mangaId,
@@ -192,6 +212,68 @@ export function useOfflineCache() {
     await dbPut(meta)
     await enforceSizeLimit()
     await refreshCachedChapters()
+  }
+
+  async function requireWritableCache(): Promise<Cache> {
+    if (!assertAuthForWrite()) {
+      throw new Error('Sign in required to save chapters offline')
+    }
+    const cache = await getCache()
+    if (!cache) {
+      throw new Error('Offline storage is unavailable in this browser')
+    }
+    return cache
+  }
+
+  async function cacheChapter(mangaId: string, chapterId: string): Promise<void> {
+    await requireWritableCache()
+    const mangaData = await loadMangaListing(mangaId)
+    await cacheChapterFromListing(mangaId, chapterId, mangaData)
+  }
+
+  async function cacheChapters(
+    mangaId: string,
+    chapterIds: string[],
+    onProgress?: (progress: CacheChaptersProgress) => void,
+    signal?: AbortSignal
+  ): Promise<{ saved: string[], failed: Array<{ chapterId: string, error: string }> }> {
+    await requireWritableCache()
+
+    const pending = pendingDownloadIds(chapterIds, cachedChapterIds.value)
+    const saved: string[] = []
+    const failed: Array<{ chapterId: string, error: string }> = []
+
+    if (pending.length === 0) {
+      return { saved, failed }
+    }
+
+    const mangaData = await loadMangaListing(mangaId)
+
+    for (const [index, chapterId] of pending.entries()) {
+      if (signal?.aborted) break
+      onProgress?.({
+        chapterId,
+        completed: index,
+        total: pending.length
+      })
+      try {
+        await cacheChapterFromListing(mangaId, chapterId, mangaData)
+        saved.push(chapterId)
+      } catch (error) {
+        failed.push({
+          chapterId,
+          error: error instanceof Error ? error.message : 'Download failed'
+        })
+      }
+    }
+
+    onProgress?.({
+      chapterId: pending[pending.length - 1] ?? '',
+      completed: pending.length,
+      total: pending.length
+    })
+
+    return { saved, failed }
   }
 
   async function removeChapter(mangaId: string, chapterId: string): Promise<void> {
@@ -254,6 +336,7 @@ export function useOfflineCache() {
     listCachedMangaGroups,
     getCachedChapter,
     cacheChapter,
+    cacheChapters,
     isCached,
     removeChapter,
     getCacheSize,

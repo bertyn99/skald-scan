@@ -43,4 +43,10 @@ describe('useOfflineCache auth gates', () => {
 
     await expect(cacheChapter('m1', 'c1')).rejects.toThrow('Offline storage is unavailable')
   })
+
+  it('rejects cacheChapters when signed out', async () => {
+    const { cacheChapters } = useOfflineCache()
+
+    await expect(cacheChapters('m1', ['c1', 'c2'])).rejects.toThrow('Sign in required')
+  })
 })

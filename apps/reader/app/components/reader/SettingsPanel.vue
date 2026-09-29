@@ -104,18 +104,17 @@
           </div>
         </div>
 
-        <!-- Precache toggle -->
+        <!-- Prefetch toggle -->
         <div class="space-y-2">
           <p class="text-xs text-muted uppercase tracking-wider">
-            Pre-cache
+            Next chapter
           </p>
-          <div class="flex items-center justify-between bg-muted/50 rounded-lg px-3 py-2">
-            <div class="flex items-center gap-2">
-              <UIcon
-                name="i-lucide-download-cloud"
-                class="size-4 text-muted"
-              />
-              <span class="text-sm text-white">Auto-preload next chapter</span>
+          <div class="flex items-center justify-between bg-muted/50 rounded-lg px-3 py-2 gap-3">
+            <div class="min-w-0">
+              <p class="text-sm text-white">Prefetch next chapter</p>
+              <p class="text-xs text-white/50 leading-snug">
+                Loads the first pages of the next chapter while you read. Does not save chapters offline.
+              </p>
             </div>
             <USwitch
               :model-value="currentPrefs.precacheEnabled"

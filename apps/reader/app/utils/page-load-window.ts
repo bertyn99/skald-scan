@@ -3,6 +3,8 @@ export const PAGE_LOAD_BEHIND = 1
 export const PAGE_LOAD_AHEAD = 2
 export const PAGE_LOAD_AHEAD_SAVER = 1
 export const NEXT_CHAPTER_PRELOAD_REMAINING = 5
+/** Warm the start of the next chapter in the HTTP cache. Never treat this as an offline download. */
+export const NEXT_CHAPTER_PREFETCH_PAGES = 2
 
 export function pageLoadWindow(input: {
   currentPage: number

@@ -12,7 +12,7 @@ interface EffectivePrefs {
 const DEFAULT_PREFS: EffectivePrefs = {
   readingMode: ReadingMode.ContinuousVertical,
   quality: ImageQuality.Standard,
-  precacheEnabled: true
+  precacheEnabled: false
 }
 
 const GUEST_KEY = 'skald-reading-prefs'

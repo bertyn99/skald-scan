@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  NEXT_CHAPTER_PREFETCH_PAGES,
   pageLoadWindow,
   shouldLoadPage,
   shouldPreloadNextChapter
@@ -65,5 +66,11 @@ describe('shouldPreloadNextChapter', () => {
     expect(shouldPreloadNextChapter(15, 20)).toBe(false)
     expect(shouldPreloadNextChapter(16, 20)).toBe(true)
     expect(shouldPreloadNextChapter(20, 20)).toBe(true)
+  })
+})
+
+describe('NEXT_CHAPTER_PREFETCH_PAGES', () => {
+  it('only warms the start of the next chapter', () => {
+    expect(NEXT_CHAPTER_PREFETCH_PAGES).toBe(2)
   })
 })

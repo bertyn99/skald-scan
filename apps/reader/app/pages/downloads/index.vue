@@ -35,7 +35,7 @@
       v-else-if="groups.length === 0"
       icon="i-lucide-hard-drive"
       title="No downloads yet"
-      description="Use the download button on a chapter to save it for offline reading."
+      description="Open a title, tap Download, and choose the chapters to save on this device."
       :actions="[{ label: 'Browse catalog', icon: 'i-lucide-compass', to: '/browse' }]"
     />
 

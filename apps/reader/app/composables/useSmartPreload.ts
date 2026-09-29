@@ -1,7 +1,7 @@
-import { isSlowPageNetwork } from '@skald-scan/shared'
+import { isSlowPageNetwork, pageUrl } from '@skald-scan/shared'
 import { useNetwork } from '@vueuse/core'
 import { useOfflineCache } from './useOfflineCache'
-import { shouldPreloadNextChapter } from '~/utils/page-load-window'
+import { NEXT_CHAPTER_PREFETCH_PAGES, shouldPreloadNextChapter } from '~/utils/page-load-window'
 
 export function useSmartPreload(
   mangaId: () => string,
@@ -10,8 +10,7 @@ export function useSmartPreload(
   currentPage: Ref<number>,
   totalPages: Ref<number>
 ) {
-  const { loggedIn } = useUserSession()
-  const { isOnline, cacheChapter } = useOfflineCache()
+  const { isOnline } = useOfflineCache()
   const { effectiveType, saveData } = useNetwork()
   const isPreloading = ref(false)
   const preloadedChapterId = ref<string | null>(null)
@@ -27,7 +26,6 @@ export function useSmartPreload(
 
   function tryPreload() {
     if (timer) clearTimeout(timer)
-    if (!loggedIn.value) return
     if (!precacheEnabled.value) return
     if (!isOnline.value) return
     const chapterId = nextChapterId.value
@@ -39,7 +37,7 @@ export function useSmartPreload(
     isPreloading.value = true
 
     timer = setTimeout(async () => {
-      if (!loggedIn.value || !precacheEnabled.value || !isOnline.value) {
+      if (!precacheEnabled.value || !isOnline.value) {
         isPreloading.value = false
         return
       }
@@ -52,10 +50,19 @@ export function useSmartPreload(
         return
       }
       try {
-        await cacheChapter(mangaId(), chapterId)
+        for (let page = 1; page <= NEXT_CHAPTER_PREFETCH_PAGES; page++) {
+          const url = pageUrl({
+            mangaId: mangaId(),
+            chapterId,
+            page,
+            via: 'reader',
+            w: 800
+          })
+          await fetch(url)
+        }
         preloadedChapterId.value = chapterId
       } catch {
-        // Preload is best-effort
+        // Prefetch is best-effort and must never write the offline download cache
       } finally {
         isPreloading.value = false
       }
