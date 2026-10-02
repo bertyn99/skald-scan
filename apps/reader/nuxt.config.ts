@@ -150,7 +150,7 @@ export default defineNuxtConfig({
     strategies: 'injectManifest',
     srcDir: '.',
     filename: 'sw.ts',
-    registerType: 'autoUpdate',
+    registerType: 'prompt',
     manifest: {
       name: 'Skald Scan Reader',
       short_name: 'Skald',
@@ -185,8 +185,7 @@ export default defineNuxtConfig({
       ]
     },
     client: {
-      installPrompt: true,
-      periodicSyncForUpdates: 60
+      installPrompt: true
     },
     injectManifest: {
       globPatterns: ['**/*.{js,css,html,png,svg,ico,woff2}']

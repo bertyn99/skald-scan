@@ -8,13 +8,12 @@
       color="primary"
       variant="solid"
       icon="i-lucide-refresh-cw"
-      title="Update available"
-      description="A new version of Skald Scan is ready."
-      :close="alertCloseButton"
+      title="New version available"
+      description="Update Skald Scan to get the latest reader."
       :actions="[
-        { label: 'Reload', onClick: applyUpdate }
+        { label: 'Later', color: 'neutral', variant: 'ghost', onClick: dismissUpdate },
+        { label: 'Update', onClick: applyUpdate }
       ]"
-      @update:open="onUpdateOpen"
     />
     <UAlert
       v-if="showInstall"
@@ -48,8 +47,8 @@ const alertCloseButton = {
   'aria-label': 'Dismiss'
 }
 
-const showUpdate = computed(() => Boolean(toValue($pwa?.needRefresh)) && !dismissedUpdate.value)
-const showInstall = computed(() => Boolean(toValue($pwa?.showInstallPrompt)) && !dismissedInstall.value)
+const showUpdate = computed(() => Boolean($pwa?.needRefresh) && !dismissedUpdate.value)
+const showInstall = computed(() => Boolean($pwa?.showInstallPrompt) && !dismissedInstall.value)
 
 onMounted(() => {
   try {
@@ -59,20 +58,17 @@ onMounted(() => {
   }
 })
 
+watch(() => $pwa?.needRefresh, (need) => {
+  if (need) dismissedUpdate.value = false
+})
+
 async function applyUpdate() {
   await $pwa?.updateServiceWorker(true)
   await refreshCachedChapters()
-  dismissedUpdate.value = true
 }
 
 function dismissUpdate() {
   dismissedUpdate.value = true
-}
-
-function onUpdateOpen(open: boolean) {
-  if (!open) {
-    dismissUpdate()
-  }
 }
 
 async function installApp() {

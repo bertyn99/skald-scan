@@ -9,29 +9,10 @@ declare const self: ServiceWorkerGlobalScope
 const STATIC_CACHE = 'skald-scan-static-v3'
 const IMAGE_CACHE = 'skald-scan-pages-v2'
 
-async function reloadOpenWindowClients() {
-  const windows = await self.clients.matchAll({
-    type: 'window',
-    includeUncontrolled: true
-  })
-  await Promise.all(windows.map((client) => {
-    if (!('navigate' in client)) return undefined
-    const windowClient = client as WindowClient
-    return windowClient.navigate(windowClient.url)
-  }))
-}
-
-self.skipWaiting()
-clientsClaim()
-
 self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'SKIP_WAITING') {
     void self.skipWaiting()
   }
-})
-
-self.addEventListener('activate', (event) => {
-  event.waitUntil(reloadOpenWindowClients())
 })
 
 precacheAndRoute(self.__WB_MANIFEST)
@@ -64,3 +45,5 @@ registerRoute(
   ({ url, sameOrigin }) => sameOrigin && url.pathname.startsWith('/api/'),
   new NetworkOnly()
 )
+
+clientsClaim()
