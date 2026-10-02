@@ -73,6 +73,16 @@ export default defineNuxtConfig({
   },
 
   routeRules: {
+    '/sw.js': {
+      headers: {
+        'Cache-Control': 'no-cache, no-store, must-revalidate'
+      }
+    },
+    '/manifest.webmanifest': {
+      headers: {
+        'Cache-Control': 'no-cache'
+      }
+    },
     '/api/**': {
       // CORS is applied per-request in server/api/proxy/[...].ts so the
       // Access-Control-Allow-Origin can reflect the request origin (not '*').
@@ -176,7 +186,7 @@ export default defineNuxtConfig({
     },
     client: {
       installPrompt: true,
-      periodicSyncForUpdates: 3600
+      periodicSyncForUpdates: 60
     },
     injectManifest: {
       globPatterns: ['**/*.{js,css,html,png,svg,ico,woff2}']

@@ -28,7 +28,7 @@ Guests can read everything freely online. Auth-gated features are **offline down
 - `server/api/pages/[mangaId]/[chapterId]/[pageNum].get.ts` — **always** proxies to dashboard `GET /api/manga/.../pages/:n` with allowlisted transform query params only. No image transforms on the reader Worker. See repo `docs/IMAGE-CDN.md`.
 - `app/auth.config.ts` (`auth.clientOnly`) + `useMemberAccess` / `useUserSession` — Better Auth client against dashboard `/api/auth` with Bearer token behind MemberAccess (`localStorage('skald-auth-token')`). Session state comes from `useUserSession()` (`user`, `loggedIn`, `ready`). Do not register `adminClient()`.
 - Catalog/pages are public via proxy; progress/bookshelf/downloads routes require sign-in + Bearer for server APIs. Offline cache is device-local (Cache API + IndexedDB).
-- PWA via `@vite-pwa/nuxt` (`injectManifest`, custom `app/sw.ts`). `registerType: 'autoUpdate'` plus `self.skipWaiting()` / `clientsClaim()` so a home-screen install picks up a new Worker deploy instead of keeping the previous app shell. Precache serves the shell; cached `/api/pages/...` images stay CacheFirst. Do not CacheFirst `/sw.js`.
+- PWA via `@vite-pwa/nuxt` (`injectManifest`, custom `app/sw.ts`). `registerType: 'autoUpdate'` with `self.skipWaiting()` + `clientsClaim()` (vite-pwa injectManifest auto-update). On `activate`, the worker `navigate()`s open windows so an Android home-screen app reloads onto the new shell — a frozen PWA does not pick up `registerSW({ immediate: true })` by itself. `pwa.client.periodicSyncForUpdates` is seconds (60). `plugins/pwa-updates.client.ts` calls `registration.update()` on focus/visible and reloads on `controllerchange`. Do not CacheFirst `/sw.js`; Nitro `routeRules` send `Cache-Control: no-cache` for `/sw.js` and the web manifest.
 
 ## Pages
 
@@ -81,4 +81,4 @@ CORS is **not** global `*` — `nuxt.config.ts` sets `cors: false` on `/api/**` 
 - Shelf and downloads pages show a guest sign-in CTA instead of fetching data when no token is present.
 - Offline cache always stores page images at `w=800` regardless of reader quality preference.
 - Reading a chapter online (including PWA) does not save it offline. Members pick chapters in the Download sheet.
-- An installed Android PWA that still shows an old reader is waiting on the previous service worker: after this auto-update lands, force-close Skald from Recents and reopen it (or tap Reload on the update banner). Client-side `/read` navigations do not load a new bundle by themselves.
+- Installed PWAs auto-reload when a new service worker activates. If a phone is still on an older shell, force-close Skald from Recents once after this deploy, then reopen the icon.
