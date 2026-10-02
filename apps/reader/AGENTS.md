@@ -28,7 +28,7 @@ Guests can read everything freely online. Auth-gated features are **offline down
 - `server/api/pages/[mangaId]/[chapterId]/[pageNum].get.ts` — **always** proxies to dashboard `GET /api/manga/.../pages/:n` with allowlisted transform query params only. No image transforms on the reader Worker. See repo `docs/IMAGE-CDN.md`.
 - `app/auth.config.ts` (`auth.clientOnly`) + `useMemberAccess` / `useUserSession` — Better Auth client against dashboard `/api/auth` with Bearer token behind MemberAccess (`localStorage('skald-auth-token')`). Session state comes from `useUserSession()` (`user`, `loggedIn`, `ready`). Do not register `adminClient()`.
 - Catalog/pages are public via proxy; progress/bookshelf/downloads routes require sign-in + Bearer for server APIs. Offline cache is device-local (Cache API + IndexedDB).
-- PWA via `@vite-pwa/nuxt` (`injectManifest`, custom `app/sw.ts`). Service worker precaches the app shell and serves cached `/api/pages/...` images offline.
+- PWA via `@vite-pwa/nuxt` (`injectManifest`, custom `app/sw.ts`). `registerType: 'autoUpdate'` plus `self.skipWaiting()` / `clientsClaim()` so a home-screen install picks up a new Worker deploy instead of keeping the previous app shell. Precache serves the shell; cached `/api/pages/...` images stay CacheFirst. Do not CacheFirst `/sw.js`.
 
 ## Pages
 
@@ -81,3 +81,4 @@ CORS is **not** global `*` — `nuxt.config.ts` sets `cors: false` on `/api/**` 
 - Shelf and downloads pages show a guest sign-in CTA instead of fetching data when no token is present.
 - Offline cache always stores page images at `w=800` regardless of reader quality preference.
 - Reading a chapter online (including PWA) does not save it offline. Members pick chapters in the Download sheet.
+- An installed Android PWA that still shows an old reader is waiting on the previous service worker: after this auto-update lands, force-close Skald from Recents and reopen it (or tap Reload on the update banner). Client-side `/read` navigations do not load a new bundle by themselves.

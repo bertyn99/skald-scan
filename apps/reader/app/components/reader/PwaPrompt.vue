@@ -42,14 +42,14 @@ const dismissedUpdate = ref(false)
 const dismissedInstall = ref(false)
 
 const alertCloseButton = {
-  color: 'neutral' as const,
-  variant: 'ghost' as const,
-  square: true,
+  'color': 'neutral' as const,
+  'variant': 'ghost' as const,
+  'square': true,
   'aria-label': 'Dismiss'
 }
 
-const showUpdate = computed(() => Boolean($pwa?.needRefresh) && !dismissedUpdate.value)
-const showInstall = computed(() => Boolean($pwa?.showInstallPrompt) && !dismissedInstall.value)
+const showUpdate = computed(() => Boolean(toValue($pwa?.needRefresh)) && !dismissedUpdate.value)
+const showInstall = computed(() => Boolean(toValue($pwa?.showInstallPrompt)) && !dismissedInstall.value)
 
 onMounted(() => {
   try {

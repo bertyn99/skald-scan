@@ -9,12 +9,15 @@ import {
   forwardPullDelta,
   isAtContentEnd,
   rubberBandPull,
+  shouldClaimChapterEndGesture,
   shouldCommitChapterEndPull,
   type ChapterEndPullAxis
 } from '~/utils/chapter-end-pull'
 
 const WHEEL_OPTS: AddEventListenerOptions = { passive: false, capture: true }
-const MOVE_OPTS: AddEventListenerOptions = { passive: false }
+const POINTER_MOVE_OPTS: AddEventListenerOptions = { passive: false, capture: true }
+const POINTER_DOWN_OPTS: AddEventListenerOptions = { capture: true }
+const TOUCH_OPTS: AddEventListenerOptions = { passive: false, capture: true }
 
 export function useChapterEndPull(options: {
   container: Ref<HTMLElement | null>
@@ -32,7 +35,7 @@ export function useChapterEndPull(options: {
   let tracking = false
   let committed = false
   let pointerId: number | null = null
-  let boundEl: HTMLElement | null = null
+  let lockedTouchAction: string | null = null
 
   const axis = computed(() => toValue(options.axis))
   const enabled = computed(() => toValue(options.enabled))
@@ -81,6 +84,26 @@ export function useChapterEndPull(options: {
     return target instanceof Node && el.contains(target)
   }
 
+  function isChromeTarget(event: Event): boolean {
+    const target = event.target
+    if (!(target instanceof Element)) return false
+    return Boolean(target.closest('button, a, input, textarea, [role="dialog"], [role="menu"]'))
+  }
+
+  function lockStripTouchAction() {
+    const el = options.container.value
+    if (!el || lockedTouchAction !== null) return
+    lockedTouchAction = el.style.touchAction
+    el.style.touchAction = 'none'
+  }
+
+  function unlockStripTouchAction() {
+    const el = options.container.value
+    if (!el || lockedTouchAction === null) return
+    el.style.touchAction = lockedTouchAction
+    lockedTouchAction = null
+  }
+
   function resetPull() {
     tracking = false
     dragging.value = false
@@ -88,6 +111,7 @@ export function useChapterEndPull(options: {
     rawPull.value = 0
     settling.value = false
     committed = false
+    unlockStripTouchAction()
     stopSettle()
     stopSnapDone()
   }
@@ -97,6 +121,7 @@ export function useChapterEndPull(options: {
     tracking = false
     dragging.value = false
     pointerId = null
+    unlockStripTouchAction()
 
     if (!committed && enabled.value && shouldCommitChapterEndPull(progress.value)) {
       committed = true
@@ -117,12 +142,14 @@ export function useChapterEndPull(options: {
 
   function onPointerDown(event: PointerEvent) {
     if (!enabled.value || committed) return
+    if (!eventOnStrip(event) || isChromeTarget(event)) return
     tracking = true
     dragging.value = false
     startX = event.clientX
     startY = event.clientY
     pointerId = event.pointerId
     rawPull.value = 0
+    if (atContentEnd()) lockStripTouchAction()
   }
 
   function onPointerMove(event: PointerEvent) {
@@ -130,6 +157,7 @@ export function useChapterEndPull(options: {
     if (!atContentEnd() && rawPull.value === 0) {
       startX = event.clientX
       startY = event.clientY
+      unlockStripTouchAction()
       return
     }
     const forward = forwardPullDelta({
@@ -137,16 +165,26 @@ export function useChapterEndPull(options: {
       dy: event.clientY - startY,
       axis: axis.value
     })
+    const claim = shouldClaimChapterEndGesture({
+      atEnd: atContentEnd(),
+      forward,
+      pulling: rawPull.value > 0
+    })
+    if (claim) {
+      lockStripTouchAction()
+      if (event.cancelable) event.preventDefault()
+    }
     if (forward < CHAPTER_END_PULL_DEADZONE && rawPull.value === 0) return
 
     dragging.value = true
     rawPull.value = Math.max(0, forward)
     const el = options.container.value
     if (el && pointerId !== null && !el.hasPointerCapture(pointerId)) {
-      el.setPointerCapture(pointerId)
-    }
-    if (event.cancelable && rawPull.value > CHAPTER_END_PULL_DEADZONE) {
-      event.preventDefault()
+      try {
+        el.setPointerCapture(pointerId)
+      } catch {
+        // Capture can fail on some Android WebViews; touch-action none is enough.
+      }
     }
   }
 
@@ -154,6 +192,12 @@ export function useChapterEndPull(options: {
     if (pointerId !== null && event.pointerId !== pointerId) return
     if (!tracking && rawPull.value === 0) return
     void finishPull()
+  }
+
+  function onTouchMove(event: TouchEvent) {
+    if (!tracking || !enabled.value) return
+    if (!(atContentEnd() || rawPull.value > 0)) return
+    if (event.cancelable) event.preventDefault()
   }
 
   function onWheel(event: WheelEvent) {
@@ -173,46 +217,28 @@ export function useChapterEndPull(options: {
     startSettle()
   }
 
-  function unbindStrip(el: HTMLElement) {
-    el.removeEventListener('pointerdown', onPointerDown)
-    el.removeEventListener('pointermove', onPointerMove, MOVE_OPTS)
-    el.removeEventListener('pointerup', onPointerUp)
-    el.removeEventListener('pointercancel', onPointerUp)
-  }
-
-  function bindStrip(el: HTMLElement) {
-    el.addEventListener('pointerdown', onPointerDown)
-    el.addEventListener('pointermove', onPointerMove, MOVE_OPTS)
-    el.addEventListener('pointerup', onPointerUp)
-    el.addEventListener('pointercancel', onPointerUp)
-  }
-
   if (import.meta.client) {
     prefersReducedMotion.value = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     window.addEventListener('wheel', onWheel, WHEEL_OPTS)
+    window.addEventListener('pointerdown', onPointerDown, POINTER_DOWN_OPTS)
+    window.addEventListener('pointermove', onPointerMove, POINTER_MOVE_OPTS)
+    window.addEventListener('pointerup', onPointerUp, POINTER_DOWN_OPTS)
+    window.addEventListener('pointercancel', onPointerUp, POINTER_DOWN_OPTS)
+    window.addEventListener('touchmove', onTouchMove, TOUCH_OPTS)
   }
-
-  watch(() => options.container.value, (el) => {
-    if (boundEl) {
-      unbindStrip(boundEl)
-      boundEl = null
-    }
-    if (!el) return
-    boundEl = el
-    bindStrip(el)
-  }, { flush: 'post', immediate: true })
 
   watch(enabled, (on) => {
     if (!on) resetPull()
   })
 
   onBeforeUnmount(() => {
-    if (boundEl) {
-      unbindStrip(boundEl)
-      boundEl = null
-    }
     if (import.meta.client) {
       window.removeEventListener('wheel', onWheel, WHEEL_OPTS)
+      window.removeEventListener('pointerdown', onPointerDown, POINTER_DOWN_OPTS)
+      window.removeEventListener('pointermove', onPointerMove, POINTER_MOVE_OPTS)
+      window.removeEventListener('pointerup', onPointerUp, POINTER_DOWN_OPTS)
+      window.removeEventListener('pointercancel', onPointerUp, POINTER_DOWN_OPTS)
+      window.removeEventListener('touchmove', onTouchMove, TOUCH_OPTS)
     }
     resetPull()
   })

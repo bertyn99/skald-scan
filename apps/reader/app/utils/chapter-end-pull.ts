@@ -1,6 +1,8 @@
 export const CHAPTER_END_PULL_THRESHOLD = 80
 export const CHAPTER_END_PULL_RESISTANCE = 0.45
 export const CHAPTER_END_PULL_DEADZONE = 8
+/** Android overscroll often sits a few pixels short of the true end. */
+export const CHAPTER_END_PULL_END_SLOP = 16
 
 export type ChapterEndPullAxis = 'x' | 'y'
 
@@ -29,7 +31,16 @@ export function isAtContentEnd(input: {
   client: number
   scrollSize: number
 }): boolean {
-  return input.scroll + input.client >= input.scrollSize - 2
+  return input.scroll + input.client >= input.scrollSize - CHAPTER_END_PULL_END_SLOP
+}
+
+export function shouldClaimChapterEndGesture(input: {
+  atEnd: boolean
+  forward: number
+  pulling: boolean
+}): boolean {
+  if (!input.atEnd && !input.pulling) return false
+  return input.forward > 0 || input.pulling
 }
 
 export function forwardPullDelta(input: {

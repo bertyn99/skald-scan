@@ -17,7 +17,8 @@ export function useReadingMode(
           overflowX: 'auto',
           overflowY: 'hidden',
           scrollSnapType: 'x mandatory',
-          overscrollBehavior: 'contain'
+          overscrollBehavior: 'contain',
+          touchAction: 'pan-x'
         }
       case ReadingMode.LtrPaged:
         return {
@@ -27,18 +28,21 @@ export function useReadingMode(
           overflowX: 'auto',
           overflowY: 'hidden',
           scrollSnapType: 'x mandatory',
-          overscrollBehavior: 'contain'
+          overscrollBehavior: 'contain',
+          touchAction: 'pan-x'
         }
       case ReadingMode.ContinuousVertical:
         return {
           overflowY: 'auto',
-          overscrollBehavior: 'contain'
+          overscrollBehavior: 'contain',
+          touchAction: 'pan-y'
         }
       case ReadingMode.PagedWebtoon:
         return {
           overflowY: 'auto',
           scrollSnapType: 'y proximity',
-          overscrollBehavior: 'contain'
+          overscrollBehavior: 'contain',
+          touchAction: 'pan-y'
         }
       default: {
         const _exhaustive: never = mode.value

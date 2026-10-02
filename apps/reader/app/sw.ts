@@ -9,6 +9,7 @@ declare const self: ServiceWorkerGlobalScope
 const STATIC_CACHE = 'skald-scan-static-v2'
 const IMAGE_CACHE = 'skald-scan-pages-v2'
 
+self.skipWaiting()
 precacheAndRoute(self.__WB_MANIFEST)
 cleanupOutdatedCaches()
 
@@ -23,7 +24,10 @@ registerRoute(
 )
 
 registerRoute(
-  ({ url, sameOrigin }) => sameOrigin && /\.(?:js|css|woff2?|ttf|png|jpg|jpeg|gif|svg|webp|ico)$/.test(url.pathname),
+  ({ url, sameOrigin }) =>
+    sameOrigin
+    && /\.(?:js|css|woff2?|ttf|png|jpg|jpeg|gif|svg|webp|ico)$/.test(url.pathname)
+    && !url.pathname.endsWith('/sw.js'),
   new CacheFirst({ cacheName: STATIC_CACHE })
 )
 

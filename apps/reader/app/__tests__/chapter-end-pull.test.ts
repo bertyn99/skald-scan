@@ -7,6 +7,7 @@ import {
   forwardPullDelta,
   isAtContentEnd,
   rubberBandPull,
+  shouldClaimChapterEndGesture,
   shouldCommitChapterEndPull
 } from '../utils/chapter-end-pull'
 
@@ -38,6 +39,19 @@ describe('isAtContentEnd', () => {
   it('is true when the viewport sits on the last pixel of the strip', () => {
     expect(isAtContentEnd({ scroll: 900, client: 100, scrollSize: 1000 })).toBe(true)
     expect(isAtContentEnd({ scroll: 800, client: 100, scrollSize: 1000 })).toBe(false)
+  })
+
+  it('treats a short Android overscroll shortfall as the end', () => {
+    expect(isAtContentEnd({ scroll: 884, client: 100, scrollSize: 1000 })).toBe(true)
+    expect(isAtContentEnd({ scroll: 883, client: 100, scrollSize: 1000 })).toBe(false)
+  })
+})
+
+describe('shouldClaimChapterEndGesture', () => {
+  it('claims the first extra pixel at the end so Android can preventDefault', () => {
+    expect(shouldClaimChapterEndGesture({ atEnd: true, forward: 1, pulling: false })).toBe(true)
+    expect(shouldClaimChapterEndGesture({ atEnd: false, forward: 40, pulling: false })).toBe(false)
+    expect(shouldClaimChapterEndGesture({ atEnd: false, forward: 40, pulling: true })).toBe(true)
   })
 })
 
