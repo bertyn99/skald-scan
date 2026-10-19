@@ -2,6 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import type { IngestBenchmarkPageResult } from '../server/utils/ingest-storage-benchmark'
+import type { IngestFullReferenceScore } from '../server/utils/ingest-storage-profile'
 
 const VISUAL_PROFILE_ORDER = [
   'original-only',
@@ -51,6 +52,7 @@ export async function writeIngestBenchmarkGallery(
           <figcaption>
             <strong>${escapeHtml(profile.label)}</strong>
             <span>${formatBytes(artifact.bytes.byteLength)}</span>
+            ${formatQuality(profile.quality)}
           </figcaption>
         </figure>`)
     }
@@ -78,13 +80,13 @@ export async function writeIngestBenchmarkGallery(
     .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1rem; }
     figure { margin: 0; background: #1c1c1c; border: 1px solid #333; border-radius: 8px; overflow: hidden; }
     img { display: block; width: 100%; height: 420px; object-fit: contain; background: #000; }
-    figcaption { display: flex; justify-content: space-between; gap: 0.75rem; padding: 0.6rem 0.75rem; font-size: 0.85rem; }
-    figcaption span { color: #9ad; white-space: nowrap; }
+    figcaption { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.6rem 0.75rem; font-size: 0.85rem; }
+    figcaption span { color: #9ad; }
   </style>
 </head>
 <body>
   <h1>Original vs WebP encodes</h1>
-  <p class="hint">Click any image for full resolution. Compare line art, screentones, and JPEG ringing — not just file size. Production ingest is q76 method 6.</p>
+  <p class="hint">Click any image for full resolution. Compare line art, screentones, and JPEG ringing — not just file size. Production ingest is q74 method 6.</p>
   ${pageBlocks.join('')}
 </body>
 </html>
@@ -102,6 +104,15 @@ function slug(value: string): string {
 function extensionForSuffix(suffix: string): string {
   const parts = suffix.split('.')
   return parts[parts.length - 1] ?? 'bin'
+}
+
+function formatQuality(quality: IngestFullReferenceScore | undefined): string {
+  if (!quality) {
+    return ''
+  }
+  const psnr = Number.isFinite(quality.psnr) ? `${quality.psnr.toFixed(1)} dB` : '∞ dB'
+  const ssimulacra = quality.ssimulacra2 == null ? '' : ` · SSIMULACRA2 ${quality.ssimulacra2.toFixed(1)}`
+  return `<span>SSIM ${quality.ssim.toFixed(4)} · PSNR ${psnr}${ssimulacra}</span>`
 }
 
 function formatBytes(bytes: number): string {

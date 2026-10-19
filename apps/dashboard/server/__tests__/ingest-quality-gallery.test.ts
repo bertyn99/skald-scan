@@ -60,6 +60,10 @@ describe.skipIf(!RUN_GALLERY)('ingest quality visual gallery', () => {
 
     expect(result.pages).toHaveLength(SOURCE_CHAPTERS.length * PAGE_LIMIT)
 
+    // Live-only: keep @skald-scan/ingest (jSquash WASM) out of the dashboard unit-test graph.
+    const { attachIngestBenchmarkQuality } = await import('../../build/ingest-benchmark-quality')
+    await attachIngestBenchmarkQuality(result.pages)
+
     const indexPath = await writeIngestBenchmarkGallery(
       result.pages,
       OUTPUT_DIR,
@@ -72,6 +76,7 @@ describe.skipIf(!RUN_GALLERY)('ingest quality visual gallery', () => {
       `Path: ${indexPath}`,
       `Pages: ${result.pages.length}`,
       'Profiles: original, q75 m6, q78 m6, q80 m6',
+      'Captions include SSIM / PSNR (and SSIMULACRA2 if the binary is on PATH).',
       '',
       'Serve locally:',
       '  cd apps/dashboard/.tmp/ingest-q75-q78-q80 && python3 -m http.server 8766',

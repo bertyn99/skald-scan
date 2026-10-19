@@ -13,8 +13,8 @@ function oneByOnePng(): ArrayBuffer {
 }
 
 describe('encodeJsquashNode', () => {
-  it('keeps ingest WebP q76 method 6', () => {
-    expect(INGEST_WEBP_QUALITY).toBe(76)
+  it('keeps ingest WebP q74 method 6', () => {
+    expect(INGEST_WEBP_QUALITY).toBe(74)
     expect(INGEST_WEBP_METHOD).toBe(6)
   })
 

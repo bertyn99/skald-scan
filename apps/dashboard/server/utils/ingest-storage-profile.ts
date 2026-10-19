@@ -34,11 +34,18 @@ export type IngestStorageArtifact = {
   r2Key?: string
 }
 
+export type IngestFullReferenceScore = {
+  psnr: number
+  ssim: number
+  ssimulacra2: number | null
+}
+
 export type IngestStorageProfileResult = {
   profileId: string
   label: string
   artifacts: IngestStorageArtifact[]
   totalBytes: number
+  quality?: IngestFullReferenceScore
 }
 
 function webpFullProfile(

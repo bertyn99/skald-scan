@@ -72,14 +72,32 @@ async function decodeRaster(bytes: ArrayBuffer, contentType: RasterType): Promis
   }
 }
 
-async function encodeWebpWithMethod(
+export type JsquashEncodeOptions = {
+  quality?: number
+  method?: number
+}
+
+async function encodeWebpWithSettings(
   image: RasterImage,
+  quality: number,
   method: number
 ): Promise<ArrayBuffer> {
   return encodeWebp(image, {
-    quality: INGEST_WEBP_QUALITY,
+    quality,
     method
   })
+}
+
+export async function decodeJsquashNode(
+  originalBytes: ArrayBuffer,
+  contentType: string
+): Promise<RasterImage> {
+  const resolved = sniffImageContentType(originalBytes)
+  if (!resolved) {
+    throw new Error(`Source page is not an image (${contentType || 'unknown'})`)
+  }
+  await ensureNodeJsquashInit()
+  return decodeRaster(originalBytes, resolved)
 }
 
 /**
@@ -91,31 +109,30 @@ export function warmNodeJsquash(): Promise<void> {
 }
 
 /**
- * Node / Coolify jSquash encode. Same q76 / method 6 as the Worker encoder.
+ * Node / Coolify jSquash encode. Same quality / method as the Worker encoder
+ * (INGEST_WEBP_QUALITY / INGEST_WEBP_METHOD).
  * WASM is compiled from disk (`jsquash-init-node.ts`), not `?module`.
  */
 export async function encodeJsquashNode(
   originalBytes: ArrayBuffer,
-  contentType: string
+  contentType: string,
+  options: JsquashEncodeOptions = {}
 ): Promise<EncodedIngestPage> {
-  const resolved = sniffImageContentType(originalBytes)
-  if (!resolved) {
-    throw new Error(`Source page is not an image (${contentType || 'unknown'})`)
-  }
+  const quality = options.quality ?? INGEST_WEBP_QUALITY
+  const method = options.method ?? INGEST_WEBP_METHOD
 
   try {
-    await ensureNodeJsquashInit()
-    const image = await decodeRaster(originalBytes, resolved)
+    const image = await decodeJsquashNode(originalBytes, contentType)
     try {
-      const encoded = await encodeWebpWithMethod(image, INGEST_WEBP_METHOD)
+      const encoded = await encodeWebpWithSettings(image, quality, method)
       return { bytes: encoded, contentType: 'image/webp' }
     } catch (error) {
-      if (!isRecoverableCodecError(error) || INGEST_WEBP_METHOD <= 4) {
+      if (!isRecoverableCodecError(error) || method <= 4) {
         throw error
       }
       resetNodeJsquashInit()
       await ensureNodeJsquashInit()
-      const encoded = await encodeWebpWithMethod(image, 4)
+      const encoded = await encodeWebpWithSettings(image, quality, 4)
       return { bytes: encoded, contentType: 'image/webp' }
     }
   } catch (error) {

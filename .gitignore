@@ -37,4 +37,5 @@ logs
 **/bertyn
 packages/tmp/
 .tmp/
+packages/ingest/tools/ssimulacra2/target/
 

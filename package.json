@@ -14,7 +14,8 @@
     "deploy": "NODE_OPTIONS='--max-old-space-size=8192' alchemy deploy alchemy.run.ts --stage ${STAGE:-prod}",
     "deploy:github": "alchemy deploy infra/stacks/github.ts --stage prod --profile ${ALCHEMY_PROFILE_ADMIN:-admin}",
     "destroy": "alchemy destroy alchemy.run.ts --stage ${STAGE:-prod}",
-    "ingest:quality-gallery": "pnpm --filter dashboard ingest:quality-gallery"
+    "ingest:quality-gallery": "pnpm --filter dashboard ingest:quality-gallery",
+    "ingest:quality-eval": "pnpm --filter @skald-scan/ingest eval:quality"
   },
   "devDependencies": {
     "@alchemy.run/cloudflare-frameworks": "2.0.0-beta.72",

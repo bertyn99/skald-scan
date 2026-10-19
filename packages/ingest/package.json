@@ -10,6 +10,7 @@
     "./storage": "./src/utils/storage.ts",
     "./encode-jsquash": "./src/encode-jsquash.ts",
     "./encode-node": "./src/encode-jsquash-node.ts",
+    "./quality-eval": "./src/quality-eval/index.ts",
     "./d1-http": "./src/d1-http-proxy.ts"
   },
   "scripts": {
@@ -17,7 +18,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "lint": "oxlint ."
+    "lint": "oxlint .",
+    "eval:quality": "tsx src/quality-eval/cli.ts"
   },
   "dependencies": {
     "@jsquash/jpeg": "^1.6.0",
@@ -35,6 +37,7 @@
   "devDependencies": {
     "@types/node": "^22.19.0",
     "oxlint": "^1.78.0",
+    "tsx": "^4.21.0",
     "typescript": "^5.8.3",
     "vitest": "3.2.4"
   }

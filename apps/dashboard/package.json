@@ -41,6 +41,7 @@
     "@alchemy.run/cloudflare-frameworks": "2.0.0-beta.72",
     "@effect/platform-node": "4.0.0-beta.107",
     "@nuxt/eslint": "^1.16.0",
+    "@skald-scan/ingest": "workspace:*",
     "alchemy": "2.0.0-beta.72",
     "effect": "4.0.0-beta.107",
     "miniflare": "^4.20260616.0",
