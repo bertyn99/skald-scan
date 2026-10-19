@@ -363,7 +363,7 @@ export class FlameComicsSource implements MangaSource {
         coverUrl,
         status: mapFlameStatus(series.status),
         tags: [],
-        chapterCount: series.chapter_count ?? null
+        chapterCount: series.chapter_count == null ? null : Number(series.chapter_count)
       })
     }
 
