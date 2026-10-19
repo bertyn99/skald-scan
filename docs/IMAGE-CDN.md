@@ -13,7 +13,7 @@ Cloudflare has three related ideas:
 | **Zone CDN** | Cache in front of a **zone origin** (nginx, R2 custom domain, etc.). Configured in the dashboard under **Caching → Cache Rules** for that hostname. | **No** for Worker-generated responses. Zone rules do not drive [Workers Caching](https://developers.cloudflare.com/workers/cache/) the way they drive a normal origin. |
 | **Workers Caching** (optional `cache.enabled` in Wrangler) | Automatic edge cache of **GET** responses from your Worker based on `Cache-Control`. Separate from zone rules. | **Not configured in IaC today** — behavior follows platform defaults. |
 | **Cache API** (`caches.default`) | **Explicit** `match` / `put` in Worker code. Per data center (no tiered cache). Every request still enters the Worker, but a hit skips R2 + jSquash. | **Yes** — `media-cdn-edge-cache.ts` for public page/cover GETs. |
-| **R2 page objects** | Durable ingest (`pages/N.webp` at q76). Width files are not stored. | **Yes** — origin for full-res. |
+| **R2 page objects** | Durable ingest (`pages/N.webp` at q74). Width files are not stored. | **Yes** — origin for full-res. |
 | **KV `CACHE`** | JSON / counters. | Rate limits + catalog list only — **not** image bytes. |
 
 **Simple mental model:** Zone CDN = “cache in front of my origin server.” Your origin for pages is **Worker + R2**, so you cache **inside the Worker** (Cache API + R2 keys), not via a zone rule on `*.workers.dev` alone.
@@ -41,7 +41,7 @@ Reader routes (`/api/pages/...`) **always proxy** to the dashboard and forward o
 1. **Cache API** (`caches.default`) — `match` on full URL (path + `w`/`q`/`f`/`fit`). Response header `X-Skald-Edge-Cache: HIT|MISS`.
 2. Try R2 variant (`…_800w.webp`, or `…_800w_q90.webp` when `q ≠ 80`).
 3. On miss: rate-limit check → decode stored page → Sharp-style `resize` + `webp` via jSquash → `put` edge cache → respond. Transformed widths are **not** written back to R2.
-4. Ingest stores one full-res WebP (`q=76`, libwebp `method=6`). Widths `400` / `800` / `1200` are generated on demand and served from the Worker + edge cache only.
+4. Ingest stores one full-res WebP (`q=74`, libwebp `method=6`). Widths `400` / `800` / `1200` are generated on demand and served from the Worker + edge cache only.
 
 **Admin** `GET /api/storage/preview` skips the Cache API (`edgeCache: false`) because it is authenticated and arbitrary keys.
 
@@ -100,6 +100,6 @@ With the **Standard** image-quality preset, the reader adds `q=70` when Save-Dat
 | `server/utils/media-cdn-edge-cache.ts` | Workers Cache API `match` / `put` for public media GETs |
 | `server/utils/media-cdn-rate-limit.ts` | Per-IP transform budget (CACHE KV) |
 
-Ingest (`download-pages`, `extract-zip`) uses `storeIngestedPage` to write a single full-res WebP (`q=76`, libwebp `method=6`). Width variants are not stored. Reader `?w=` is encoded on demand and is not written back to R2.
+Ingest (`download-pages`, `extract-zip`) uses `storeIngestedPage` to write a single full-res WebP (`q=74`, libwebp `method=6`). Width variants are not stored. Reader `?w=` is encoded on demand and is not written back to R2.
 
 Upstream page downloads use `fetchSourcePageImage` / `coverFetchHeaders` in `server/utils/cover.ts` — CDNs like MangaPill’s (`cdn.readdetectiveconan.com`) require a site Referer (`https://mangapill.com/`) or they return HTTP 403.

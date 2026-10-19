@@ -181,8 +181,8 @@ describe('snapMediaQuality', () => {
 })
 
 describe('ingest WebP encode', () => {
-  it('stores pages at q76 method 6, separate from reader CDN default q80', () => {
-    expect(INGEST_WEBP_QUALITY).toBe(76)
+  it('stores pages at q74 method 6, separate from reader CDN default q80', () => {
+    expect(INGEST_WEBP_QUALITY).toBe(74)
     expect(INGEST_WEBP_METHOD).toBe(6)
     expect(DEFAULT_QUALITY).toBe(80)
     expect(INGEST_WEBP_QUALITY).not.toBe(DEFAULT_QUALITY)

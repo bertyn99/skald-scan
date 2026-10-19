@@ -209,7 +209,7 @@ export type StoredPageImage = {
 }
 
 /**
- * Encode one page to full-res WebP (q76, method 6) and put that object in R2.
+ * Encode one page to full-res WebP (INGEST_WEBP_QUALITY, method 6) and put that object in R2.
  * Width variants are not written — reader `?w=` encodes on demand.
  * Leftover `_400w` / `_800w` keys from older ingest are deleted.
  */

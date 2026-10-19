@@ -17,8 +17,10 @@ export type MediaAllowedFit = (typeof MEDIA_ALLOWED_FITS)[number]
 
 export const DEFAULT_QUALITY: MediaAllowedQuality = 80
 
-/** Full-res page ingest encode (R2 original). Reader `?q=` is a separate on-demand transform. */
-export const INGEST_WEBP_QUALITY = 76
+/** Full-res page ingest encode (R2 original). Reader `?q=` is a separate on-demand transform.
+ *  q74 chosen via the ingest quality eval (packages/ingest quality-eval): same perceptual
+ *  band as q76 for ~6% fewer bytes; see `.tmp/ingest-quality-eval` reports. */
+export const INGEST_WEBP_QUALITY = 74
 export const INGEST_WEBP_METHOD = 6
 
 export const MEDIA_QUALITY_WIDTHS: Record<ImageQuality, MediaAllowedWidth> = {
