@@ -3,13 +3,10 @@ import type {
   HomeSection,
   HomepageSection,
   HomepageSectionItem,
-  MangaListItem
-} from '@skald-scan/shared'
-import {
-  DEFAULT_HOMEPAGE_SECTIONS,
-  HomepageSectionType,
+  MangaListItem,
   MangaStatus
 } from '@skald-scan/shared'
+import { DEFAULT_HOMEPAGE_SECTIONS, HomepageSectionType } from '@skald-scan/shared'
 
 import {
   getMangaCreditsRow,
