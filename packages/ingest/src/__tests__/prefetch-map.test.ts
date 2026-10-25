@@ -34,4 +34,30 @@ describe('prefetchMap', () => {
     }
     expect(out).toEqual([3, 1, 2])
   })
+
+  it('does not leak unhandled rejections when a prefetch fails', async () => {
+    const leaked: unknown[] = []
+    const onUnhandled = (reason: unknown) => {
+      leaked.push(reason)
+    }
+    process.on('unhandledRejection', onUnhandled)
+
+    try {
+      const gen = prefetchMap([1, 2, 3], async (n) => {
+        await new Promise(resolve => setTimeout(resolve, n === 1 ? 5 : 25))
+        throw new Error(`page ${n} failed`)
+      }, 3)
+
+      await expect(async () => {
+        for await (const _value of gen) {
+          // consume until the first page throws
+        }
+      }).rejects.toThrow('page 1 failed')
+
+      await new Promise(resolve => setTimeout(resolve, 40))
+      expect(leaked).toEqual([])
+    } finally {
+      process.off('unhandledRejection', onUnhandled)
+    }
+  })
 })

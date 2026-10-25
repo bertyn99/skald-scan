@@ -37,6 +37,13 @@ describe('cover utils', () => {
     expect(headers.Referer).toBe('https://cdn.example.com/')
   })
 
+  it('uses comick.art Referer for ComicK CDN cover thumbnails', () => {
+    const headers = coverFetchHeaders(
+      'https://cdn1.comicknew.pictures/ascendance-of-a-bookworm-part-4-official/covers/ec809bee.webp'
+    )
+    expect(headers.Referer).toBe('https://comick.art/')
+  })
+
   it('builds Cloudflare edge cache options for preview and library fetches', () => {
     const preview = buildExternalCoverFetchInit('https://cdn.example.com/cover.jpg', 'preview')
     expect(preview.cf).toMatchObject({

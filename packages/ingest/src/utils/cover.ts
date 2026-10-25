@@ -1,5 +1,5 @@
 import { coverPath } from '@skald-scan/shared'
-import { assetHeaders } from '@skald-scan/sources'
+import { assetHeaders, resolveIngestSourceHopFetch } from '@skald-scan/sources'
 
 import { mediaCachePolicy } from './media-cache-policy.ts'
 import {
@@ -49,6 +49,7 @@ export async function fetchSourcePageImage(
   url: string,
   options?: {
     beforeAssert?: (status: number, headers: Headers) => Promise<void>
+    sourceId?: string
   }
 ): Promise<{
   buffer: ArrayBuffer
@@ -59,7 +60,8 @@ export async function fetchSourcePageImage(
   }
 
   const asset = await getSources().fetchAsset(url, {
-    onResponse: options?.beforeAssert
+    onResponse: options?.beforeAssert,
+    sourceId: options?.sourceId
   })
 
   return {
@@ -68,8 +70,8 @@ export async function fetchSourcePageImage(
   }
 }
 
-export function coverFetchHeaders(coverUrl: string): Record<string, string> {
-  return assetHeaders(coverUrl)
+export function coverFetchHeaders(coverUrl: string, sourceId?: string): Record<string, string> {
+  return assetHeaders(coverUrl, { sourceId })
 }
 
 export const EXTERNAL_COVER_PREVIEW_CACHE_CONTROL
@@ -147,7 +149,8 @@ export async function fetchExternalCover(
   coverUrl: string,
   purpose: ExternalCoverFetchPurpose = 'library'
 ): Promise<Response> {
-  return fetch(coverUrl, buildExternalCoverFetchInit(coverUrl, purpose))
+  const fetchFn = resolveIngestSourceHopFetch() ?? globalThis.fetch
+  return fetchFn(coverUrl, buildExternalCoverFetchInit(coverUrl, purpose))
 }
 
 export async function mirrorCoverToR2(

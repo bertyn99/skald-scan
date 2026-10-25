@@ -20,24 +20,33 @@ export async function* prefetchMap<T, U>(
     if (next.done) {
       return false
     }
-    inFlight.push(fn(next.value))
+    const task = fn(next.value)
+    // A later page can reject while we are throwing on an earlier one.
+    // Attach a handler now so Node does not treat that as unhandledRejection
+    // (two of those abort Coolify ingest: "second error, exiting").
+    void task.then(() => undefined, () => undefined)
+    inFlight.push(task)
     return true
   }
 
-  while (inFlight.length < concurrency) {
-    if (!(await enqueue())) {
-      break
+  try {
+    while (inFlight.length < concurrency) {
+      if (!(await enqueue())) {
+        break
+      }
     }
-  }
 
-  while (inFlight.length > 0) {
-    const current = inFlight.shift()
-    if (!current) {
-      break
+    while (inFlight.length > 0) {
+      const current = inFlight.shift()
+      if (!current) {
+        break
+      }
+      const value = await current
+      await enqueue()
+      yield value
     }
-    const value = await current
-    await enqueue()
-    yield value
+  } finally {
+    await Promise.allSettled(inFlight)
   }
 }
 

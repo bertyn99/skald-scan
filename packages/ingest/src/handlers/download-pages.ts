@@ -231,6 +231,7 @@ export async function handleDownloadPages(
       sourceId: message.sourceId,
       pages: pagesData,
       fetchPage: async (url) => fetchSourcePageImage(url, {
+        sourceId: message.sourceId,
         beforeAssert: async (status, headers) => {
           await handleSourceRateLimitResponse(
             message.sourceId,

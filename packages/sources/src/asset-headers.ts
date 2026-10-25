@@ -17,6 +17,14 @@ const SCRAPER_CDN_HOST_FRAGMENTS = [
   'mangapill'
 ] as const
 
+/** ComicK HTML origin. Page CDNs on comicknew.pictures hotlink-check this Referer. */
+const COMICK_ASSET_REFERER = 'https://comick.art/'
+const COMICK_CDN_HOSTS = ['comicknew.pictures'] as const
+
+export type AssetHeadersOptions = {
+  sourceId?: string
+}
+
 function usesBrowserUserAgent(hostname: string): boolean {
   return hostnameUsesSocksProxy(hostname, DEFAULT_SOCKS_PROXY_HOSTS)
     || SCRAPER_CDN_HOST_FRAGMENTS.some(fragment => hostname.includes(fragment))
@@ -39,8 +47,23 @@ function weebCentralPageCdnReferer(url: URL): string {
   return 'https://weebcentral.com/'
 }
 
+function isComickCdnHost(hostname: string): boolean {
+  return hostnameUsesSocksProxy(hostname, COMICK_CDN_HOSTS)
+}
+
+/**
+ * ComicK listed pages/covers share WeebCentral's comicknew.pictures CDN but
+ * require `comick.art` as Referer. Covers (`/covers/`) are ComicK-only.
+ */
+function shouldUseComickReferer(hostname: string, url: URL, sourceId?: string): boolean {
+  if (!isComickCdnHost(hostname)) {
+    return false
+  }
+  return sourceId === 'comick' || url.pathname.includes('/covers/')
+}
+
 /** Origin Referer / UA headers for cover and Page image fetches. */
-export function assetHeaders(url: string): Record<string, string> {
+export function assetHeaders(url: string, options?: AssetHeadersOptions): Record<string, string> {
   const headers: Record<string, string> = {
     Accept: 'image/*,*/*;q=0.8',
     'User-Agent': SKALD_USER_AGENT
@@ -61,6 +84,8 @@ export function assetHeaders(url: string): Record<string, string> {
       headers.Referer = 'https://mangakakalot.com/'
     } else if (host.includes('mangareader')) {
       headers.Referer = 'https://mangareader.to/'
+    } else if (shouldUseComickReferer(host, parsed, options?.sourceId)) {
+      headers.Referer = COMICK_ASSET_REFERER
     } else if (hostnameUsesSocksProxy(host, ['weebcentral.com', ...WEEBCENTRAL_PAGE_CDN_HOSTS])) {
       headers.Referer = hostnameUsesSocksProxy(host, WEEBCENTRAL_PAGE_CDN_HOSTS)
         ? weebCentralPageCdnReferer(parsed)

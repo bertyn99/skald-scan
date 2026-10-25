@@ -112,12 +112,13 @@ export interface Sources {
   listing(ref: SourceListingRef): ListingHandle
   pages(sourceId: string, chapterId: string): Promise<SourceChapterPage[]>
   fallback(input: FallbackInput): Promise<DiscoverFallbackResult>
-  assetHeaders(url: string): Record<string, string>
+  assetHeaders(url: string, options?: { sourceId?: string }): Record<string, string>
   fetchAsset(
     url: string,
     opts?: {
       onResponse?: (status: number, headers: Headers) => Promise<void>
       maxBytes?: number
+      sourceId?: string
     }
   ): Promise<FetchAssetResult>
   describe(sourceId: string): SourceDescriptor
@@ -419,8 +420,8 @@ class SourcesImpl implements Sources {
     )
   }
 
-  assetHeaders(url: string): Record<string, string> {
-    return assetHeaders(url)
+  assetHeaders(url: string, options?: { sourceId?: string }): Record<string, string> {
+    return assetHeaders(url, options)
   }
 
   async fetchAsset(
@@ -428,11 +429,12 @@ class SourcesImpl implements Sources {
     opts?: {
       onResponse?: (status: number, headers: Headers) => Promise<void>
       maxBytes?: number
+      sourceId?: string
     }
   ): Promise<FetchAssetResult> {
     const maxBytes = opts?.maxBytes ?? DEFAULT_FETCH_ASSET_MAX_BYTES
     const response = await this.pageHttp.request(url, {
-      headers: assetHeaders(url)
+      headers: assetHeaders(url, { sourceId: opts?.sourceId })
     })
     await opts?.onResponse?.(response.status, response.headers)
     assertStatus(response.status, 'Source page', url)

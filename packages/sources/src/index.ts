@@ -22,6 +22,7 @@ export type { SourceKind } from './registry'
 export type { EnrichedSearchResult } from './import-search'
 export type { MangaSource } from './interface'
 export { assetHeaders } from './asset-headers'
+export type { AssetHeadersOptions } from './asset-headers'
 export {
   DEFAULT_SOCKS_PROXY_HOSTS,
   WEEBCENTRAL_PAGE_CDN_HOSTS,

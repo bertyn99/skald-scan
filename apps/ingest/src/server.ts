@@ -12,6 +12,10 @@ import { createIngestRuntime } from './runtime.ts'
 
 loadMonorepoEnv()
 
+process.on('unhandledRejection', (reason) => {
+  console.error('[ingest] unhandledRejection', reason)
+})
+
 let socksFetch: typeof fetch | undefined
 try {
   socksFetch = resolveFetchFromEnv()
