@@ -67,6 +67,54 @@ describe('createMangaOps', () => {
     ])
   })
 
+  it('splits selected chapter ids into batches of 50', async () => {
+    const request = vi.fn().mockResolvedValue({
+      queued: 50,
+      admitted: 10,
+      chapters: [],
+      skipped: []
+    })
+    const { ops } = createOps(request)
+    const chapterIds = Array.from({ length: 51 }, (_, i) => `ch-${i + 1}`)
+
+    const result = await ops.syncRange('m1', { sourceId: 'mangapill', chapterIds })
+
+    expect(request).toHaveBeenCalledTimes(2)
+    expect(request.mock.calls[0]?.[1]).toEqual({
+      method: 'POST',
+      body: { sourceId: 'mangapill', chapterIds: chapterIds.slice(0, 50) }
+    })
+    expect(request.mock.calls[1]?.[1]).toEqual({
+      method: 'POST',
+      body: { sourceId: 'mangapill', chapterIds: ['ch-51'] }
+    })
+    expect(result.queued).toBe(100)
+    expect(result.admitted).toBe(20)
+  })
+
+  it('splits a numeric From/To range into chapter-number windows of 50', async () => {
+    const request = vi.fn().mockResolvedValue({
+      queued: 1,
+      admitted: 1,
+      chapters: [],
+      skipped: []
+    })
+    const { ops } = createOps(request)
+
+    await ops.syncRange('m1', {
+      sourceId: 'mangapill',
+      fromChapter: 1,
+      toChapter: 120,
+      language: 'en'
+    })
+
+    expect(request.mock.calls.map(call => call[1]?.body)).toEqual([
+      { sourceId: 'mangapill', fromChapter: 1, toChapter: 50, language: 'en' },
+      { sourceId: 'mangapill', fromChapter: 51, toChapter: 100, language: 'en' },
+      { sourceId: 'mangapill', fromChapter: 101, toChapter: 120, language: 'en' }
+    ])
+  })
+
   it('polls Fallback until the Job settles', async () => {
     const request = vi.fn()
       .mockResolvedValueOnce({ jobId: 'fb-1' })

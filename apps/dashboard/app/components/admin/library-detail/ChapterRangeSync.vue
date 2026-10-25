@@ -5,7 +5,9 @@
         Chapter Range Sync
       </h2>
       <p class="text-sm text-muted mt-0.5">
-        Re-download chapters from a specific source. Useful when a source has better quality or missing pages.
+        Re-download chapters from a specific source. Ranges larger than
+        {{ SYNC_RANGE_MAX_CHAPTERS }} queue in batches; the Download wave still
+        caps how many run at once.
       </p>
     </div>
 
@@ -80,6 +82,8 @@
 </template>
 
 <script setup lang="ts">
+import { SYNC_RANGE_MAX_CHAPTERS } from '~/utils/sync-range-chunks'
+
 const props = defineProps<{
   mangaId: string
   mangaTitle?: string
@@ -108,6 +112,12 @@ watch(() => languageOptions.value, (opts) => {
     rangeLanguage.value = opts[0].value
   }
 }, { immediate: true })
+
+watch(() => props.sourceOptions, (opts) => {
+  if (!rangeSourceId.value && opts[0]) {
+    rangeSourceId.value = opts[0].value
+  }
+}, { immediate: true, deep: true })
 
 async function syncRange() {
   if (!rangeSourceId.value || rangeFromChapter.value > rangeToChapter.value) return

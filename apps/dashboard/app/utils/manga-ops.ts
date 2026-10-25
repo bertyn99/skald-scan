@@ -1,3 +1,7 @@
+import { chunkArray, numericRangeWindows, SYNC_RANGE_MAX_CHAPTERS } from './sync-range-chunks'
+
+export { SYNC_RANGE_MAX_CHAPTERS }
+
 export const FALLBACK_POLL_INTERVAL_MS = 2000
 export const IMPORT_POLL_INTERVAL_MS = 2000
 export const IMPORT_POLL_MAX_ATTEMPTS = 120
@@ -116,6 +120,47 @@ function defaultSleep(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms))
 }
 
+function emptySyncRangeResult(): SyncRangeResult {
+  return { queued: 0, admitted: 0, chapters: [], skipped: [] }
+}
+
+function mergeSyncRangeResults(parts: readonly SyncRangeResult[]): SyncRangeResult {
+  if (parts.length === 0) {
+    return emptySyncRangeResult()
+  }
+  if (parts.length === 1) {
+    return parts[0] ?? emptySyncRangeResult()
+  }
+  return {
+    queued: parts.reduce((sum, part) => sum + part.queued, 0),
+    admitted: parts.reduce((sum, part) => sum + part.admitted, 0),
+    chapters: parts.flatMap(part => part.chapters),
+    skipped: parts.flatMap(part => part.skipped)
+  }
+}
+
+function syncRangeBatches(input: SyncRangeInput): SyncRangeInput[] {
+  if ('chapterIds' in input) {
+    return chunkArray(input.chapterIds).map(chapterIds => ({
+      sourceId: input.sourceId,
+      chapterIds,
+      ...(input.language ? { language: input.language } : {})
+    }))
+  }
+
+  const span = input.toChapter - input.fromChapter + 1
+  if (span <= SYNC_RANGE_MAX_CHAPTERS) {
+    return [input]
+  }
+
+  return numericRangeWindows(input.fromChapter, input.toChapter).map(window => ({
+    sourceId: input.sourceId,
+    fromChapter: window.fromChapter,
+    toChapter: window.toChapter,
+    ...(input.language ? { language: input.language } : {})
+  }))
+}
+
 function fallbackInFlight(status: FallbackJobStatus): boolean {
   switch (status) {
     case 'queued':
@@ -203,11 +248,16 @@ export function createMangaOps(transport: MangaOpsTransport) {
       )
     },
 
-    syncRange(mangaId: string, input: SyncRangeInput) {
-      return transport.request<SyncRangeResult>(`/api/manga/${mangaId}/sync-range`, {
-        method: 'POST',
-        body: input
-      })
+    async syncRange(mangaId: string, input: SyncRangeInput): Promise<SyncRangeResult> {
+      const batches = syncRangeBatches(input)
+      const parts: SyncRangeResult[] = []
+      for (const body of batches) {
+        parts.push(await transport.request<SyncRangeResult>(`/api/manga/${mangaId}/sync-range`, {
+          method: 'POST',
+          body
+        }))
+      }
+      return mergeSyncRangeResults(parts)
     },
 
     getChapterProgress(mangaId: string, chapterIds: string[]) {

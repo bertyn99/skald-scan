@@ -111,6 +111,9 @@ export const recomputePopularityBodySchema = z.object({
   mangaIds: z.array(z.string().min(1)).optional()
 })
 
+/** Per HTTP request. The admin UI batches larger jobs (One Piece-scale redownloads). */
+export const SYNC_RANGE_MAX_CHAPTERS = 50
+
 export const syncRangeBodySchema = z.object({
   sourceId: requiredString('sourceId is required'),
   fromChapter: z.number().finite().optional(),
@@ -124,12 +127,18 @@ export const syncRangeBodySchema = z.object({
   const hasIds = selectedIds.length > 0
   const hasNumbers = selectedNumbers.length > 0
 
-  if (hasIds && selectedIds.length > 50) {
-    ctx.addIssue({ code: 'custom', message: 'Too many chapters: max 50 per sync' })
+  if (hasIds && selectedIds.length > SYNC_RANGE_MAX_CHAPTERS) {
+    ctx.addIssue({
+      code: 'custom',
+      message: `Too many chapters: max ${SYNC_RANGE_MAX_CHAPTERS} per sync`
+    })
     return
   }
-  if (hasNumbers && selectedNumbers.length > 50) {
-    ctx.addIssue({ code: 'custom', message: 'Too many chapters: max 50 per sync' })
+  if (hasNumbers && selectedNumbers.length > SYNC_RANGE_MAX_CHAPTERS) {
+    ctx.addIssue({
+      code: 'custom',
+      message: `Too many chapters: max ${SYNC_RANGE_MAX_CHAPTERS} per sync`
+    })
     return
   }
   if (hasIds || hasNumbers) {

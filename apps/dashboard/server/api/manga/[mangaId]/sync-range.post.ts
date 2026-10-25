@@ -32,7 +32,7 @@ import { logger } from '../../../utils/logger'
 import { chapterSlotKey, decideChapterSlot } from '../../../utils/chapter-slot'
 import { selectPreferredSourceChaptersBySlot } from '../../../utils/chapter-dedupe'
 import { admitDownloadWave } from '../../../utils/download-wave'
-import { syncRangeBodySchema } from '../../../schemas/body'
+import { SYNC_RANGE_MAX_CHAPTERS, syncRangeBodySchema } from '../../../schemas/body'
 
 type ExistingChapter = ExistingChapterRow
 
@@ -217,8 +217,11 @@ export default defineEventHandler(async (event) => {
       : existingChapters
 
     if (canSkipRemoteListing(localRows, sourceId)) {
-      if (localRows.length > 50) {
-        throw createError({ statusCode: 400, statusMessage: 'Range too large: max 50 chapters per sync' })
+      if (localRows.length > SYNC_RANGE_MAX_CHAPTERS) {
+        throw createError({
+          statusCode: 400,
+          statusMessage: `Range too large: max ${SYNC_RANGE_MAX_CHAPTERS} chapters per sync`
+        })
       }
       for (const row of localRows) {
         workItems.push({ existing: row, sourceChapter: sourceChapterFromExisting(row) })
@@ -233,8 +236,11 @@ export default defineEventHandler(async (event) => {
         })
       )
 
-      if (rangeChapters.length > 50) {
-        throw createError({ statusCode: 400, statusMessage: 'Range too large: max 50 chapters per sync' })
+      if (rangeChapters.length > SYNC_RANGE_MAX_CHAPTERS) {
+        throw createError({
+          statusCode: 400,
+          statusMessage: `Range too large: max ${SYNC_RANGE_MAX_CHAPTERS} chapters per sync`
+        })
       }
 
       const existingByKey = existingBySlot(existingChapters)

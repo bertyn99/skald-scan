@@ -188,7 +188,9 @@
                   {{ selectedChapterCount }} chapter{{ selectedChapterCount === 1 ? '' : 's' }} selected
                 </p>
                 <p class="text-xs text-muted">
-                  Re-download only the checked rows from a linked source (max 50).
+                  Re-download the checked rows from a linked source. Large selections
+                  queue in batches of {{ SYNC_RANGE_MAX_CHAPTERS }}; the Download wave
+                  still runs a few chapters at a time.
                 </p>
               </div>
               <div class="flex flex-col sm:flex-row gap-2 sm:items-end shrink-0">
@@ -211,7 +213,7 @@
                     color="primary"
                     :label="`Sync selected (${selectedChapterCount})`"
                     :loading="selectedSyncing"
-                    :disabled="!selectedSyncSourceId || selectedChapterCount > 50"
+                    :disabled="!selectedSyncSourceId"
                     @click="syncSelectedChapters"
                   />
                   <UButton
@@ -269,6 +271,7 @@ import type {
 } from '@skald-scan/shared'
 import type { SourceRow } from '~/components/admin/library-detail/SourceManagement.vue'
 import { languageLabel } from '~/utils/language-labels'
+import { SYNC_RANGE_MAX_CHAPTERS } from '~/utils/sync-range-chunks'
 
 definePageMeta({ layout: 'admin', auth: { user: { role: 'admin' } } })
 
@@ -441,14 +444,6 @@ async function pruneDuplicateChapters() {
 
 async function syncSelectedChapters() {
   if (!selectedSyncSourceId.value || selectedChapterIds.value.length === 0) return
-  if (selectedChapterIds.value.length > 50) {
-    toast.add({
-      title: 'Too many chapters',
-      description: 'Select at most 50 chapters per sync.',
-      color: 'error'
-    })
-    return
-  }
 
   selectedSyncing.value = true
   try {
