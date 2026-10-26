@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { MangaStatus } from '../constants'
 import {
+  DEFAULT_SEARCH_LIMIT,
   discoverFallbackCandidates,
   expandSearchQueries
 } from '../fallback-discovery'
@@ -38,12 +39,16 @@ function mangaFromHit(result: SourceSearchResult): SourceManga {
 }
 
 describe('expandSearchQueries', () => {
-  it('prefers canonical original title then display title, unique case-insensitively', () => {
-    expect(expandSearchQueries('Solo Leveling', '나 혼자만 레벨업')).toEqual([
-      '나 혼자만 레벨업',
-      'Solo Leveling'
+  it('prefers the display title, then a part-stripped core title, then original', () => {
+    expect(expandSearchQueries(
+      'Ascendance of a Bookworm: Part 4 (Official)',
+      '本好きの下剋上'
+    )).toEqual([
+      'Ascendance of a Bookworm: Part 4 (Official)',
+      'Ascendance of a Bookworm',
+      '本好きの下剋上'
     ])
-    expect(expandSearchQueries('Solo Leveling', 'solo leveling')).toEqual(['solo leveling'])
+    expect(expandSearchQueries('Solo Leveling', 'solo leveling')).toEqual(['Solo Leveling'])
   })
 })
 
@@ -178,5 +183,45 @@ describe('discoverFallbackCandidates', () => {
       chapterCount: 142
     })
     expect(getMangaChapters).toHaveBeenCalledWith('mangahere', 'near-match')
+  })
+
+  it('finds the matching Part listing past the old top-5 window and drops the Novel', async () => {
+    const localPart = buildLocalInventory({
+      title: 'Ascendance of a Bookworm: Part 4 (Official)',
+      description: 'Rozemyne has awoken from her two-year slumber.'
+    })
+
+    const hits = [
+      hit({ id: 'part-1', title: 'Ascendance of a Bookworm: Part 1' }),
+      hit({ id: 'part-2', title: 'Ascendance of a Bookworm: Part 2' }),
+      hit({ id: 'part-3', title: 'Ascendance of a Bookworm: Part 3' }),
+      hit({ id: 'novel', title: 'Ascendance of a Bookworm (Novel)' }),
+      hit({ id: 'fanbook', title: 'Ascendance of a Bookworm Fanbook 1' }),
+      hit({ id: 'part-4', title: 'Ascendance of a Bookworm: Part 4' })
+    ]
+
+    const result = await discoverFallbackCandidates(
+      {
+        local: localPart,
+        searchQueries: ['Ascendance of a Bookworm: Part 4 (Official)'],
+        existingSourceIds: ['comick']
+      },
+      {
+        searchManga: async (_query, options) => [{
+          sourceId: 'weebcentral',
+          sourceName: 'WeebCentral',
+          durationMs: 1,
+          data: hits.slice(0, options.limit ?? DEFAULT_SEARCH_LIMIT)
+        }],
+        getManga: vi.fn(),
+        isFullSource: () => true
+      }
+    )
+
+    expect(DEFAULT_SEARCH_LIMIT).toBeGreaterThanOrEqual(hits.length)
+    expect(result.high.map(row => row.payload.sourceMangaId)).toEqual(['part-4'])
+    expect(result.mid.map(row => row.sourceMangaId)).not.toContain('novel')
+    expect(result.mid.map(row => row.sourceMangaId)).not.toContain('fanbook')
+    expect(result.mid.map(row => row.sourceMangaId)).not.toContain('part-1')
   })
 })

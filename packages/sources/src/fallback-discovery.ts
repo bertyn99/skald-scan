@@ -2,6 +2,7 @@ import type { MangaSource } from './interface'
 import {
   candidateFromSearch,
   collectDescriptionTexts,
+  coreSearchTitle,
   pickDisplayDescription,
   scoreFallbackCandidate,
   toCandidatePayload,
@@ -25,7 +26,8 @@ import type { SourceManga, SourceSearchOptions, SourceSearchResult } from './typ
 
 export const DEFAULT_MAX_AUTO_LINKS = 3
 export const DEFAULT_MAX_SEARCH_QUERIES = 3
-export const DEFAULT_SEARCH_LIMIT = 5
+/** Match Import search breadth so franchise Part listings are not cut off. */
+export const DEFAULT_SEARCH_LIMIT = 20
 export const DEFAULT_ENRICH_TOP_N = 10
 export const DEFAULT_ENRICH_CONCURRENCY = 4
 export const DEFAULT_DETAIL_TIMEOUT_MS = 8_000
@@ -102,8 +104,9 @@ export function expandSearchQueries(
     }
   }
 
-  add(canonicalOriginalTitle)
   add(title)
+  add(title ? coreSearchTitle(title) : null)
+  add(canonicalOriginalTitle)
   return out.slice(0, max)
 }
 

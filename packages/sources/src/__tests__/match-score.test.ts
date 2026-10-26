@@ -121,4 +121,52 @@ describe('match-score', () => {
     expect(score.tier).not.toBe('high')
     expect(score.exactKeyMatch).toBe(false)
   })
+
+  it('matching Part listing scores High even when Official is stripped', () => {
+    const local = buildLocalInventory({
+      title: 'Ascendance of a Bookworm: Part 4 (Official)',
+      description: 'Rozemyne has awoken from her two-year slumber.'
+    })
+
+    const score = scoreFallbackCandidate(local, candidate({
+      sourceId: 'weebcentral',
+      title: 'Ascendance of a Bookworm: Part 4',
+      description: 'Rozemyne has awoken from her two-year slumber.'
+    }))
+
+    expect(score.tier).toBe('high')
+    expect(score.exactKeyMatch).toBe(true)
+  })
+
+  it('rejects a Novel listing for a Part manga even when the series title overlaps', () => {
+    const local = buildLocalInventory({
+      title: 'Ascendance of a Bookworm: Part 4 (Official)',
+      description: 'Rozemyne has awoken from her two-year slumber.'
+    })
+
+    const score = scoreFallbackCandidate(local, candidate({
+      sourceId: 'mangahere',
+      title: 'Ascendance of a Bookworm (Novel)',
+      description: null
+    }))
+
+    expect(score.tier).toBe('low')
+    expect(score.reason).toMatch(/format|novel/i)
+  })
+
+  it('rejects a different Part number for the same series', () => {
+    const local = buildLocalInventory({
+      title: 'Ascendance of a Bookworm: Part 4 (Official)',
+      description: 'Rozemyne has awoken from her two-year slumber.'
+    })
+
+    const score = scoreFallbackCandidate(local, candidate({
+      sourceId: 'weebcentral',
+      title: 'Ascendance of a Bookworm: Part 1',
+      description: 'The same series, earlier part.'
+    }))
+
+    expect(score.tier).toBe('low')
+    expect(score.reason).toMatch(/part/i)
+  })
 })

@@ -68,6 +68,68 @@ const STOPWORDS = new Set([
   'it', 'he', 'she', 'they', 'his', 'her', 'their'
 ])
 
+const PART_NUMBER_RE = /\b(?:part|arc|season)\s*(\d+)\b/i
+const JP_PART_NUMBER_RE = /第\s*(\d+)\s*部/
+const FORMAT_PATTERNS: Array<{ format: string, pattern: RegExp }> = [
+  { format: 'novel', pattern: /\b(?:light\s*)?novel\b/i },
+  { format: 'fanbook', pattern: /\bfanbook\b/i },
+  { format: 'anthology', pattern: /\banthology\b/i },
+  { format: 'spinoff', pattern: /\bspin[\s-]?off\b/i }
+]
+
+export interface TitleEdition {
+  part: number | null
+  formats: Set<string>
+}
+
+/** Pull Part/arc numbers and format markers (novel, fanbook, …) out of titles. */
+export function extractTitleEdition(titles: string[]): TitleEdition {
+  let part: number | null = null
+  const formats = new Set<string>()
+
+  for (const title of titles) {
+    const trimmed = title.trim()
+    if (!trimmed) continue
+
+    for (const { format, pattern } of FORMAT_PATTERNS) {
+      if (pattern.test(trimmed)) formats.add(format)
+    }
+
+    if (part != null) continue
+    const match = trimmed.match(PART_NUMBER_RE) ?? trimmed.match(JP_PART_NUMBER_RE)
+    if (match) {
+      const parsed = Number.parseInt(match[1] ?? '', 10)
+      if (Number.isFinite(parsed)) part = parsed
+    }
+  }
+
+  return { part, formats }
+}
+
+/**
+ * Series-only search string: drop Part N / Official / Novel so franchise
+ * listings (WeebCentral Part 4 next to Part 1) still appear in search.
+ */
+export function coreSearchTitle(title: string): string | null {
+  const stripped = title
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/\b(?:part|arc|season|volume|vol)\s*\d+\b/gi, ' ')
+    .replace(/\blight\s*novel\b/gi, ' ')
+    .replace(/\b(?:official|unofficial|novel|fanbook|anthology)\b/gi, ' ')
+    .replace(/[:\-–—]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+  return stripped.length > 0 ? stripped : null
+}
+
+function conflictingFormat(local: Set<string>, remote: Set<string>): string | null {
+  for (const format of remote) {
+    if (!local.has(format)) return format
+  }
+  return null
+}
+
 /**
  * Fold a title into the same key stored on `manga.canonical_match_key`.
  * Must stay identical to `@skald-scan/shared` `normalizeMatchKey`.
@@ -91,7 +153,7 @@ function tokenize(text: string): Set<string> {
     .toLowerCase()
     .replace(/[\s\p{P}\p{S}]/gu, ' ')
     .split(/\s+/)
-    .filter(token => token.length > 1 && !STOPWORDS.has(token))
+    .filter(token => (token.length > 1 || /^\d+$/.test(token)) && !STOPWORDS.has(token))
   return new Set(normalized)
 }
 
@@ -275,6 +337,35 @@ export function scoreFallbackCandidate(
   const titleScore = bestTitleScore(local.titles, remoteTitles)
   const descriptionScore = bestDescriptionScore(local.descriptions, remoteDescriptions)
   const combined = 0.7 * titleScore + 0.3 * descriptionScore
+  const localEdition = extractTitleEdition(local.titles)
+  const remoteEdition = extractTitleEdition(remoteTitles)
+
+  if (
+    localEdition.part != null
+    && remoteEdition.part != null
+    && localEdition.part !== remoteEdition.part
+  ) {
+    return {
+      combined,
+      titleScore,
+      descriptionScore,
+      tier: 'low',
+      exactKeyMatch: false,
+      reason: `part mismatch (local ${localEdition.part} vs remote ${remoteEdition.part})`
+    }
+  }
+
+  const formatClash = conflictingFormat(localEdition.formats, remoteEdition.formats)
+  if (formatClash) {
+    return {
+      combined,
+      titleScore,
+      descriptionScore,
+      tier: 'low',
+      exactKeyMatch: false,
+      reason: `format mismatch (${formatClash})`
+    }
+  }
 
   if (exactKeyMatch) {
     return {
