@@ -32,10 +32,20 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, statusMessage: 'Cover image not found' })
   }
 
+  const contentType = response.headers.get('content-type') ?? ''
+  if (!contentType.toLowerCase().startsWith('image/')) {
+    throw createError({ statusCode: 502, statusMessage: 'Upstream did not return an image' })
+  }
+
+  const contentLength = Number(response.headers.get('content-length') ?? '')
+  if (Number.isFinite(contentLength) && contentLength > 10 * 1024 * 1024) {
+    throw createError({ statusCode: 502, statusMessage: 'Cover image too large' })
+  }
+
   return new Response(response.body, {
     status: 200,
     headers: externalCoverResponseHeaders(
-      response.headers.get('content-type') ?? 'image/jpeg',
+      contentType,
       coverUrl,
       'preview'
     )

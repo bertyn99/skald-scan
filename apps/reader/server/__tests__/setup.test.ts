@@ -20,12 +20,22 @@ vi.mock('h3', () => {
   }
 })
 
+// Mock nitropack/runtime so unit tests don't load Nitro virtual storage
+vi.mock('nitropack/runtime', () => ({
+  useRuntimeConfig: (...args: unknown[]) => (
+    globalThis as { useRuntimeConfig?: (...a: unknown[]) => unknown }
+  ).useRuntimeConfig?.(...args)
+}))
+
 // Mock useRuntimeConfig
 globalThis.useRuntimeConfig = vi.fn(() => ({
   public: {
     dashboardUrl: 'http://localhost:3000',
     readerUrl: 'http://localhost:3001'
   }
+}))
+vi.mock('nitropack/runtime', () => ({
+  useRuntimeConfig: () => (globalThis as { useRuntimeConfig: () => unknown }).useRuntimeConfig()
 }))
 
 // Mock fetch

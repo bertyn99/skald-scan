@@ -63,10 +63,10 @@ describe('AsuraScansSource', () => {
     expect(data[0]!.status).toBe(MangaStatus.Ongoing)
   })
 
-  it('searchManga returns all manga when query matches nothing', async () => {
+  it('searchManga returns empty list when query matches nothing', async () => {
     const s = new AsuraScansSource({ fetch: mockFetch({ 'asurascans.com': () => html(HOMEPAGE_HTML) }) })
     const { data } = await s.searchManga('xyznomatch')
-    expect(data.length).toBeGreaterThanOrEqual(1)
+    expect(data).toHaveLength(0)
   })
 
   it('getManga extracts title and metadata', async () => {

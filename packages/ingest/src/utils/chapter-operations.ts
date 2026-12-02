@@ -1,6 +1,7 @@
 import { ChapterStatus, chapters, manga, pages } from '@skald-scan/shared'
 import { and, eq, inArray, isNotNull, ne } from 'drizzle-orm'
 import { type D1Binding, useDrizzle } from './drizzle.ts'
+import { log } from './logger.ts'
 import { pageVariantR2Keys } from './page-r2-keys.ts'
 import type { StorageBucketBinding } from './storage.ts'
 
@@ -27,23 +28,23 @@ async function deleteR2Keys(
     return
   }
   if (!storage.delete) {
-    console.warn(JSON.stringify({
-      level: 'warn',
+    log.warn({
+      action: 'r2-delete-unavailable',
       message: 'STORAGE.delete unavailable; R2 objects orphaned',
       count: keys.length
-    }))
+    })
     return
   }
 
   for (let i = 0; i < keys.length; i += R2_DELETE_BATCH) {
     const batch = keys.slice(i, i + R2_DELETE_BATCH)
     await storage.delete(batch).catch((err) => {
-      console.warn(JSON.stringify({
-        level: 'warn',
+      log.warn({
+        action: 'r2-delete-failed',
         message: 'R2 delete failed',
         count: batch.length,
         error: String(err)
-      }))
+      })
     })
   }
 }

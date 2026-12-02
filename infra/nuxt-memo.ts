@@ -10,7 +10,7 @@
 const APP_AND_LOCKFILE = {
   include: ["**/*"],
   lockfile: true
-} as const
+}
 
 export const dashboardNuxtMemo = {
   ...APP_AND_LOCKFILE,
@@ -19,7 +19,7 @@ export const dashboardNuxtMemo = {
     "../../packages/shared/src/**",
     "../../packages/sources/src/**"
   ]
-} as const
+}
 
 export const readerNuxtMemo = {
   ...APP_AND_LOCKFILE,
@@ -27,4 +27,4 @@ export const readerNuxtMemo = {
     ...APP_AND_LOCKFILE.include,
     "../../packages/shared/src/**"
   ]
-} as const
+}

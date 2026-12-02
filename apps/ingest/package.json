@@ -17,7 +17,7 @@
     "@skald-scan/sources": "workspace:*",
     "aws4fetch": "^1.0.20",
     "close-with-grace": "^2.5.0",
-    "evlog": "^2.19.1",
+    "evlog": "^2.39.0",
     "hono": "^4.11.4",
     "tsx": "^4.21.0",
     "unstorage": "^1.17.5"
@@ -25,7 +25,7 @@
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20250614.0",
     "@types/node": "^22.19.0",
-    "oxlint": "^1.78.0",
+    "oxlint": "^1.96.0",
     "typescript": "^5.8.3",
     "vitest": "3.2.4"
   }

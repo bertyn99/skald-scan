@@ -1,3 +1,5 @@
+import { defineNitroPlugin } from 'nitropack/runtime'
+
 import {
   processQueueBatch,
   type QueueBatch,

@@ -1,5 +1,5 @@
 import { chapters, ChapterStatus, encodeJobFinish, jobFinishLogFields, pages } from '@skald-scan/shared'
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { createError } from 'evlog'
 
 import {
@@ -110,8 +110,6 @@ export async function handleDownloadPages(
       return
     }
 
-    await assertSourceRequestAllowed(message.sourceId, rateLimitStore)
-
     chapterAttemptCount = chapterRow.downloadAttemptCount ?? 0
     chapterSlot = {
       chapterNumber: chapterRow.chapterNumber,
@@ -207,13 +205,32 @@ export async function handleDownloadPages(
       }
     }
 
+    await assertSourceRequestAllowed(message.sourceId, rateLimitStore)
+
     await db.update(chapters)
       .set({ status: ChapterStatus.Processing })
       .where(eq(chapters.id, message.chapterId))
 
     await purgeChapterPartialPages(env, [message.chapterId])
 
-    const pagesData = await getSources().pages(message.sourceId, message.sourceChapterId)
+    let pagesData
+    try {
+      pagesData = await getSources().pages(message.sourceId, message.sourceChapterId)
+    } catch (pagesError) {
+      const errObj = pagesError as { code?: string, statusCode?: number, retryAfterMs?: number } | null
+      if (errObj?.code === 'RATE_LIMITED' || errObj?.statusCode === 429) {
+        const retryAfterHeader = typeof errObj.retryAfterMs === 'number' && errObj.retryAfterMs > 0
+          ? String(Math.ceil(errObj.retryAfterMs / 1000))
+          : null
+        await handleSourceRateLimitResponse(
+          message.sourceId,
+          rateLimitStore,
+          429,
+          retryAfterHeader
+        )
+      }
+      throw pagesError
+    }
     pagesListed = pagesData.length
     if (pagesListed === 0) {
       throw createError({
@@ -268,7 +285,11 @@ export async function handleDownloadPages(
         downloadAttemptCount: 0,
         nextAttemptAt: null
       })
-      .where(eq(chapters.id, message.chapterId))
+      .where(and(
+        eq(chapters.id, message.chapterId),
+        eq(chapters.sourceId, message.sourceId),
+        eq(chapters.sourceChapterId, message.sourceChapterId)
+      ))
 
     pagesStored = pageValues.length
     const finish = {
@@ -309,14 +330,17 @@ export async function handleDownloadPages(
     }
     await purgeChapterPartialPages(env, [message.chapterId])
 
-    await failQueueJob(env.DB, message.jobId, error, pagesListed != null
-      ? encodeJobFinish({
-          type: 'pages',
-          outcome: 'stored',
-          listed: pagesListed,
-          stored: pagesStored
-        })
-      : undefined)
+    await failQueueJob(env.DB, message.jobId, error, {
+      sourceId: message.sourceId,
+      ...(pagesListed != null
+        ? encodeJobFinish({
+            type: 'pages',
+            outcome: 'stored',
+            listed: pagesListed,
+            stored: pagesStored
+          })
+        : {})
+    })
 
     const attemptCount = chapterAttemptCount + 1
     if (attemptCount >= SLOT_FAILOVER_AFTER_ATTEMPTS && chapterSlot) {
@@ -357,7 +381,11 @@ export async function handleDownloadPages(
           downloadAttemptCount: attemptCount,
           nextAttemptAt: null
         })
-        .where(eq(chapters.id, message.chapterId))
+        .where(and(
+          eq(chapters.id, message.chapterId),
+          eq(chapters.sourceId, message.sourceId),
+          eq(chapters.sourceChapterId, message.sourceChapterId)
+        ))
       captureIngestError(log, error, {
         next: 'unavailable',
         attempt: attemptCount
@@ -375,7 +403,13 @@ export async function handleDownloadPages(
     })
   } finally {
     if (admitWave) {
-      await admitDownloadWave(env)
+      try {
+        await admitDownloadWave(env)
+      } catch (waveError) {
+        log.warn('admitDownloadWave failed in finally; cron will heal', {
+          waveError: String(waveError)
+        })
+      }
     }
   }
 }

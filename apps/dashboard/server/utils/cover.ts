@@ -145,12 +145,36 @@ export function externalCoverNegativeResponseHeaders(): Record<string, string> {
   }
 }
 
+const MAX_COVER_REDIRECTS = 5
+const MAX_EXTERNAL_COVER_BYTES = 10 * 1024 * 1024
+
 export async function fetchExternalCover(
   coverUrl: string,
   purpose: ExternalCoverFetchPurpose = 'library'
 ): Promise<Response> {
   const fetchFn = resolveIngestSourceHopFetch() ?? globalThis.fetch
-  return fetchFn(coverUrl, buildExternalCoverFetchInit(coverUrl, purpose))
+  let currentUrl = coverUrl
+
+  for (let hop = 0; hop <= MAX_COVER_REDIRECTS; hop++) {
+    if (!isAllowedExternalCoverUrl(currentUrl)) {
+      return new Response(null, { status: 403, statusText: 'Blocked cover redirect' })
+    }
+    const response = await fetchFn(currentUrl, {
+      ...buildExternalCoverFetchInit(currentUrl, purpose),
+      redirect: 'manual'
+    })
+    if (response.status >= 300 && response.status < 400) {
+      const location = response.headers.get('location')
+      if (!location) {
+        return response
+      }
+      currentUrl = new URL(location, currentUrl).href
+      continue
+    }
+    return response
+  }
+
+  return new Response(null, { status: 502, statusText: 'Too many redirects' })
 }
 
 export async function mirrorCoverToR2(
@@ -167,12 +191,20 @@ export async function mirrorCoverToR2(
     return false
   }
 
+  const contentLength = Number(response.headers.get('content-length') ?? '')
+  if (Number.isFinite(contentLength) && contentLength > MAX_EXTERNAL_COVER_BYTES) {
+    return false
+  }
+
   const body = await response.arrayBuffer()
-  if (body.byteLength === 0) {
+  if (body.byteLength === 0 || body.byteLength > MAX_EXTERNAL_COVER_BYTES) {
     return false
   }
 
   const contentType = response.headers.get('content-type') ?? 'image/jpeg'
+  if (!contentType.toLowerCase().startsWith('image/')) {
+    return false
+  }
   await storage.put(buildCoverR2Key(mangaId), body, {
     httpMetadata: {
       contentType,

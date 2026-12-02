@@ -1,4 +1,5 @@
-import { ChapterStatus } from '@skald-scan/shared'
+import { ChapterStatus, ProcessedJobStatus, processedJobs } from '@skald-scan/shared'
+import { and, eq } from 'drizzle-orm'
 
 import { updateChapterById } from '../queries/chapters.ts'
 import { listMangaSourceSummaries } from '../queries/sources.ts'
@@ -23,11 +24,13 @@ export type SlotFailoverRemoteChapter = {
 export function orderSlotFailoverSources(input: {
   linked: SlotFailoverLink[]
   currentSourceId: string
+  excludedSourceIds?: ReadonlySet<string>
   isContentSource: (sourceId: string) => boolean
 }): SlotFailoverLink[] {
   return input.linked
     .filter((row) => {
       if (row.sourceId === input.currentSourceId) return false
+      if (input.excludedSourceIds?.has(row.sourceId)) return false
       if (!input.isContentSource(row.sourceId)) return false
       if (!row.sourceMangaId) return false
       return true
@@ -109,9 +112,29 @@ async function runSlotFailover(
 ): Promise<SlotFailoverResult> {
   const db = useDrizzle(env.DB)
   const linked = await listMangaSourceSummaries(db, input.mangaId)
+  const failedJobs = await db.select({ metadata: processedJobs.metadata })
+    .from(processedJobs)
+    .where(and(
+      eq(processedJobs.chapterId, input.chapterId),
+      eq(processedJobs.status, ProcessedJobStatus.Failed)
+    ))
+    .all()
+  const excludedSourceIds = new Set<string>([input.currentSourceId])
+  for (const job of failedJobs) {
+    if (!job.metadata) continue
+    try {
+      const parsed = JSON.parse(job.metadata) as { sourceId?: unknown }
+      if (typeof parsed.sourceId === 'string' && parsed.sourceId) {
+        excludedSourceIds.add(parsed.sourceId)
+      }
+    } catch {
+      // Ignore non-JSON metadata
+    }
+  }
   const ordered = orderSlotFailoverSources({
     linked,
     currentSourceId: input.currentSourceId,
+    excludedSourceIds,
     isContentSource
   })
 

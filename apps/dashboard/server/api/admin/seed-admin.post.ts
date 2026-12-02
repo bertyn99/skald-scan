@@ -18,20 +18,24 @@ export default defineEventHandler(async (event) => {
   const adminCount = await countEnabledAdmins(db)
   const localDev = import.meta.dev && process.env.NODE_ENV !== 'test'
 
-  // Production: unauthenticated only while no enabled admin exists.
+  // Production: unauthenticated bootstrap only while no enabled admin exists,
+  // and never trust request-body credentials during unauthenticated bootstrap.
   // Local alchemy/nuxt: allow the task without a session so first login can be seeded.
+  const isUnauthenticatedBootstrap = adminCount === 0 && !localDev
   if (adminCount > 0 && !localDev) {
     await requireAdminRole(event)
   }
 
   let body: unknown
-  try {
-    body = await readEventBody(event)
-  } catch {
-    body = undefined
+  if (!isUnauthenticatedBootstrap) {
+    try {
+      body = await readEventBody(event)
+    } catch {
+      body = undefined
+    }
   }
 
-  const payload = normalizeSeedAdminPayload(body) ?? {}
+  const payload = isUnauthenticatedBootstrap ? {} : (normalizeSeedAdminPayload(body) ?? {})
 
   const outcome: SeedAdminTaskOutcome = await runTask<string>('seed-admin', {
     payload,

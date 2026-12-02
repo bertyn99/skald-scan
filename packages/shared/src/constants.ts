@@ -50,7 +50,7 @@ export enum Language {
 
 // Languages mirrored by default when none are configured per-manga.
 // Used by sync-chapters when `manga_sources.languages` is NULL.
-export const DEFAULT_LANGUAGES: string[] = [Language.En, Language.Fr, Language.Es, Language.Pt]
+export const DEFAULT_LANGUAGES: readonly Language[] = [Language.En, Language.Fr, Language.Es, Language.Pt]
 
 /**
  * First import: English, unless the source only publishes one locale
@@ -64,14 +64,14 @@ export function firstImportLanguages(sourceDefaultLanguages: readonly string[]):
   return [Language.En]
 }
 
-export function isLanguageCode(value: unknown): value is string {
+export function isLanguageCode(value: unknown): value is Language {
   return typeof value === 'string' && (Object.values(Language) as string[]).includes(value)
 }
 
 export function parseLanguageList(raw: unknown): string[] {
-  if (!Array.isArray(raw)) return DEFAULT_LANGUAGES
+  if (!Array.isArray(raw)) return [...DEFAULT_LANGUAGES]
   const filtered = raw.filter(isLanguageCode)
-  return filtered.length > 0 ? filtered : DEFAULT_LANGUAGES
+  return filtered.length > 0 ? filtered : [...DEFAULT_LANGUAGES]
 }
 
 // Parse an Accept-Language header (RFC 7231 §5.3.5) into the best-supported
@@ -84,7 +84,7 @@ export function parseLanguageList(raw: unknown): string[] {
 // exactly before falling back to `pt`; same for `es-419` → `es-la` → `es`.
 const LANGUAGE_VALUES = Object.values(Language) as string[]
 
-export function parseAcceptLanguage(header?: string | null): string | null {
+export function parseAcceptLanguage(header?: string | null): Language | null {
   if (!header) return null
 
   const parsed = header
@@ -92,23 +92,26 @@ export function parseAcceptLanguage(header?: string | null): string | null {
     .map(part => {
       const [tag, ...params] = part.trim().split(';')
       const qParam = params.find(p => p.trim().startsWith('q='))
-      const q = qParam ? Number.parseFloat(qParam.slice(2)) : 1
-      return { tag: (tag ?? '').toLowerCase(), q: Number.isFinite(q) ? q : 0 }
+      const q = qParam ? Number.parseFloat(qParam.trim().slice(2)) : 1
+      return { tag: (tag ?? '').trim().toLowerCase(), q: Number.isFinite(q) ? q : 0 }
     })
     .filter(entry => entry.tag.length > 0 && entry.q > 0)
     .sort((a, b) => b.q - a.q)
 
+  const REGION_TO_DIALECT: Record<string, Language> = {
+    'es-419': Language.EsLa,
+    'pt-br': Language.PtBr
+  }
+
   for (const { tag } of parsed) {
     // Exact (e.g. "pt-br", "es-la").
     if (LANGUAGE_VALUES.includes(tag)) return tag as Language
+    // Explicit region-to-dialect mapping (e.g. "es-419" → "es-la").
+    const dialect = REGION_TO_DIALECT[tag]
+    if (dialect) return dialect
     // Region-stripped (e.g. "es-mx" → "es", "fr-ca" → "fr").
     const base = tag.split('-')[0]!
     if (LANGUAGE_VALUES.includes(base)) return base as Language
-    // Locale-to-dialect mapping (e.g. "pt-br" base is "pt" — already matched
-    // above — but a header like "pt-br,es-419" needs the second to hit es-la).
-    const DIALECT_BY_BASE: Record<string, string> = { es: Language.EsLa, pt: Language.PtBr }
-    const dialect = DIALECT_BY_BASE[base]
-    if (dialect && LANGUAGE_VALUES.includes(dialect)) return dialect as Language
   }
 
   return null

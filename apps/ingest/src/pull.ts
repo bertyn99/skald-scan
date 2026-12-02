@@ -3,6 +3,7 @@ import { createError, parseError } from 'evlog'
 
 import type { CloudflareApiClient } from './cloudflare-api.ts'
 import { mapLimit } from './map-limit.ts'
+import { pullErrorSleepMs } from './pull-backoff.ts'
 import { ackQueueMessages, pullQueueMessages } from './queue.ts'
 import { createPullState, type PullLoopState } from './pull-state.ts'
 import type { IngestRuntime } from './runtime.ts'
@@ -44,15 +45,17 @@ async function consumePulled(
 
   await mapLimit(pulled, runtime.config.pullConcurrency, async (message) => {
     if (!message.body) {
-      createRequestLogger({
+      const reqLog = createRequestLogger({
         method: 'PULL',
         path: '/ingest-pull'
-      }).error(createError({
+      })
+      reqLog.error(createError({
         message: 'Dropped ingest queue payload that is not download-pages or extract-zip',
         status: 400,
         code: 'INVALID_QUEUE_MESSAGE',
         why: 'HTTP pull returned a lease with a body ingest cannot consume'
       }))
+      reqLog.emit({ status: 400 })
       await ackQueueMessages(client, queueId, {
         acks: [{ leaseId: message.leaseId }]
       })
@@ -78,6 +81,19 @@ async function consumePulled(
           }
         }
       })
+    } catch (msgError) {
+      const reqLog = createRequestLogger({
+        method: 'PULL',
+        path: '/ingest-pull'
+      })
+      reqLog.error(createError({
+        message: parseError(msgError).message,
+        status: 500,
+        code: 'INGEST_MESSAGE_FAILED',
+        why: 'Per-message ingest consume or ack/retry threw',
+        cause: msgError instanceof Error ? msgError : undefined
+      }))
+      reqLog.emit({ status: 500 })
     } finally {
       state.messagesHandled += 1
     }
@@ -102,6 +118,8 @@ export function startPullLoop(
   state.running = true
 
   const running = (async () => {
+    let consecutiveFailures = 0
+    let downloadBatchesSinceDlq = 0
     while (!controller.signal.aborted && !state.shuttingDown) {
       try {
         const hadDownload = await consumePulled(
@@ -112,10 +130,15 @@ export function startPullLoop(
           state
         )
         if (hadDownload) {
+          consecutiveFailures = 0
+          downloadBatchesSinceDlq += 1
           state.lastPullAt = new Date().toISOString()
           state.lastQueue = 'download'
           state.lastError = null
-          continue
+          if (downloadBatchesSinceDlq < 10) {
+            continue
+          }
+          downloadBatchesSinceDlq = 0
         }
 
         const hadDlq = await consumePulled(
@@ -126,15 +149,19 @@ export function startPullLoop(
           state
         )
         if (hadDlq) {
+          consecutiveFailures = 0
+          downloadBatchesSinceDlq = 0
           state.lastPullAt = new Date().toISOString()
           state.lastQueue = 'dlq'
           state.lastError = null
           continue
         }
 
+        consecutiveFailures = 0
         state.lastQueue = 'idle'
         await sleep(runtime.config.pullIdleMs, controller.signal)
       } catch (error) {
+        consecutiveFailures += 1
         const wrapped = createError({
           message: parseError(error).message,
           status: 500,
@@ -142,12 +169,17 @@ export function startPullLoop(
           why: 'HTTP pull or ingest consume threw',
           cause: error instanceof Error ? error : undefined
         })
-        createRequestLogger({
+        const reqLog = createRequestLogger({
           method: 'PULL',
           path: '/ingest-pull'
-        }).error(wrapped)
+        })
+        reqLog.error(wrapped)
+        reqLog.emit({ status: 500 })
         state.lastError = wrapped.message
-        await sleep(runtime.config.pullIdleMs, controller.signal)
+        await sleep(
+          pullErrorSleepMs(error, runtime.config.pullIdleMs, consecutiveFailures),
+          controller.signal
+        )
       }
     }
     state.running = false

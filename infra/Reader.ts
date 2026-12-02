@@ -1,5 +1,5 @@
 import * as Alchemy from "alchemy"
-import * as Cloudflare from "alchemy/Cloudflare"
+import * as Cloudflare from "@alchemy.run/cloudflare"
 import * as Config from "effect/Config"
 import * as Effect from "effect/Effect"
 import { fileURLToPath } from "node:url"
@@ -18,10 +18,10 @@ export const Reader = Effect.gen(function* () {
   const isProd = stage === "prod"
   const dashboard = yield* Dashboard
 
-  const umamiHost = Config.string("NUXT_PUBLIC_UMAMI_HOST").pipe(
+  const umamiHost = Config.String("NUXT_PUBLIC_UMAMI_HOST").pipe(
     Config.withDefault("")
   )
-  const umamiId = Config.string("NUXT_PUBLIC_UMAMI_ID").pipe(
+  const umamiId = Config.String("NUXT_PUBLIC_UMAMI_ID").pipe(
     Config.withDefault("")
   )
   const umamiEndpoint = umamiHost.pipe(

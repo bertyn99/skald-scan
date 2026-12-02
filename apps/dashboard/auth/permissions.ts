@@ -1,4 +1,5 @@
 import { UserRole } from '@skald-scan/shared'
+import type { AccessControl } from 'better-auth/plugins/access'
 import { adminAc, defaultAc, userAc } from 'better-auth/plugins/admin/access'
 
 /**
@@ -6,7 +7,7 @@ import { adminAc, defaultAc, userAc } from 'better-auth/plugins/admin/access'
  * Pass the same `ac` + `roles` to `admin()` (server) and `adminClient()` (dashboard client).
  * Reader stays a first-class role — default plugin roles are only `admin` | `user`.
  */
-export const dashboardAccessControl = defaultAc
+export const dashboardAccessControl = defaultAc as unknown as AccessControl
 
 export const dashboardRoles = {
   [UserRole.Admin]: adminAc,

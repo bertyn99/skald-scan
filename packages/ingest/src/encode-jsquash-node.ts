@@ -88,10 +88,15 @@ async function encodeWebpWithSettings(
   })
 }
 
+const MAX_NODE_DECODE_BYTES = 20 * 1024 * 1024
+
 export async function decodeJsquashNode(
   originalBytes: ArrayBuffer,
   contentType: string
 ): Promise<RasterImage> {
+  if (originalBytes.byteLength > MAX_NODE_DECODE_BYTES) {
+    throw new Error(`Source page exceeds decode limit (${originalBytes.byteLength} bytes)`)
+  }
   const resolved = sniffImageContentType(originalBytes)
   if (!resolved) {
     throw new Error(`Source page is not an image (${contentType || 'unknown'})`)
@@ -140,6 +145,7 @@ export async function encodeJsquashNode(
       throw error
     }
     resetNodeJsquashInit()
-    return { bytes: originalBytes, contentType }
+    const sniffed = sniffImageContentType(originalBytes)
+    return { bytes: originalBytes, contentType: sniffed ?? contentType }
   }
 }

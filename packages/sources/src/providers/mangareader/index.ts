@@ -364,7 +364,12 @@ export class MangaReaderSource implements MangaSource {
    */
   async getChapterPages(chapterId: string): Promise<SourceChapterPage[]> {
     // 1. Resolve the numeric reading id from the chapter reader page.
-    const readerUrl = `${this.baseUrl}/read/${encodeURIComponent(chapterId)}`
+    const encodedChapterPath = chapterId
+      .split('/')
+      .filter(Boolean)
+      .map(segment => encodeURIComponent(segment))
+      .join('/')
+    const readerUrl = `${this.baseUrl}/read/${encodedChapterPath}`
     const readerHtml = await this.fetchHtml(readerUrl)
     const $reader = load(readerHtml)
     const readingId = $reader.find('div#wrapper').first().attr('data-reading-id')

@@ -150,23 +150,31 @@ async function reclaimStuckProcessingBatch(
     return { scannedIds: candidates.map(row => row.id), chapterIds: [] }
   }
 
+  const reclaimedIds: string[] = []
   for (let i = 0; i < toReclaim.length; i += 50) {
     const chunk = toReclaim.slice(i, i + 50)
-    await db.update(chapters)
+    const updated = await db.update(chapters)
       .set({
         status: ChapterStatus.Pending,
         nextAttemptAt: null
       })
-      .where(inArray(chapters.id, chunk))
+      .where(and(
+        inArray(chapters.id, chunk),
+        eq(chapters.status, ChapterStatus.Processing)
+      ))
+      .returning({ id: chapters.id })
+    for (const row of updated) {
+      reclaimedIds.push(row.id)
+    }
   }
 
-  if (env.STORAGE) {
-    await purgeChapterStorage({ DB: env.DB, STORAGE: env.STORAGE }, toReclaim)
+  if (env.STORAGE && reclaimedIds.length > 0) {
+    await purgeChapterStorage({ DB: env.DB, STORAGE: env.STORAGE }, reclaimedIds)
   }
 
   return {
     scannedIds: candidates.map(row => row.id),
-    chapterIds: toReclaim
+    chapterIds: reclaimedIds
   }
 }
 

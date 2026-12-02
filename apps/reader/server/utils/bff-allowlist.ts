@@ -42,8 +42,35 @@ const RULES: readonly BffRule[] = [
   { methods: new Set(['GET', 'HEAD', 'POST']), pattern: /^\/api\/app-reports$/ }
 ]
 
+export function hasUnsafePathTraversal(apiPath: string): boolean {
+  const withoutQuery = apiPath.split(/[?#]/)[0] ?? apiPath
+  if (/[\0\\]/.test(withoutQuery) || /\/\//.test(withoutQuery)) {
+    return true
+  }
+  if (/%2e|%2f|%5c|%00/i.test(withoutQuery)) {
+    return true
+  }
+  const segments = withoutQuery.split('/')
+  if (segments.some(seg => seg === '.' || seg === '..')) {
+    return true
+  }
+  try {
+    const decoded = decodeURIComponent(withoutQuery)
+    if (/[\0\\]/.test(decoded) || /\/\//.test(decoded)) {
+      return true
+    }
+    const decodedSegments = decoded.split('/')
+    if (decodedSegments.some(seg => seg === '.' || seg === '..')) {
+      return true
+    }
+  } catch {
+    return true
+  }
+  return false
+}
+
 export function normalizeBffApiPath(apiPath: string): string {
-  const withoutQuery = apiPath.split('?')[0] ?? apiPath
+  const withoutQuery = apiPath.split(/[?#]/)[0] ?? apiPath
   const withLeading = withoutQuery.startsWith('/') ? withoutQuery : `/${withoutQuery}`
   if (withLeading.length > 1 && withLeading.endsWith('/')) {
     return withLeading.slice(0, -1)
@@ -52,6 +79,9 @@ export function normalizeBffApiPath(apiPath: string): string {
 }
 
 export function isAllowedBffRequest(method: string, apiPath: string): boolean {
+  if (hasUnsafePathTraversal(apiPath)) {
+    return false
+  }
   const verb = method.toUpperCase()
   const pathname = normalizeBffApiPath(apiPath)
   // Dashboard Better Auth admin plugin lives under /api/auth/admin — not a reader surface.

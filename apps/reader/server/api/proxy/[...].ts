@@ -1,6 +1,25 @@
 import { createError, defineEventHandler, getMethod, getHeader, getHeaders, readRawBody, setResponseHeaders, setResponseHeader, appendResponseHeader } from 'h3'
+import { useRuntimeConfig } from 'nitropack/runtime'
 
-import { isAllowedBffRequest } from '../../utils/bff-allowlist'
+import { isAllowedBffRequest, normalizeBffApiPath } from '../../utils/bff-allowlist'
+
+const MAX_PROXY_BODY_BYTES = 1_048_576 // 1 MiB
+const UPSTREAM_HEADERS_TIMEOUT_MS = 15_000
+
+const DROP_RESPONSE_HEADERS = new Set([
+  'access-control-allow-origin',
+  'access-control-allow-methods',
+  'access-control-allow-headers',
+  'access-control-allow-credentials',
+  'access-control-expose-headers',
+  'access-control-max-age',
+  'content-encoding',
+  'content-length',
+  'transfer-encoding',
+  'connection',
+  'set-cookie'
+])
+const APPEND_HEADERS = new Set(['link', 'vary'])
 
 // Headers we forward from the reader BFF to the dashboard. Anything else is
 // dropped to reduce header-injection surface. Critically includes
@@ -38,9 +57,9 @@ function buildAllowedOrigins(config: ReturnType<typeof useRuntimeConfig>): strin
     .filter(Boolean)
 }
 
-function resolveCorsOrigin(reqOrigin: string | null, allowed: string[]): string {
+function resolveCorsOrigin(reqOrigin: string | null, allowed: string[]): string | null {
   if (reqOrigin && allowed.includes(reqOrigin)) return reqOrigin
-  return allowed[0] ?? ''
+  return null
 }
 
 export default defineEventHandler(async (event) => {
@@ -50,16 +69,20 @@ export default defineEventHandler(async (event) => {
 
   const reqOrigin = getHeader(event, 'origin') ?? null
   const corsOrigin = resolveCorsOrigin(reqOrigin, allowedOrigins)
-  setResponseHeaders(event, {
-    'Access-Control-Allow-Origin': corsOrigin,
+  const corsHeaders: Record<string, string> = {
     // Vary by Origin so caches don't serve one origin's CORS allow-list to another.
     'Vary': 'Origin',
-    'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization, Accept-Language'
-  })
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, Accept-Language',
+    'Access-Control-Max-Age': '600'
+  }
+  if (corsOrigin) {
+    corsHeaders['Access-Control-Allow-Origin'] = corsOrigin
+  }
+  setResponseHeaders(event, corsHeaders)
 
   if (getMethod(event) === 'OPTIONS') {
-    return null
+    return new Response(null, { status: 204 })
   }
 
   const strippedPath = (event.path || '').replace(/^\/api\/proxy/, '') || '/'
@@ -72,8 +95,29 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, statusMessage: 'Not found' })
   }
 
-  const target = new URL(apiPath, dashboardUrl).toString()
-  const body = method !== 'GET' && method !== 'HEAD' ? await readRawBody(event) : undefined
+  const targetUrl = new URL(apiPath, dashboardUrl)
+  const expectedPathname = normalizeBffApiPath(apiPath)
+  const actualPathname = targetUrl.pathname.length > 1 && targetUrl.pathname.endsWith('/')
+    ? targetUrl.pathname.slice(0, -1)
+    : targetUrl.pathname
+  if (actualPathname !== expectedPathname) {
+    throw createError({ statusCode: 404, statusMessage: 'Not found' })
+  }
+  const target = targetUrl.toString()
+
+  let body: string | undefined
+  if (method !== 'GET' && method !== 'HEAD') {
+    const contentLengthHeader = getHeader(event, 'content-length')
+    const declaredLength = contentLengthHeader ? Number(contentLengthHeader) : Number.NaN
+    if (Number.isFinite(declaredLength) && declaredLength > MAX_PROXY_BODY_BYTES) {
+      throw createError({ statusCode: 413, statusMessage: 'Request body too large' })
+    }
+    const rawBody = await readRawBody(event)
+    if (typeof rawBody === 'string' && Buffer.byteLength(rawBody, 'utf8') > MAX_PROXY_BODY_BYTES) {
+      throw createError({ statusCode: 413, statusMessage: 'Request body too large' })
+    }
+    body = rawBody
+  }
 
   // Allowlist forward headers; drop everything else (cookie, cf-*, host, etc.).
   const { host: _host, ...rawHeaders } = getHeaders(event)
@@ -85,34 +129,34 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  const response = await fetch(target, {
-    method,
-    headers: forwardHeaders,
-    body,
-    // Hard ceiling so a hung dashboard Worker cannot pin the reader Worker for
-    // the full 30s CPU budget. Aborts with a TimeoutError past 15s.
-    signal: AbortSignal.timeout(15_000)
-  })
+  // Apply timeout only until response headers arrive so streaming bodies
+  // (CBZ downloads, large pages) are not truncated mid-stream.
+  const controller = new AbortController()
+  const timeoutId = setTimeout(() => controller.abort(new DOMException('Upstream timeout', 'TimeoutError')), UPSTREAM_HEADERS_TIMEOUT_MS)
 
-  // Forward response headers, but:
-  //   - SKIP CORS headers (we set our own per-origin CORS above)
-  //   - APPEND (not overwrite) for headers that may legitimately repeat
-  //     (Set-Cookie, Link, Vary) so multi-valued dashboard responses survive.
-  //   - SET for everything else (ETag, Cache-Control, X-Language-Fallback, etc.)
-  // so the cache-poisoning fix in manga/index.get.ts reaches the CDN.
-  const CORS_HEADERS = new Set([
-    'access-control-allow-origin',
-    'access-control-allow-methods',
-    'access-control-allow-headers',
-    'access-control-allow-credentials',
-    'access-control-expose-headers',
-    'access-control-max-age'
-  ])
-  const APPEND_HEADERS = new Set(['set-cookie', 'link', 'vary'])
+  let response: Response
+  try {
+    response = await fetch(target, {
+      method,
+      headers: forwardHeaders,
+      body,
+      signal: controller.signal
+    })
+  } catch (err) {
+    const isTimeout = err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError')
+    throw createError({
+      statusCode: isTimeout ? 504 : 502,
+      statusMessage: isTimeout ? 'Upstream dashboard timeout' : 'Upstream dashboard unavailable'
+    })
+  } finally {
+    clearTimeout(timeoutId)
+  }
 
+  // Forward response headers, dropping CORS, hop-by-hop, content-encoding/length,
+  // and Set-Cookie (reader is Bearer-only / clientOnly).
   response.headers.forEach((value, key) => {
     const lower = key.toLowerCase()
-    if (CORS_HEADERS.has(lower)) return
+    if (DROP_RESPONSE_HEADERS.has(lower)) return
     if (APPEND_HEADERS.has(lower)) {
       appendResponseHeader(event, key, value)
     } else {

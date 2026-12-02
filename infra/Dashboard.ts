@@ -1,5 +1,5 @@
 import * as Alchemy from "alchemy"
-import * as Cloudflare from "alchemy/Cloudflare"
+import * as Cloudflare from "@alchemy.run/cloudflare"
 import * as Config from "effect/Config"
 import * as Effect from "effect/Effect"
 import * as Redacted from "effect/Redacted"
@@ -32,12 +32,31 @@ export const Dashboard = Effect.gen(function* () {
     syncDownloadQueue
   } = yield* Queues
 
-  const betterAuthSecret = Config.redacted("BETTER_AUTH_SECRET").pipe(
-    Config.withDefault(Redacted.make("dev-only-secret-change-me-please!!"))
-  )
-  const betterAuthUrl = Config.string("BETTER_AUTH_URL").pipe(
-    Config.withDefault("http://localhost:3000")
-  )
+  const betterAuthSecret = isProd
+    ? Config.Redacted("BETTER_AUTH_SECRET")
+    : Config.Redacted("BETTER_AUTH_SECRET").pipe(
+        Config.withDefault(Redacted.make("dev-only-secret-change-me-please!!"))
+      )
+  const betterAuthUrl = isProd
+    ? Config.String("BETTER_AUTH_URL")
+    : Config.String("BETTER_AUTH_URL").pipe(
+        Config.withDefault("http://localhost:3000")
+      )
+  const readerUrl = isProd
+    ? Config.String("READER_URL")
+    : Config.String("READER_URL").pipe(
+        Config.withDefault("http://localhost:3001")
+      )
+  const seedAdminEmail = isProd
+    ? Config.String("SEED_ADMIN_EMAIL")
+    : Config.String("SEED_ADMIN_EMAIL").pipe(
+        Config.withDefault("admin@skald-scan.test")
+      )
+  const seedAdminPassword = isProd
+    ? Config.Redacted("SEED_ADMIN_PASSWORD")
+    : Config.Redacted("SEED_ADMIN_PASSWORD").pipe(
+        Config.withDefault(Redacted.make("SkaldAdmin123!"))
+      )
 
   const dashboard = yield* Cloudflare.Website.Nuxt("dashboard", {
     name: `skald-scan-${stage}-dashboard`,
@@ -61,29 +80,23 @@ export const Dashboard = Effect.gen(function* () {
       NUXT_BETTER_AUTH_SECRET: betterAuthSecret,
       BETTER_AUTH_URL: betterAuthUrl,
       NUXT_PUBLIC_SITE_URL: betterAuthUrl,
-      READER_URL: Config.string("READER_URL").pipe(
-        Config.withDefault("http://localhost:3001")
-      ),
-      SEED_ADMIN_EMAIL: Config.string("SEED_ADMIN_EMAIL").pipe(
-        Config.withDefault("admin@skald-scan.test")
-      ),
-      SEED_ADMIN_PASSWORD: Config.redacted("SEED_ADMIN_PASSWORD").pipe(
-        Config.withDefault(Redacted.make("SkaldAdmin123!"))
-      ),
-      SEED_ADMIN_NAME: Config.string("SEED_ADMIN_NAME").pipe(
+      READER_URL: readerUrl,
+      SEED_ADMIN_EMAIL: seedAdminEmail,
+      SEED_ADMIN_PASSWORD: seedAdminPassword,
+      SEED_ADMIN_NAME: Config.String("SEED_ADMIN_NAME").pipe(
         Config.withDefault("Skald Admin")
       ),
-      INGEST_SOURCE_PROXY_URL: Config.string("INGEST_SOURCE_PROXY_URL").pipe(
+      INGEST_SOURCE_PROXY_URL: Config.String("INGEST_SOURCE_PROXY_URL").pipe(
         Config.withDefault("")
       ),
-      INGEST_SOURCE_PROXY_SECRET: Config.redacted("INGEST_SOURCE_PROXY_SECRET").pipe(
+      INGEST_SOURCE_PROXY_SECRET: Config.Redacted("INGEST_SOURCE_PROXY_SECRET").pipe(
         Config.withDefault(Redacted.make(""))
       ),
       R2_BUCKET_NAME: r2BucketName,
-      CLOUDFLARE_ACCOUNT_ID: Config.string("CLOUDFLARE_ACCOUNT_ID").pipe(
+      CLOUDFLARE_ACCOUNT_ID: Config.String("CLOUDFLARE_ACCOUNT_ID").pipe(
         Config.withDefault("")
       ),
-      CLOUDFLARE_API_TOKEN: Config.redacted("CLOUDFLARE_API_TOKEN").pipe(
+      CLOUDFLARE_API_TOKEN: Config.Redacted("CLOUDFLARE_API_TOKEN").pipe(
         Config.withDefault(Redacted.make(""))
       )
     }

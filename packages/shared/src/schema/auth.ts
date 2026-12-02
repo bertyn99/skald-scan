@@ -17,6 +17,9 @@ export const users = sqliteTable('users', {
   preferredLanguage: text('preferred_language'),
   createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().$defaultFn(now),
   disabled: integer('disabled', { mode: 'boolean' }).notNull().default(false),
+  banned: integer('banned', { mode: 'boolean' }).notNull().default(false),
+  banReason: text('ban_reason'),
+  banExpires: integer('ban_expires', { mode: 'timestamp_ms' }),
   updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull().$defaultFn(now).$onUpdate(now)
 },
   (table) => [
@@ -32,7 +35,7 @@ export const accounts = sqliteTable('accounts', {
     .references(() => users.id, { onDelete: 'cascade' }),
   // Better Auth 1.7 keys credential/OAuth rows on (issuer, accountId).
   // Email/password uses the synthetic `local:credential` issuer.
-  issuer: text('issuer').notNull(),
+  issuer: text('issuer').notNull().default('local:credential'),
   accessToken: text('access_token'),
   refreshToken: text('refresh_token'),
   idToken: text('id_token'),
@@ -66,6 +69,7 @@ export const sessions = sqliteTable('sessions', {
   expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
   ipAddress: text('ip_address'),
   userAgent: text('user_agent'),
+  impersonatedBy: text('impersonated_by'),
   createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().$defaultFn(now),
   updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull().$defaultFn(now).$onUpdate(now)
 })

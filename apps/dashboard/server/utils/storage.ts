@@ -1,4 +1,4 @@
-import { buildPageR2Key } from '@skald-scan/shared'
+import { buildPageR2Key, UserRole } from '@skald-scan/shared'
 import { createError, getQuery, getRouterParam, readBody, type H3Event } from 'h3'
 import type * as z from 'zod'
 
@@ -285,7 +285,7 @@ export const requireAuthenticatedSession = async (event: H3Event) => {
 export const requireAdminRole = async (event: H3Event) => {
   const session = process.env.VITEST
     ? readInjectedSession(event, { role: 'admin' })
-    : await requireUserSession(event, { user: { role: 'admin' } })
+    : await requireUserSession(event, { user: { role: UserRole.Admin } })
   if (session.user?.disabled) {
     throw createError({ statusCode: 403, statusMessage: 'Account disabled' })
   }

@@ -30,7 +30,11 @@ export async function cloudflareApi(
     headers.set('Content-Type', 'application/json')
   }
 
-  const response = await client.fetch(url, { ...init, headers })
+  const response = await client.fetch(url, {
+    signal: init.signal ?? AbortSignal.timeout(30_000),
+    ...init,
+    headers
+  })
   const text = await response.text()
   let parsed: unknown = null
   if (text) {

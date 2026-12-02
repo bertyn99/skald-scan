@@ -19,7 +19,7 @@ import type {
 export const DEFAULT_MANGADEX_BASE_URL = 'https://api.mangadex.org'
 export const DEFAULT_MANGADEX_UPLOADS_BASE_URL = 'https://uploads.mangadex.org'
 export const DEFAULT_MANGADEX_USER_AGENT = 'SkaldScan/1.0 (+https://github.com/skald-scan)'
-const DEFAULT_CONTENT_RATING = ['safe', 'suggestive', 'pornographic'] as const
+const DEFAULT_CONTENT_RATING = ['safe', 'suggestive', 'erotica', 'pornographic'] as const
 
 export type MangaDexCoverSize = 256 | 512
 
@@ -255,11 +255,17 @@ export class MangaDexClient {
       )
     }
 
-    return files.map((fileName) => ({
-      fileName,
-      url: `${response.baseUrl}/data/${dataHash}/${fileName}`,
-      dataSaverUrl: `${response.baseUrl}/data-saver/${dataHash}/${fileName}`,
-    }))
+    const dataSaverFiles = response.chapter.dataSaver ?? []
+    return files.map((fileName, index) => {
+      const dataSaverFile = dataSaverFiles[index]
+      return {
+        fileName,
+        url: `${response.baseUrl}/data/${dataHash}/${fileName}`,
+        dataSaverUrl: dataSaverFile
+          ? `${response.baseUrl}/data-saver/${dataHash}/${dataSaverFile}`
+          : `${response.baseUrl}/data/${dataHash}/${fileName}`,
+      }
+    })
   }
 
   async getCoverArt(mangaId: string): Promise<MangaDexCoverArtWithUrl | null> {
@@ -332,6 +338,7 @@ export class MangaDexClient {
         }
 
         const delay = this.computeBackoffDelay(response.headers, attempt)
+        await response.body?.cancel().catch(() => {})
         await this.sleep(delay)
         attempt += 1
         continue
@@ -349,9 +356,22 @@ export class MangaDexClient {
       }
 
       // Validate basic MangaDex response structure
-      const raw = await response.json()
-      const baseCheck = safeParse(SearchResponseSchema, raw).success || safeParse(EntityResponseSchema, raw).success || safeParse(AtHomeResponseSchema, raw).success
-      if (!baseCheck && typeof raw === 'object' && raw !== null && (raw as any).result !== 'error') {
+      let raw: unknown
+      try {
+        raw = await response.json()
+      } catch {
+        throw new MangaDexClientError('Invalid MangaDex JSON response', 502, undefined)
+      }
+      const isStatsResponse = typeof raw === 'object'
+        && raw !== null
+        && (raw as Record<string, unknown>).result === 'ok'
+        && typeof (raw as Record<string, unknown>).statistics === 'object'
+        && (raw as Record<string, unknown>).statistics !== null
+      const baseCheck = safeParse(SearchResponseSchema, raw).success
+        || safeParse(EntityResponseSchema, raw).success
+        || safeParse(AtHomeResponseSchema, raw).success
+        || isStatsResponse
+      if (!baseCheck && typeof raw === 'object' && raw !== null && (raw as Record<string, unknown>).result !== 'error') {
         throw new MangaDexClientError('Invalid MangaDex response structure', 500, undefined)
       }
       return raw as T

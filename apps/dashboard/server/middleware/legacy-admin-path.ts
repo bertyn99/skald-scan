@@ -1,3 +1,5 @@
+import { defineEventHandler, getRequestURL, sendRedirect } from 'h3'
+
 /**
  * UI routes used to live under /admin/*. After moving the dashboard to
  * admin.skaldscan.com they live at the root. Keep old bookmarks working.

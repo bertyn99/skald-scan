@@ -88,8 +88,8 @@ watch(debouncedTerm, async (term) => {
 
   loading.value = true
   try {
-    const response = await $fetch<{ manga: MangaListItem[] }>(dashboardApi('/manga'), {
-      params: { q, lang: language.value, limit: 12 }
+    const response = await $fetch<{ manga: MangaListItem[] }>(dashboardApi('/manga') as '/api/manga', {
+      query: { q, lang: language.value, limit: 12 }
     })
     results.value = response.manga
   } catch {

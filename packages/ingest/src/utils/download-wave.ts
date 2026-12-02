@@ -156,20 +156,20 @@ function pickDownloadWaveOnce<T extends DownloadWaveCandidate>(
   const picked: T[] = []
   const priority = input.priorityChapterIds
   const blocked = input.blockedSourceIds
-  const bestRankByManga = bestPendingSourceRankByManga(input.pending)
-
-  const eligible = input.pending.filter(ch => {
+  const candidates = input.pending.filter(ch => {
     if (!ch.sourceChapterId || !ch.sourceId) {
       return false
     }
     if (skipBlocked && blocked?.has(ch.sourceId)) {
       return false
     }
-    if (pendingSourceRank(ch) > (bestRankByManga.get(ch.mangaId) ?? Number.POSITIVE_INFINITY)) {
-      return false
-    }
     return true
   })
+  const bestRankByManga = bestPendingSourceRankByManga(candidates)
+
+  const eligible = candidates.filter(ch =>
+    pendingSourceRank(ch) <= (bestRankByManga.get(ch.mangaId) ?? Number.POSITIVE_INFINITY)
+  )
   const priorityRows = eligible.filter(ch => priority?.has(ch.id))
   const rest = eligible.filter(ch => !priority?.has(ch.id))
   const sequenced = [...roundRobinByManga(priorityRows), ...roundRobinByManga(rest)]
@@ -349,7 +349,6 @@ export async function admitDownloadWave(
 
     switch (decision.action) {
       case 'skipConcurrent':
-        await releaseChapterToPending(db, ch.id)
         log.info({
           action: 'download-wave-skip-concurrent',
           chapterId: ch.id,

@@ -50,9 +50,27 @@ describe('POST /api/admin/seed-admin', () => {
     expect(result).toEqual(seedCreated)
   })
 
-  it('forwards optional credentials to the nitro task', async () => {
+  it('ignores request-body credentials during unauthenticated bootstrap', async () => {
     mockCountEnabledAdmins.mockResolvedValue(0)
     const event = createAnonymousEvent({
+      body: {
+        email: 'ops@example.com',
+        password: 'ops-password',
+        name: 'Ops Admin'
+      }
+    })
+
+    await seedAdminPostHandler(event)
+
+    expect(mockRunTask).toHaveBeenCalledWith('seed-admin', {
+      payload: {},
+      context: event.context
+    })
+  })
+
+  it('forwards optional credentials when called by an authenticated admin', async () => {
+    mockCountEnabledAdmins.mockResolvedValue(1)
+    const event = createAdminEvent({
       body: {
         email: 'ops@example.com',
         password: 'ops-password',

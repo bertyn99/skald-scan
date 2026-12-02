@@ -300,13 +300,15 @@ export async function discoverFallbackCandidates(
   const high: FallbackHighCandidate[] = []
   const mid: FallbackCandidatePayload[] = []
   const reviewCandidates: WorkingCandidate[] = []
+  let highCount = 0
 
   for (const { candidate, score } of scored) {
     switch (score.tier) {
       case 'low':
         continue
       case 'high': {
-        if (high.length >= maxAutoLinks) continue
+        if (highCount >= maxAutoLinks) continue
+        highCount += 1
         reviewCandidates.push(candidate)
         continue
       }

@@ -20,7 +20,7 @@ function toEpochMs(val: unknown): number | null {
   return null
 }
 
-function sameLangSet(a: string[], b: string[]): boolean {
+function sameLangSet(a: readonly string[], b: readonly string[]): boolean {
   if (a.length !== b.length) return false
   const sortedA = [...a].sort()
   const sortedB = [...b].sort()

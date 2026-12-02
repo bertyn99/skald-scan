@@ -98,7 +98,9 @@ export async function consumeIngestMessage(input: {
     emitIngestJob(log, 500)
     await failQueueJob(env.DB, message.body.jobId, 'Message moved to dead-letter queue', {
       sourceQueue: 'download',
-      severity: 'low'
+      severity: 'low',
+      retryReason: null,
+      retryAfterSeconds: null
     })
     await message.ack()
     return
@@ -116,9 +118,10 @@ export async function consumeIngestMessage(input: {
     }
 
     if (error instanceof QueueRetryAfterError) {
-      log.set({ queue: { retryAfterSeconds: error.delaySeconds } })
+      const clampedDelay = Math.min(Math.max(error.delaySeconds, 1), 43_200)
+      log.set({ queue: { retryAfterSeconds: clampedDelay } })
       emitIngestJob(log, 429)
-      await message.retry({ delaySeconds: error.delaySeconds })
+      await message.retry({ delaySeconds: clampedDelay })
       return
     }
 

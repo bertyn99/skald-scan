@@ -19,18 +19,26 @@
     "ingest:quality-eval": "pnpm --filter @skald-scan/ingest eval:quality"
   },
   "devDependencies": {
-    "@alchemy.run/cloudflare-frameworks": "2.0.0-beta.72",
-    "@effect/platform-node": "4.0.0-beta.107",
-    "alchemy": "2.0.0-beta.72",
-    "drizzle-kit": "1.0.0-rc.5-ab785fc",
-    "drizzle-orm": "1.0.0-rc.5-ab785fc",
-    "effect": "4.0.0-beta.107",
-    "turbo": "^2.5.6",
+    "@alchemy.run/cloudflare": "2.0.0-beta.87",
+    "@alchemy.run/frontend-frameworks": "2.0.0-beta.87",
+    "@alchemy.run/github": "2.0.0-beta.87",
+    "@effect/platform-node": "^4.1.4",
+    "alchemy": "2.0.0-beta.87",
+    "drizzle-kit": "1.0.0-rc.6",
+    "drizzle-orm": "1.0.0-rc.6",
+    "effect": "^4.1.4",
+    "oxfmt": "^0.81.0",
+    "turbo": "^2.11.13",
     "typescript": "^5.8.3",
     "unstorage": "^1.17.5"
   },
   "packageManager": "pnpm@10.33.0",
   "pnpm": {
+    "overrides": {
+      "@cloudflare/workers-types": "5.20261026.1",
+      "drizzle-orm": "1.0.0-rc.6",
+      "zod": "4.6.7"
+    },
     "ignoredBuiltDependencies": [
       "@parcel/watcher",
       "@tailwindcss/oxide",
@@ -39,20 +47,20 @@
       "vue-demi"
     ],
     "catalog": {
-      "nuxt": "4.5.2",
+      "nuxt": "4.7.1",
       "vue": "3.5.41",
-      "@nuxt/ui": "4.11.0",
+      "@nuxt/ui": "4.13.1",
       "tailwindcss": "^4.2.2",
       "typescript": "^5.8.3",
-      "alchemy": "2.0.0-beta.72",
-      "@nuxt/eslint": "^1.15.2",
-      "oxlint": "^1.78.0",
-      "vue-tsc": "^3.2.6",
+      "alchemy": "2.0.0-beta.87",
+      "@nuxt/eslint": "^1.17.0",
+      "oxlint": "^1.96.0",
+      "vue-tsc": "^3.3.14",
       "@iconify-json/lucide": "^1.2.100",
       "@iconify-json/simple-icons": "^1.2.75"
     }
   },
   "dependencies": {
-    "nuxt": "4.5.2"
+    "nuxt": "4.7.1"
   }
 }

@@ -35,7 +35,10 @@ export function ensureJsquashInit(): Promise<void> {
         initWebpEncode(webpEncModule),
         initResize(resizeWasm)
       ])
-    })()
+    })().catch((err) => {
+      ready = null
+      throw err
+    })
   }
   return ready
 }

@@ -1,7 +1,7 @@
 import { authRelations } from '@skald-scan/shared/auth-relations'
 import { drizzle, type SqliteRemoteDatabase } from 'drizzle-orm/sqlite-proxy'
 
-export type D1HttpProxyDatabase = SqliteRemoteDatabase<typeof authRelations>
+export type D1HttpProxyDatabase = SqliteRemoteDatabase<unknown, typeof authRelations>
 
 type D1RawMeta = {
   changes?: number
@@ -61,13 +61,19 @@ export function toSqliteProxyResult(
 ): { rows: unknown[] } {
   switch (method) {
     case 'get':
-      return { rows: rows[0] ?? [] }
-    case 'run':
+      return { rows: rows[0] as unknown[] }
+    case 'run': {
+      const changes = meta.changes ?? 0
       return {
         rows: [],
-        changes: meta.changes ?? 0,
-        lastInsertRowid: meta.last_row_id ?? 0
+        changes,
+        lastInsertRowid: meta.last_row_id ?? 0,
+        meta: {
+          changes,
+          rows_written: changes
+        }
       } as { rows: unknown[] }
+    }
     case 'all':
       return { rows }
     default: {
@@ -95,13 +101,25 @@ async function d1RawQuery(
         Authorization: `Bearer ${input.apiToken}`,
         'Content-Type': 'application/json'
       },
-      body: JSON.stringify({ sql, params })
+      body: JSON.stringify({ sql, params }),
+      signal: AbortSignal.timeout(30_000)
     }
   )
-  const payload = await response.json() as {
+  const text = await response.text()
+  let payload: {
     success?: boolean
     result?: unknown
     errors?: Array<{ message?: string }>
+  } = {}
+  if (text) {
+    try {
+      payload = JSON.parse(text) as typeof payload
+    } catch {
+      if (!response.ok) {
+        throw new Error(`D1 HTTP ${response.status}: ${text.slice(0, 300)}`)
+      }
+      throw new Error(`D1 HTTP returned invalid JSON: ${text.slice(0, 300)}`)
+    }
   }
   if (!response.ok || payload.success === false) {
     const detail = payload.errors?.[0]?.message ?? `HTTP ${response.status}`
@@ -127,24 +145,49 @@ export function createD1HttpProxy(input: {
     fetch: input.fetch ?? fetch
   }
 
-  const exec = async (
-    sql: string,
-    params: unknown[],
-    method: D1HttpProxyQuery['method']
-  ) => {
-    const queried = await d1RawQuery(client, sql, params)
-    return toSqliteProxyResult(method, queried.rows, queried.meta)
-  }
-
   return drizzle(
-    async (sql, params, method) => exec(sql, params, method as D1HttpProxyQuery['method']),
-    async (queries) => Promise.all(
-      queries.map(query => exec(
-        query.sql,
-        query.params,
-        query.method as D1HttpProxyQuery['method']
-      ))
-    ),
+    {
+      get: async (sql, params) => {
+        const queried = await d1RawQuery(client, sql, params)
+        return queried.rows[0]
+      },
+      all: async (sql, params) => {
+        const queried = await d1RawQuery(client, sql, params)
+        return queried.rows
+      },
+      run: async (sql, params) => {
+        const queried = await d1RawQuery(client, sql, params)
+        const changes = queried.meta.changes ?? 0
+        return {
+          changes,
+          lastInsertRowid: queried.meta.last_row_id ?? 0,
+          meta: {
+            changes,
+            rows_written: changes
+          }
+        }
+      },
+      batch: async (queries) => Promise.all(
+        queries.map(async (query) => {
+          const queried = await d1RawQuery(client, query.sql, query.params)
+          if (query.method === 'get') {
+            return queried.rows[0]
+          }
+          if (query.method === 'all') {
+            return queried.rows
+          }
+          const changes = queried.meta.changes ?? 0
+          return {
+            changes,
+            lastInsertRowid: queried.meta.last_row_id ?? 0,
+            meta: {
+              changes,
+              rows_written: changes
+            }
+          }
+        })
+      )
+    },
     { relations: authRelations }
   )
 }

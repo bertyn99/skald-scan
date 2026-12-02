@@ -15,6 +15,16 @@ export default defineNuxtConfig({
     enabled: true
   },
 
+  typescript: {
+    nodeTsConfig: {
+      compilerOptions: {
+        module: 'esnext',
+        moduleResolution: 'bundler',
+        erasableSyntaxOnly: false
+      }
+    }
+  },
+
   app: {
     head: {
       htmlAttrs: {

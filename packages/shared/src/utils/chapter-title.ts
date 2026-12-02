@@ -16,7 +16,7 @@ export function formatChapterNumber(chapterNumber: number): string {
 }
 
 const CHAPTER_LABEL_PREFIX
-  = /^(?:ch(?:apter)?|c)[\s._-]*0*(\d+(?:\.\d+)?)\s*/i
+  = /^(?:(?:ch(?:apter)?|c)[\s._-]*0*(\d+(?:\.\d+)?)\s*|0*(\d+(?:\.\d+)?)\s*(?=[:\-–—]))/i
 
 const CHAPTER_LABEL_ONLY
   = /^(?:ch(?:apter)?|c)?[\s._-]*0*\d+(?:\.\d+)?$/i

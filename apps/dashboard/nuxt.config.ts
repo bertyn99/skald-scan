@@ -1,4 +1,5 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
+import { UserRole } from '@skald-scan/shared'
 import { DASHBOARD_SCHEDULED_TASKS } from '../../infra/dashboard-scheduled.ts'
 import { jsquashEmscriptenWasmUrlPlugin, wasmAsModulePlugin } from './build/jsquash-wasm.ts'
 
@@ -45,15 +46,15 @@ export default defineNuxtConfig({
   routeRules: {
     '/auth/sign-in': { auth: { only: 'guest' } },
     '/auth/forbidden': { auth: false },
-    '/library/**': { auth: { user: { role: 'admin' } } },
-    '/homepage/**': { auth: { user: { role: 'admin' } } },
-    '/upload': { auth: { user: { role: 'admin' } } },
-    '/import/**': { auth: { user: { role: 'admin' } } },
-    '/sources/**': { auth: { user: { role: 'admin' } } },
-    '/jobs/**': { auth: { user: { role: 'admin' } } },
-    '/inbox/**': { auth: { user: { role: 'admin' } } },
-    '/settings/**': { auth: { user: { role: 'admin' } } },
-    '/users/**': { auth: { user: { role: 'admin' } } }
+    '/library/**': { auth: { user: { role: UserRole.Admin } } },
+    '/homepage/**': { auth: { user: { role: UserRole.Admin } } },
+    '/upload': { auth: { user: { role: UserRole.Admin } } },
+    '/import/**': { auth: { user: { role: UserRole.Admin } } },
+    '/sources/**': { auth: { user: { role: UserRole.Admin } } },
+    '/jobs/**': { auth: { user: { role: UserRole.Admin } } },
+    '/inbox/**': { auth: { user: { role: UserRole.Admin } } },
+    '/settings/**': { auth: { user: { role: UserRole.Admin } } },
+    '/users/**': { auth: { user: { role: UserRole.Admin } } }
   },
 
   build: {
@@ -137,7 +138,7 @@ export default defineNuxtConfig({
     },
     'nitro:init'(nitro) {
       nitro.hooks.hook('rollup:before', (_nitro, config) => {
-        const plugins = [jsquashEmscriptenWasmUrlPlugin()]
+        const plugins: Array<ReturnType<typeof jsquashEmscriptenWasmUrlPlugin> | ReturnType<typeof wasmAsModulePlugin>> = [jsquashEmscriptenWasmUrlPlugin()]
         if (_nitro.options.dev) {
           plugins.unshift(wasmAsModulePlugin())
         }
@@ -147,6 +148,16 @@ export default defineNuxtConfig({
         }
         config.plugins = config.plugins ? [...plugins, config.plugins] : plugins
       })
+    }
+  },
+
+  typescript: {
+    nodeTsConfig: {
+      compilerOptions: {
+        module: 'esnext',
+        moduleResolution: 'bundler',
+        erasableSyntaxOnly: false
+      }
     }
   },
 

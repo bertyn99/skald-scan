@@ -19,10 +19,12 @@ describe('D1 HTTP sqlite-proxy mapping', () => {
     const rows = [['job-1'], ['job-2']]
     expect(toSqliteProxyResult('all', rows, {})).toEqual({ rows })
     expect(toSqliteProxyResult('get', rows, {})).toEqual({ rows: ['job-1'] })
+    expect(toSqliteProxyResult('get', [], {})).toEqual({ rows: undefined })
     expect(toSqliteProxyResult('run', [], { changes: 1, last_row_id: 9 })).toMatchObject({
       rows: [],
       changes: 1,
-      lastInsertRowid: 9
+      lastInsertRowid: 9,
+      meta: { changes: 1, rows_written: 1 }
     })
   })
 })

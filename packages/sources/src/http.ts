@@ -207,12 +207,23 @@ export class HttpClient {
           responseType: options.responseType ?? 'text'
         })
 
-        // Retry on 429 with Retry-After (if present) or exponential backoff.
+        // Retry on 429 with Retry-After (capped at 10s) or exponential backoff.
         if (attempt < this.maxRetries && response.status === 429) {
           const retryAfter = response.headers.get('retry-after')
-          const retrySeconds = retryAfter ? parseInt(retryAfter, 10) : 0
-          const delay = retrySeconds > 0
-            ? retrySeconds * 1000
+          let retryMs = 0
+          if (retryAfter) {
+            const asInt = Number.parseInt(retryAfter, 10)
+            if (Number.isFinite(asInt) && asInt > 0 && /^\s*\d+\s*$/.test(retryAfter)) {
+              retryMs = asInt * 1000
+            } else {
+              const asDate = Date.parse(retryAfter)
+              if (Number.isFinite(asDate)) {
+                retryMs = Math.max(0, asDate - Date.now())
+              }
+            }
+          }
+          const delay = retryMs > 0
+            ? Math.min(retryMs, 10_000)
             : this.getBackoffDelay(attempt)
           await sleep(delay)
           continue
@@ -237,9 +248,11 @@ export class HttpClient {
       }
     }
 
+    const isTimeout = lastError instanceof DOMException
+      && (lastError.name === 'TimeoutError' || lastError.name === 'AbortError')
     throw new SourceError(
       `Network error fetching ${url}: ${lastError instanceof Error ? lastError.message : String(lastError)}`,
-      'UPSTREAM_ERROR',
+      isTimeout ? 'TIMEOUT' : 'UPSTREAM_ERROR',
       lastError
     )
   }
@@ -251,25 +264,56 @@ export class HttpClient {
    * on the raw response body yourself (e.g. MangaHere's chapterfun.ashx AJAX
    * loop). Timeout is applied via `AbortSignal.timeout`.
    *
-   * @throws {SourceError} 'UPSTREAM_ERROR' on network failure / timeout.
+   * @throws {SourceError} 'TIMEOUT' or 'UPSTREAM_ERROR' on network failure / timeout.
    */
   async request(
     url: string,
     options: { headers?: Record<string, string> } = {}
   ): Promise<Response> {
+    let hostname: string | null = null
     try {
-      return await this.fetchFn(url, {
-        method: 'GET',
-        headers: { ...this.defaultHeaders, ...options.headers },
-        signal: this.timeoutMs > 0 ? AbortSignal.timeout(this.timeoutMs) : undefined
-      })
-    } catch (err) {
-      throw new SourceError(
-        `Network error fetching ${url}: ${err instanceof Error ? err.message : String(err)}`,
-        'UPSTREAM_ERROR',
-        err
-      )
+      hostname = new URL(url).hostname
+    } catch {
+      hostname = null
     }
+    let lastError: unknown
+    for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
+      if (hostname) {
+        const limiter = this.rateLimiters.get(hostname)
+        if (limiter) await limiter.acquire()
+      }
+      try {
+        const response = await this.fetchFn(url, {
+          method: 'GET',
+          headers: { ...this.defaultHeaders, ...options.headers },
+          signal: this.timeoutMs > 0 ? AbortSignal.timeout(this.timeoutMs) : undefined
+        })
+        const isRetryableStatus = response.status === 429
+          || response.status === 500
+          || response.status === 502
+          || response.status === 503
+          || response.status === 504
+        if (attempt < this.maxRetries && isRetryableStatus) {
+          await response.body?.cancel().catch(() => {})
+          await sleep(this.getBackoffDelay(attempt))
+          continue
+        }
+        return response
+      } catch (err) {
+        lastError = err
+        if (attempt < this.maxRetries) {
+          await sleep(this.getBackoffDelay(attempt))
+          continue
+        }
+      }
+    }
+    const isTimeout = lastError instanceof DOMException
+      && (lastError.name === 'TimeoutError' || lastError.name === 'AbortError')
+    throw new SourceError(
+      `Network error fetching ${url}: ${lastError instanceof Error ? lastError.message : String(lastError)}`,
+      isTimeout ? 'TIMEOUT' : 'UPSTREAM_ERROR',
+      lastError
+    )
   }
 }
 
@@ -288,6 +332,7 @@ export async function readArrayBufferWithLimit(
   if (contentLength) {
     const declared = Number.parseInt(contentLength, 10)
     if (Number.isFinite(declared) && declared > maxBytes) {
+      await response.body?.cancel().catch(() => {})
       throw new SourceError(
         `Response exceeds maximum size of ${maxBytes} bytes (content-length ${declared})`,
         'UPSTREAM_ERROR'
@@ -310,6 +355,7 @@ export async function readArrayBufferWithLimit(
       if (!value) continue
       total += value.byteLength
       if (total > maxBytes) {
+        await reader.cancel().catch(() => {})
         throw new SourceError(
           `Response exceeds maximum size of ${maxBytes} bytes`,
           'UPSTREAM_ERROR'
@@ -399,11 +445,15 @@ export async function fetchJson<T>(
   const label = options.label ?? 'Source'
   const response = await client.get(url, {
     headers: options.headers,
-    responseType: 'json'
+    responseType: 'text'
   })
   assertStatus(response.status, label, url)
+  const raw = response._data
+  if (typeof raw !== 'string') {
+    return raw as T
+  }
   try {
-    return response._data as T
+    return JSON.parse(raw) as T
   } catch (err) {
     throw new SourceError(`${label} returned non-JSON body: ${url}`, 'PARSE_ERROR', err)
   }

@@ -103,7 +103,7 @@ describe('HttpClient', () => {
     })
 
     it('wraps network errors in SourceError', async () => {
-      const client = new HttpClient({ fetch: createFailingFetch() })
+      const client = new HttpClient({ fetch: createFailingFetch(), retry: 0 })
       await expect(client.request('https://example.com')).rejects.toThrow(SourceError)
       await expect(client.request('https://example.com')).rejects.toMatchObject({
         code: 'UPSTREAM_ERROR',

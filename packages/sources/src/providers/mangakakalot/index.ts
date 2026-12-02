@@ -131,7 +131,8 @@ export class MangaKakalotSource implements MangaSource {
   ): Promise<{ data: SourceSearchResult[]; total: number }> {
     const limit = Math.max(1, options.limit ?? SEARCH_PAGE_SIZE)
     const offset = Math.max(0, options.offset ?? 0)
-    const page = Math.floor(offset / limit) + 1
+    const page = Math.floor(offset / SEARCH_PAGE_SIZE) + 1
+    const pageOffset = offset % SEARCH_PAGE_SIZE
 
     const slug = query.replace(/-/g, '_')
     const url = `${this.baseUrl}/search/story/${encodeURIComponent(slug)}?page=${page}`
@@ -159,7 +160,8 @@ export class MangaKakalotSource implements MangaSource {
       }
     })
 
-    return { data: finalizeSearchResults(results), total: results.length }
+    const finalized = finalizeSearchResults(results)
+    return { data: finalized.slice(pageOffset, pageOffset + limit), total: finalized.length }
   }
 
   /**

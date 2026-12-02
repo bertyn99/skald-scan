@@ -25,8 +25,8 @@ export const processedJobs = sqliteTable('processed_jobs', {
 },
   (table) => [
     // claimQueueJob: WHERE status = 'processing' AND claimed_at < ? (stuck reclamation).
-    // Composite with status so the planner can filter+scan in one pass.
-    index('processed_jobs_claim_idx').on(table.claimedAt, table.status),
+    // Equality column (status) first so the planner can seek directly to 'processing'.
+    index('processed_jobs_status_claimed_idx').on(table.status, table.claimedAt),
     // Admin jobs page + pruneProcessedJobs: WHERE status = ? ORDER BY processed_at DESC.
     index('processed_jobs_status_processed_idx').on(table.status, table.processedAt),
     index('processed_jobs_chapter_status_idx').on(table.chapterId, table.status)

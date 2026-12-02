@@ -43,9 +43,8 @@ describe('MangaDexClient', () => {
     expect(parsed.searchParams.get('limit')).toBe('10')
     expect(parsed.searchParams.get('offset')).toBe('5')
     expect(parsed.searchParams.getAll('contentRating[]').sort()).toEqual(
-      ['safe', 'suggestive', 'pornographic'].sort(),
+      ['safe', 'suggestive', 'erotica', 'pornographic'].sort(),
     )
-    expect(parsed.searchParams.getAll('contentRating[]')).not.toContain('erotica')
     expect(parsed.searchParams.getAll('includes[]')).toEqual(['cover_art'])
 
     const headers = new Headers(init?.headers)
@@ -264,7 +263,7 @@ describe('MangaDexClient', () => {
     expect(parsed.pathname).toBe('/manga/manga-1/feed')
     expect(parsed.searchParams.getAll('translatedLanguage[]').sort()).toEqual(['en', 'fr'])
     expect(parsed.searchParams.getAll('contentRating[]').sort()).toEqual(
-      ['safe', 'suggestive', 'pornographic'].sort()
+      ['safe', 'suggestive', 'erotica', 'pornographic'].sort()
     )
     expect(parsed.searchParams.get('includeUnavailable')).toBe('1')
   })

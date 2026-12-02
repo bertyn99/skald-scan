@@ -130,7 +130,7 @@ function mapComixStatus(status: string | undefined | null): MangaStatus {
     case 'hiatus': return MangaStatus.Hiatus
     case 'cancelled': return MangaStatus.Cancelled
     default:
-      return MangaStatus.Completed
+      return MangaStatus.Ongoing
   }
 }
 
@@ -246,7 +246,9 @@ export class ComixSource implements MangaSource {
 
     const pagination = payload.result?.pagination
     const hasNextPage = pagination != null && pagination.current_page < pagination.last_page
-    return { data: finalizeSearchResults(data), total: offset + data.length + (hasNextPage ? 1 : 0) }
+    const finalized = finalizeSearchResults(data)
+    const sliced = options.limit != null ? finalized.slice(0, Math.max(1, options.limit)) : finalized
+    return { data: sliced, total: offset + data.length + (hasNextPage ? 1 : 0) }
   }
 
   /**

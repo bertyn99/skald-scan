@@ -36,13 +36,22 @@ export function ensureNodeJsquashInit(): Promise<void> {
         ? 'codec/enc/webp_enc_simd.wasm'
         : 'codec/enc/webp_enc.wasm'
 
-      await Promise.all([
-        initJpegDecode(await compileWasm('@jsquash/jpeg', 'codec/dec/mozjpeg_dec.wasm')),
-        initPngDecode(await compileWasm('@jsquash/png', 'codec/pkg/squoosh_png_bg.wasm')),
-        initWebpDecode(await compileWasm('@jsquash/webp', 'codec/dec/webp_dec.wasm')),
-        initWebpEncode(await compileWasm('@jsquash/webp', webpEncRelative))
+      const [jpegMod, pngMod, webpDecMod, webpEncMod] = await Promise.all([
+        compileWasm('@jsquash/jpeg', 'codec/dec/mozjpeg_dec.wasm'),
+        compileWasm('@jsquash/png', 'codec/pkg/squoosh_png_bg.wasm'),
+        compileWasm('@jsquash/webp', 'codec/dec/webp_dec.wasm'),
+        compileWasm('@jsquash/webp', webpEncRelative)
       ])
-    })()
+      await Promise.all([
+        initJpegDecode(jpegMod),
+        initPngDecode(pngMod),
+        initWebpDecode(webpDecMod),
+        initWebpEncode(webpEncMod)
+      ])
+    })().catch((err) => {
+      ready = null
+      throw err
+    })
   }
   return ready
 }

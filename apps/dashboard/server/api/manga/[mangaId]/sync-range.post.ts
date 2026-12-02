@@ -44,8 +44,8 @@ type SourceChapterRef = {
   pagesCount: number
   isUnavailable: boolean
   scanlatorId: string | null
-  volume: null
-  externalUrl: null
+  volume: string | null
+  externalUrl: string | null
 }
 
 function hasLocalProvenance(row: ExistingChapter, sourceId: string): boolean {
@@ -147,10 +147,12 @@ export default defineEventHandler(async (event) => {
     reason: string
   }> = []
 
+  const listingId = sourceRow.sourceMangaId
+
   async function listRemoteChapters(): Promise<SourceChapterRef[]> {
     const chaptersResult = await getSources().listing({
       sourceId,
-      listingId: sourceRow.sourceMangaId
+      listingId
     }).chapters(language ? { language } : undefined)
     return chaptersResult.data
   }

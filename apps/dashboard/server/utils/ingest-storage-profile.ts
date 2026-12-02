@@ -63,7 +63,7 @@ function webpFullProfile(
     storeOriginal: false,
     variantWidths: [],
     reencodeOriginalAsWebp: true,
-    quality,
+    quality: quality as MediaAllowedQuality,
     method
   }
 }
@@ -206,7 +206,7 @@ export async function applyIngestStorageProfile(
         originalBytes,
         width,
         contentType,
-        profile.quality
+        profile.quality as 60 | 70 | 80 | 90 | 100
       )
       artifacts.push({
         suffix: `${width}w.webp`,

@@ -69,4 +69,11 @@ describe('isAllowedBffRequest', () => {
     expect(isAllowedBffRequest('GET', '/api/mangadex/search')).toBe(false)
     expect(isAllowedBffRequest('GET', '/api/')).toBe(false)
   })
+
+  it('rejects path traversal and encoded dot-segment bypasses', () => {
+    expect(isAllowedBffRequest('GET', '/api/auth/../admin/users')).toBe(false)
+    expect(isAllowedBffRequest('GET', '/api/manga/%2e%2e/admin/users')).toBe(false)
+    expect(isAllowedBffRequest('GET', '/api/manga//cover')).toBe(false)
+    expect(isAllowedBffRequest('GET', '/api/manga/foo\\bar')).toBe(false)
+  })
 })

@@ -1,5 +1,5 @@
 import * as Alchemy from "alchemy"
-import * as Cloudflare from "alchemy/Cloudflare"
+import * as Cloudflare from "@alchemy.run/cloudflare"
 import * as Effect from "effect/Effect"
 import { resolve } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -21,6 +21,6 @@ export const Database = Effect.gen(function* () {
 
   return yield* Cloudflare.D1.Database(InfraId.db, {
     name: `skald-scan-${stage}-db`,
-    migrationsDir: resolve(repoRoot, "packages/shared/drizzle-d1")
+    migrations: resolve(repoRoot, "packages/shared/drizzle-d1")
   })
 })

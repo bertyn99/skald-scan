@@ -430,7 +430,7 @@ export async function transformImageWidth(
   bytes: ArrayBuffer,
   width: number,
   contentType: string,
-  quality = DEFAULT_QUALITY
+  quality: number = DEFAULT_QUALITY
 ): Promise<ArrayBuffer> {
   return sharp(bytes, { contentType })
     .resize(width, undefined, { fit: 'inside', withoutEnlargement: true })

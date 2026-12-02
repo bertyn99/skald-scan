@@ -50,4 +50,11 @@ describe('assetHeaders', () => {
     const headers = assetHeaders('https://uploads.mangadex.org/covers/abc.jpg')
     expect(headers['User-Agent']).toBe(SKALD_USER_AGENT)
   })
+
+  it('does not leak MangaHere Cookie or Referer to spoofed hostnames', () => {
+    const headers = assetHeaders('https://evil-mangahere.attacker.com/cover.jpg')
+    expect(headers.Cookie).toBeUndefined()
+    expect(headers.Referer).toBe('https://evil-mangahere.attacker.com/')
+    expect(headers['User-Agent']).toBe(SKALD_USER_AGENT)
+  })
 })

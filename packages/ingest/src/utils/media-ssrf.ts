@@ -65,10 +65,10 @@ function parseIPv6ToBigInt(rawAddr: string): bigint | null {
 function ipv6GroupsToBigInt(groups: string[]): bigint | null {
   let result = 0n
   for (const g of groups) {
-    const num = Number.parseInt(g, 16)
-    if (!Number.isFinite(num) || num < 0 || num > 0xFFFF) {
+    if (!/^[0-9a-f]{1,4}$/i.test(g)) {
       return null
     }
+    const num = Number.parseInt(g, 16)
     result = (result << 16n) | BigInt(num)
   }
   return result
@@ -81,7 +81,12 @@ const BLOCKED_IPV4_RANGES: ReadonlyArray<readonly [number, number]> = [
   [0x7F000000, 0x7FFFFFFF],
   [0xA9FE0000, 0xA9FEFFFF],
   [0xAC100000, 0xAC1FFFFF],
+  [0xC0000000, 0xC00000FF],
+  [0xC0000200, 0xC00002FF],
   [0xC0A80000, 0xC0A8FFFF],
+  [0xC6120000, 0xC613FFFF],
+  [0xC6336400, 0xC63364FF],
+  [0xCB007100, 0xCB0071FF],
   [0xE0000000, 0xFFFFFFFF]
 ]
 
@@ -89,7 +94,7 @@ const BLOCKED_IPV6_RANGES: ReadonlyArray<readonly [bigint, bigint]> = [
   [0n, 0xFFFFFFFFn],
   [0x00000000000000000000FFFF00000000n, 0x00000000000000000000FFFFFFFFFFFFn],
   [0x0064FF9B000000000000000000000000n, 0x0064FF9B00000000000000000000FFFFFFFFn],
-  [0xFC000000000000000000000000000000n, 0xFDFFFFFFFFFFFFFFFFFFFFFFFFFFFFn],
+  [0xFC000000000000000000000000000000n, 0xFDFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFn],
   [0xFE800000000000000000000000000000n, 0xFEBFFFFFFFFFFFFFFFFFFFFFFFFFFFFFn]
 ]
 
@@ -148,13 +153,13 @@ export function isAllowedExternalMediaUrl(url: string): boolean {
       return false
     }
 
-    const host = parsed.hostname.toLowerCase()
+    const host = parsed.hostname.toLowerCase().replace(/\.+$/, '')
 
     if (host.endsWith('.local') || host.endsWith('.internal')) {
       return false
     }
 
-    if (host === 'localhost') {
+    if (host === 'localhost' || host.endsWith('.localhost')) {
       return false
     }
 
@@ -176,9 +181,10 @@ export function isAllowedExternalMediaUrl(url: string): boolean {
 
     if (host.includes(':')) {
       const ipv6 = parseIPv6ToBigInt(host)
-      if (ipv6 !== null) {
-        return !isBlockedIpv6(ipv6)
+      if (ipv6 === null) {
+        return false
       }
+      return !isBlockedIpv6(ipv6)
     }
 
     return true

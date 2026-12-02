@@ -334,9 +334,14 @@ function mapWeebStatus(status: string): MangaStatus | null {
 
 /** Parse a chapter number from a chapter label like `"Chapter 123"`. Defaults to 0. */
 function parseChapterNumber(label: string): number {
-  const match = label.match(/[\d.]+/)
-  if (!match) return 0
-  const n = Number.parseFloat(match[0])
+  const explicit = label.match(/(?:chapter|ch\.?)\s*(\d+(?:\.\d+)?)/i)
+  if (explicit?.[1]) {
+    const n = Number.parseFloat(explicit[1])
+    if (Number.isFinite(n)) return n
+  }
+  const all = label.match(/\d+(?:\.\d+)?/g)
+  if (!all || all.length === 0) return 0
+  const n = Number.parseFloat(all[all.length - 1]!)
   return Number.isFinite(n) ? n : 0
 }
 

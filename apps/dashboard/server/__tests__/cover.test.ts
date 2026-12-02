@@ -124,7 +124,10 @@ describe('GET /api/cover/external', () => {
 
     expect(fetchMock).toHaveBeenCalledWith(
       'https://fmcdn.mangahere.com/cover.jpg',
-      buildExternalCoverFetchInit('https://fmcdn.mangahere.com/cover.jpg', 'preview')
+      {
+        ...buildExternalCoverFetchInit('https://fmcdn.mangahere.com/cover.jpg', 'preview'),
+        redirect: 'manual'
+      }
     )
 
     vi.unstubAllGlobals()

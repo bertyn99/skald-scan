@@ -31,10 +31,10 @@ export function normalizeMatchKey(title: string | null | undefined): string | nu
   const normalized = title
     .normalize('NFKC')
     .toLowerCase()
+    // Strip common volume/edition markers before collapsing whitespace
+    .replace(/\b(?:volume|vol\.?|edition|unofficial|official)\s*\d*\b/gi, '')
     // Strip all whitespace, punctuation, and symbols (Unicode-aware)
     .replace(/[\s\p{P}\p{S}]/gu, '')
-    // Strip common volume/edition markers
-    .replace(/(vol|volume|edition|official|unofficial)\d*/gi, '')
     .trim()
 
   return normalized.length > 0 ? normalized : null

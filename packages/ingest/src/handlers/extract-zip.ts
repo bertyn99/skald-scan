@@ -35,8 +35,8 @@ export type ExtractZipMessage = {
   pageOrder?: string[]
 }
 
-const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'webp', 'gif'])
-const INSERT_CHUNK_SIZE = 10
+const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'webp'])
+const INSERT_CHUNK_SIZE = 9
 /** Reject compressed archives before unzipSync (Workers memory). */
 export const MAX_COMPRESSED_ZIP_BYTES = 25 * 1024 * 1024
 const MAX_UNCOMPRESSED_BYTES = 500_000_000
@@ -143,6 +143,7 @@ export async function handleExtractZip(
       excludeChapterId: message.chapterId
     })
 
+    const concurrentJobs = await findProcessingJobsForChapter(env.DB, message.chapterId)
     const decision = decideChapterSlot({
       intent: 'fill',
       actingChapterId: message.chapterId,
@@ -155,17 +156,29 @@ export async function handleExtractZip(
             pagesCount: sibling.pagesCount
           }]
         : [],
-      jobs: []
+      jobs: concurrentJobs
     })
 
     switch (decision.action) {
+      case 'skipConcurrent': {
+        const finish = {
+          type: 'pages' as const,
+          outcome: 'skipped' as const,
+          reason: 'concurrent' as const
+        }
+        await completeQueueJob(env.DB, message.jobId, encodeJobFinish(finish))
+        log.set({
+          ...jobFinishLogFields(finish),
+          skip: { reason: 'concurrent' }
+        })
+        return
+      }
       case 'supersedeSibling': {
         await db.update(chapters)
           .set({ status: ChapterStatus.Unavailable })
           .where(eq(chapters.id, message.chapterId))
 
-        const jobs = await findProcessingJobsForChapter(env.DB, message.chapterId)
-        for (const job of jobs) {
+        for (const job of concurrentJobs) {
           if (job.jobId === message.jobId) continue
           if (!isJobClaimStale(job.claimedAt)) {
             await cancelQueueJob(env.DB, job.jobId, 'Duplicate chapter superseded by available sibling')
@@ -190,7 +203,6 @@ export async function handleExtractZip(
         })
         return
       }
-      case 'skipConcurrent':
       case 'proceed':
       case 'defer':
         break
@@ -203,6 +215,8 @@ export async function handleExtractZip(
     await db.update(chapters)
       .set({ status: ChapterStatus.Processing })
       .where(eq(chapters.id, message.chapterId))
+
+    await purgeChapterPartialPages(env, [message.chapterId])
 
     const zipObject = await env.STORAGE.get(message.tempR2Key)
     if (!zipObject) {
@@ -246,6 +260,7 @@ export async function handleExtractZip(
       imageUrl: string
       r2Key: string
       sourceId: string
+      fileSize: number
     }> = []
 
     for (let index = 0; index < imageEntries.length; index++) {
@@ -256,9 +271,13 @@ export async function handleExtractZip(
       const r2Key = buildPageR2Key(message.mangaId, message.chapterId, pageNumber)
       const contentType = detectContentType(fileName)
 
-      const bytes = new Uint8Array(fileData).buffer
+      const bytes = (
+        fileData.byteOffset === 0 && fileData.byteLength === fileData.buffer.byteLength
+          ? fileData.buffer
+          : fileData.slice().buffer
+      ) as ArrayBuffer
 
-      await storeIngestedPage(env, r2Key, bytes, contentType)
+      const stored = await storeIngestedPage(env, r2Key, bytes, contentType)
       uploadedBaseKeys.push(r2Key)
 
       await purgeChapterPageMediaEdgeCache(
@@ -274,7 +293,8 @@ export async function handleExtractZip(
         pageNumber,
         imageUrl: `/api/manga/${message.mangaId}/chapters/${message.chapterId}/pages/${pageNumber}`,
         r2Key,
-        sourceId: chapterSourceId
+        sourceId: chapterSourceId,
+        fileSize: stored.byteLength
       })
     }
 
@@ -304,17 +324,15 @@ export async function handleExtractZip(
     await completeQueueJob(env.DB, message.jobId, encodeJobFinish(finish))
     log.set(jobFinishLogFields(finish))
   } catch (error) {
-    await db.update(chapters)
-      .set({ status: ChapterStatus.Unavailable })
-      .where(eq(chapters.id, message.chapterId))
-
     if (!pagesInserted && uploadedBaseKeys.length > 0) {
       await purgeR2BaseKeys(env, uploadedBaseKeys)
     }
     await purgeChapterPartialPages(env, [message.chapterId])
-
-    if (env.STORAGE.delete) {
-      await env.STORAGE.delete(message.tempR2Key).catch(() => undefined)
+    if (!pagesInserted) {
+      await db.update(chapters)
+        .set({ status: ChapterStatus.Unavailable })
+        .where(eq(chapters.id, message.chapterId))
+        .catch(() => undefined)
     }
 
     await failQueueJob(env.DB, message.jobId, error, pagesListed != null

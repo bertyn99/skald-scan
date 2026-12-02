@@ -198,20 +198,18 @@ export class AsuraScansSource implements MangaSource {
   ): Promise<{ data: SourceSearchResult[]; total: number }> {
     const limit = options.limit ?? 20
     const offset = options.offset ?? 0
-    const page = Math.floor(offset / 30) + 1
     const url = `${this.baseUrl}/`
 
     const html = await fetchText(this.http, url, { label: 'AsuraScans' })
     const allManga = extractMangaFromHtml(html)
 
     // Filter by query (case-insensitive title match)
-    const q = query.toLowerCase()
-    const matching = allManga.filter(
-      m => typeof m.title === 'string' && m.title.toLowerCase().includes(q),
-    )
+    const q = query.trim().toLowerCase()
+    const matching = q
+      ? allManga.filter(m => typeof m.title === 'string' && m.title.toLowerCase().includes(q))
+      : allManga
 
-    // If no exact matches, return all (the site doesn't filter server-side)
-    const results = (matching.length > 0 ? matching : allManga).slice(0, limit)
+    const results = matching.slice(offset, offset + limit)
 
     const data: SourceSearchResult[] = results.map(m => ({
       id: m.slug ?? 'unknown',
@@ -335,22 +333,26 @@ export class AsuraScansSource implements MangaSource {
         const pageNum = String(page).padStart(3, '0')
         const cdnUrl = `${ASURA_CDN_URL}/asura-images/${cdnPath}/${slug}/${chapterNum}/${pageNum}.webp`
 
-        try {
-          const response = await this.http.request(cdnUrl, {
-            headers: { 'User-Agent': this.userAgent },
-          })
+        const response = await this.http.request(cdnUrl, {
+          headers: { 'User-Agent': this.userAgent },
+        })
+        await response.body?.cancel().catch(() => {})
 
-          if (response.status === 404) break
-          if (response.status === 429) {
-            // CDN rate limited us — return what we have so far
-            break
-          }
-          if (!response.ok) break
-
-          pages.push({ url: cdnUrl })
-        } catch {
-          break
+        if (response.status === 404) break
+        if (response.status === 429) {
+          throw new SourceError(
+            `AsuraScans CDN rate limited while probing chapter ${chapterId}`,
+            'RATE_LIMITED',
+          )
         }
+        if (!response.ok) {
+          throw new SourceError(
+            `AsuraScans CDN returned ${response.status} while probing chapter ${chapterId}`,
+            'UPSTREAM_ERROR',
+          )
+        }
+
+        pages.push({ url: cdnUrl })
 
         if (page % 10 === 0) await new Promise(r => setTimeout(r, 100))
       }

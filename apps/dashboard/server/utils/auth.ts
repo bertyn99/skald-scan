@@ -169,7 +169,7 @@ export function createAuthOptions(
     plugins: [
       bearer(),
       admin({
-        ac: dashboardAccessControl,
+        ac: dashboardAccessControl as never,
         roles: dashboardRoles,
         defaultRole: UserRole.Reader,
         adminRoles: [UserRole.Admin]
@@ -207,6 +207,9 @@ export function createAuthOptions(
     ...(cache ? { secondaryStorage: kvSecondaryStorage(cache) } : {}),
     user: {
       modelName: 'users',
+      fields: {
+        image: 'imageUrl'
+      },
       additionalFields: {
         role: {
           type: [UserRole.Admin, UserRole.Reader] as [typeof UserRole.Admin, typeof UserRole.Reader],
@@ -290,10 +293,10 @@ export function resetCapturedAuthCloudflareEnv(): void {
 
 function getGlobalAuthEnv(): AuthCloudflareEnv | undefined {
   const globalEnv = (globalThis as { __env__?: AuthCloudflareEnv | Promise<AuthCloudflareEnv> }).__env__
-  if (!globalEnv || typeof (globalEnv as Promise<unknown>).then === 'function') {
+  if (!globalEnv || 'then' in globalEnv) {
     return undefined
   }
-  return globalEnv
+  return globalEnv as AuthCloudflareEnv
 }
 
 export function resolveAuthCloudflareEnv(event?: H3Event): AuthCloudflareEnv | undefined {

@@ -16,6 +16,7 @@ import {
   mangaSources,
   mangaTranslations,
   pages,
+  processedJobs,
   homepageSectionItems,
   homepageSections,
   readingPreferences,
@@ -90,3 +91,6 @@ export type InsertCatalogReport = InferInsertModel<typeof catalogReports>
 
 export type AppReport = InferSelectModel<typeof appReports>
 export type InsertAppReport = InferInsertModel<typeof appReports>
+
+export type ProcessedJob = InferSelectModel<typeof processedJobs>
+export type InsertProcessedJob = InferInsertModel<typeof processedJobs>

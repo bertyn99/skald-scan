@@ -225,7 +225,7 @@ describe('MangaDexSource', () => {
       expect(pages[0]!.url).toContain('abc123')
       expect(pages[0]!.url).toContain('page1.jpg')
       expect(pages[0]!.dataSaverUrl).toContain('/data-saver/')
-      expect(pages[0]!.dataSaverUrl).toContain('page1.jpg')
+      expect(pages[0]!.dataSaverUrl).toContain('page1-compressed.jpg')
     })
 
     it('throws NOT_FOUND when at-home returns an empty hash and no files', async () => {

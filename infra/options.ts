@@ -1,5 +1,5 @@
-import * as Cloudflare from "alchemy/Cloudflare"
-import * as GitHub from "alchemy/GitHub"
+import * as Cloudflare from "@alchemy.run/cloudflare"
+import * as GitHub from "@alchemy.run/github"
 import * as Layer from "effect/Layer"
 
 /**

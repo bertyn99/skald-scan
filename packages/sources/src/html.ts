@@ -280,8 +280,15 @@ export function textList(query: Query, selector: string): string[] {
  * @returns Absolute URL.
  */
 export function absolutize(base: string, href: string): string {
-  if (/^https?:\/\//i.test(href)) return href
-  if (href.startsWith('//')) return `https:${href}`
-  const cleanBase = base.replace(/\/+$/, '')
-  return `${cleanBase}/${href.replace(/^\//, '')}`
+  const trimmed = href.trim()
+  if (/^https?:\/\//i.test(trimmed)) return trimmed
+  if (trimmed.startsWith('//')) return `https:${trimmed}`
+  if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed)) return ''
+  try {
+    const resolved = new URL(trimmed, base.endsWith('/') ? base : `${base}/`)
+    return resolved.protocol === 'http:' || resolved.protocol === 'https:' ? resolved.href : ''
+  } catch {
+    const cleanBase = base.replace(/\/+$/, '')
+    return `${cleanBase}/${trimmed.replace(/^\//, '')}`
+  }
 }

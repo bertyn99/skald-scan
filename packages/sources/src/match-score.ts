@@ -140,8 +140,8 @@ export function foldMatchKey(title: string | null | undefined): string | null {
   const normalized = title
     .normalize('NFKC')
     .toLowerCase()
+    .replace(/\b(?:volume|vol\.?|edition|unofficial|official)\s*\d*\b/gi, '')
     .replace(/[\s\p{P}\p{S}]/gu, '')
-    .replace(/(vol|volume|edition|official|unofficial)\d*/gi, '')
     .trim()
 
   return normalized.length > 0 ? normalized : null

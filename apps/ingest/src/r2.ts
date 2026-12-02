@@ -60,8 +60,10 @@ export function createR2Binding(input: {
 
   async function deleteOne(key: string): Promise<void> {
     const response = await client.fetch(objectUrl(endpoint, input.bucket, key), {
-      method: 'DELETE'
+      method: 'DELETE',
+      signal: AbortSignal.timeout(30_000)
     })
+    await response.body?.cancel().catch(() => {})
     if (response.status !== 404 && !response.ok) {
       throw new Error(`R2 delete ${key} failed: ${response.status}`)
     }
@@ -76,11 +78,18 @@ export function createR2Binding(input: {
         'Content-Type': 'application/xml',
         'Content-MD5': md5
       },
-      body
+      body,
+      signal: AbortSignal.timeout(30_000)
     })
+    const responseText = await response.text()
     if (!response.ok) {
       throw new Error(
-        `R2 delete ${keys.length} keys failed: ${response.status} ${(await response.text()).slice(0, 300)}`
+        `R2 delete ${keys.length} keys failed: ${response.status} ${responseText.slice(0, 300)}`
+      )
+    }
+    if (responseText.includes('<Error>')) {
+      throw new Error(
+        `R2 delete ${keys.length} keys reported partial failure: ${responseText.slice(0, 300)}`
       )
     }
   }
@@ -98,20 +107,25 @@ export function createR2Binding(input: {
       const response = await client.fetch(objectUrl(endpoint, input.bucket, key), {
         method: 'PUT',
         headers,
-        body
+        body,
+        signal: AbortSignal.timeout(30_000)
       })
       if (!response.ok) {
         throw new Error(`R2 put ${key} failed: ${response.status} ${(await response.text()).slice(0, 300)}`)
       }
+      await response.body?.cancel().catch(() => {})
     },
     async get(key): Promise<StorageObject | null> {
       const response = await client.fetch(objectUrl(endpoint, input.bucket, key), {
-        method: 'GET'
+        method: 'GET',
+        signal: AbortSignal.timeout(30_000)
       })
       if (response.status === 404) {
+        await response.body?.cancel().catch(() => {})
         return null
       }
       if (!response.ok) {
+        await response.body?.cancel().catch(() => {})
         throw new Error(`R2 get ${key} failed: ${response.status}`)
       }
       return {

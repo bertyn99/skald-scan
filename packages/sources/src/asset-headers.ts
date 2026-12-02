@@ -5,16 +5,23 @@ import {
   WEEBCENTRAL_PAGE_CDN_HOSTS
 } from './socks-hosts'
 
-const SCRAPER_CDN_HOST_FRAGMENTS = [
-  'mangahere',
-  'mangakakalot',
-  'manganato',
-  'chapmanganato',
-  'mangareader',
-  'asuracomic',
-  'asurascans',
-  'readdetectiveconan',
-  'mangapill'
+const SCRAPER_CDN_DOMAINS = [
+  'mangahere.cc',
+  'mangahere.com',
+  'mangahere.onl',
+  'fmcdn.mfcdn.net',
+  'zjcdn.mangahere.org',
+  'mangakakalot.com',
+  'manganato.com',
+  'chapmanganato.com',
+  'chapmanganato.to',
+  'mkklcdnv6temp.com',
+  'mkklcdnv6tempv2.com',
+  'mangareader.to',
+  'asuracomic.net',
+  'asurascans.com',
+  'readdetectiveconan.com',
+  'mangapill.com'
 ] as const
 
 /** ComicK HTML origin. Page CDNs on comicknew.pictures hotlink-check this Referer. */
@@ -27,7 +34,7 @@ export type AssetHeadersOptions = {
 
 function usesBrowserUserAgent(hostname: string): boolean {
   return hostnameUsesSocksProxy(hostname, DEFAULT_SOCKS_PROXY_HOSTS)
-    || SCRAPER_CDN_HOST_FRAGMENTS.some(fragment => hostname.includes(fragment))
+    || hostMatchesDomain(hostname, SCRAPER_CDN_DOMAINS)
 }
 
 /**
@@ -40,6 +47,9 @@ function weebCentralPageCdnReferer(url: URL): string {
     return 'https://weebcentral.com/'
   }
   const pageFile = parts[2]
+  if (!pageFile) {
+    return 'https://weebcentral.com/'
+  }
   const chapter = pageFile.replace(/-\d+\.\w+$/i, '')
   if (chapter && chapter !== pageFile) {
     return `${url.origin}/manga/${parts[1]}/${chapter}`
@@ -62,6 +72,16 @@ function shouldUseComickReferer(hostname: string, url: URL, sourceId?: string): 
   return sourceId === 'comick' || url.pathname.includes('/covers/')
 }
 
+function hostMatchesDomain(hostname: string, domains: readonly string[]): boolean {
+  const lower = hostname.toLowerCase().replace(/\.+$/, '')
+  return domains.some(domain => lower === domain || lower.endsWith(`.${domain}`))
+}
+
+const MANGAHERE_HOSTS = ['mangahere.cc', 'mangahere.com', 'mangahere.onl', 'fmcdn.mfcdn.net', 'zjcdn.mangahere.org'] as const
+const MANGAKAKALOT_HOSTS = ['mangakakalot.com', 'manganato.com', 'chapmanganato.com', 'chapmanganato.to', 'mkklcdnv6temp.com', 'mkklcdnv6tempv2.com'] as const
+const MANGAREADER_HOSTS = ['mangareader.to'] as const
+const MANGAPILL_HOSTS = ['mangapill.com', 'readdetectiveconan.com'] as const
+
 /** Origin Referer / UA headers for cover and Page image fetches. */
 export function assetHeaders(url: string, options?: AssetHeadersOptions): Record<string, string> {
   const headers: Record<string, string> = {
@@ -77,12 +97,12 @@ export function assetHeaders(url: string, options?: AssetHeadersOptions): Record
       headers['User-Agent'] = BROWSER_USER_AGENT
     }
 
-    if (host.includes('mangahere')) {
+    if (hostMatchesDomain(host, MANGAHERE_HOSTS)) {
       headers.Referer = 'https://www.mangahere.cc/'
       headers.Cookie = 'isAdult=1'
-    } else if (host.includes('mangakakalot') || host.includes('manganato') || host.includes('chapmanganato')) {
+    } else if (hostMatchesDomain(host, MANGAKAKALOT_HOSTS)) {
       headers.Referer = 'https://mangakakalot.com/'
-    } else if (host.includes('mangareader')) {
+    } else if (hostMatchesDomain(host, MANGAREADER_HOSTS)) {
       headers.Referer = 'https://mangareader.to/'
     } else if (shouldUseComickReferer(host, parsed, options?.sourceId)) {
       headers.Referer = COMICK_ASSET_REFERER
@@ -90,9 +110,7 @@ export function assetHeaders(url: string, options?: AssetHeadersOptions): Record
       headers.Referer = hostnameUsesSocksProxy(host, WEEBCENTRAL_PAGE_CDN_HOSTS)
         ? weebCentralPageCdnReferer(parsed)
         : 'https://weebcentral.com/'
-    } else if (host.includes('readdetectiveconan') || url.includes('/file/mangap/')) {
-      headers.Referer = 'https://mangapill.com/'
-    } else if (host.includes('mangapill')) {
+    } else if (hostMatchesDomain(host, MANGAPILL_HOSTS) || url.includes('/file/mangap/')) {
       headers.Referer = 'https://mangapill.com/'
     } else {
       headers.Referer = `${parsed.origin}/`

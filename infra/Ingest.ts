@@ -1,5 +1,5 @@
 import * as Alchemy from 'alchemy'
-import * as Cloudflare from 'alchemy/Cloudflare'
+import * as Cloudflare from '@alchemy.run/cloudflare'
 import * as Config from 'effect/Config'
 import * as Effect from 'effect/Effect'
 import { fileURLToPath } from 'node:url'
@@ -36,7 +36,7 @@ export const Ingest = Effect.gen(function* () {
       STORAGE: storage,
       CACHE: cache,
       SYNC_DOWNLOAD_QUEUE: syncDownloadQueue,
-      BETTER_AUTH_URL: Config.string('BETTER_AUTH_URL').pipe(
+      BETTER_AUTH_URL: Config.String('BETTER_AUTH_URL').pipe(
         Config.withDefault('http://localhost:3000')
       )
     }

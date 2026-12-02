@@ -1,3 +1,5 @@
+import { defineNitroPlugin } from 'nitropack/runtime'
+
 import { ensureJsquashInit } from '../utils/jsquash-init'
 
 export default defineNitroPlugin(() => {

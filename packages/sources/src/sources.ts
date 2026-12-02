@@ -387,6 +387,9 @@ class SourcesImpl implements Sources {
       translationDescriptions: input.descriptions.slice(1),
       sourceTitles: input.titles
     })
+    if (input.canonicalMatchKey?.trim()) {
+      local.matchKeys.add(input.canonicalMatchKey.trim())
+    }
 
     const displayTitle = input.titles[0] ?? null
     const searchQueries = expandSearchQueries(displayTitle, input.canonicalOriginalTitle ?? null)

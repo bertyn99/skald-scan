@@ -17,11 +17,11 @@
     "generate": "drizzle-kit generate"
   },
   "devDependencies": {
-    "drizzle-kit": "1.0.0-rc.5-ab785fc",
+    "drizzle-kit": "1.0.0-rc.6",
     "typescript": "^5.8.3",
     "vitest": "3.2.4"
   },
   "dependencies": {
-    "drizzle-orm": "1.0.0-rc.5-ab785fc"
+    "drizzle-orm": "1.0.0-rc.6"
   }
 }

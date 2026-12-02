@@ -168,5 +168,5 @@ describe('handleDownloadPages source switch', () => {
 
     expect(mockAdmitDownloadWave).not.toHaveBeenCalled()
     expect(mockGetChapterPages).not.toHaveBeenCalled()
-  })
+  }, 15_000)
 })

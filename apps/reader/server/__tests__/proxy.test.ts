@@ -20,12 +20,22 @@ vi.mock('h3', () => {
   }
 })
 
+// Mock nitropack/runtime so unit tests don't load Nitro virtual storage
+vi.mock('nitropack/runtime', () => ({
+  useRuntimeConfig: (...args: unknown[]) => (
+    globalThis as { useRuntimeConfig?: (...a: unknown[]) => unknown }
+  ).useRuntimeConfig?.(...args)
+}))
+
 // Mock useRuntimeConfig
 globalThis.useRuntimeConfig = vi.fn(() => ({
   public: {
     dashboardUrl: 'http://localhost:3000',
     readerUrl: 'http://localhost:3001'
   }
+}))
+vi.mock('nitropack/runtime', () => ({
+  useRuntimeConfig: () => (globalThis as { useRuntimeConfig: () => unknown }).useRuntimeConfig()
 }))
 
 // Mock fetch — must be set up before any test runs
@@ -267,25 +277,23 @@ describe('Reader Proxy — CORS', () => {
     )
   })
 
-  it('falls back to first allowed origin for unknown origin', async () => {
+  it('omits Access-Control-Allow-Origin for unknown origin', async () => {
     vi.mocked(h3.getHeader).mockReturnValueOnce('https://evil.example.com')
 
     await proxyHandler(makeEvent() as H3Event)
 
-    expect(h3.setResponseHeaders).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        'Access-Control-Allow-Origin': expect.stringMatching(/^http:\/\/localhost:300[01]$/)
-      })
-    )
+    const [, headers] = vi.mocked(h3.setResponseHeaders).mock.calls.at(-1)!
+    expect(headers).not.toHaveProperty('Access-Control-Allow-Origin')
+    expect(headers).toMatchObject({ Vary: 'Origin' })
   })
 
-  it('handles OPTIONS preflight by returning null', async () => {
+  it('handles OPTIONS preflight by returning 204 Response', async () => {
     vi.mocked(h3.getMethod).mockReturnValue('OPTIONS')
 
     const result = await proxyHandler(makeEvent() as H3Event)
 
-    expect(result).toBeNull()
+    expect(result).toBeInstanceOf(Response)
+    expect((result as Response).status).toBe(204)
     expect(globalThis.fetch).not.toHaveBeenCalled()
   })
 })

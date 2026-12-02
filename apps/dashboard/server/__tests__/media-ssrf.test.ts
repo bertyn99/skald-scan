@@ -31,7 +31,13 @@ describe('media SSRF allowlist', () => {
 
   it('rejects blocked page / localhost media URLs', () => {
     expect(isAllowedExternalMediaUrl('http://localhost/page.jpg')).toBe(false)
+    expect(isAllowedExternalMediaUrl('http://localhost./page.jpg')).toBe(false)
+    expect(isAllowedExternalMediaUrl('http://sub.localhost/page.jpg')).toBe(false)
     expect(isAllowedExternalMediaUrl('http://127.0.0.1/page.jpg')).toBe(false)
+    expect(isAllowedExternalMediaUrl('http://[fd00::1]/page.jpg')).toBe(false)
+    expect(isAllowedExternalMediaUrl('http://192.0.2.1/page.jpg')).toBe(false)
+    expect(isAllowedExternalMediaUrl('http://198.18.0.1/page.jpg')).toBe(false)
+    expect(isAllowedExternalMediaUrl('http://203.0.113.1/page.jpg')).toBe(false)
     expect(isAllowedExternalMediaUrl('https://cdn.example.com/page.jpg')).toBe(true)
   })
 })

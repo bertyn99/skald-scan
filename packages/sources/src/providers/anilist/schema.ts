@@ -76,6 +76,19 @@ export const AniListMediaSchema = object({
   meanScore: nullish(number()),
   startDate: nullish(AniListDateSchema),
   endDate: nullish(AniListDateSchema),
+  countryOfOrigin: nullish(string()),
+  isAdult: nullish(boolean()),
+  favourites: nullish(number()),
+  staff: nullish(object({
+    edges: optional(array(object({
+      role: nullish(string()),
+      node: nullish(object({
+        name: nullish(object({
+          full: nullish(string()),
+        })),
+      })),
+    })), []),
+  })),
 })
 
 export type AniListMedia = InferOutput<typeof AniListMediaSchema>

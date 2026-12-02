@@ -156,23 +156,37 @@ export async function assertSourceRequestAllowed(
   }
 }
 
+const MAX_QUEUE_DELAY_SECONDS = 43_200 // Cloudflare Queues 12-hour max delay
+
+function parseRetryAfterSeconds(header: string | null): number | null {
+  if (!header) return null
+  const asInt = Number.parseInt(header, 10)
+  if (Number.isFinite(asInt) && asInt > 0 && /^\s*\d+\s*$/.test(header)) {
+    return asInt
+  }
+  const asDate = Date.parse(header)
+  if (Number.isFinite(asDate)) {
+    const diffSeconds = Math.ceil((asDate - Date.now()) / 1000)
+    if (diffSeconds > 0) return diffSeconds
+  }
+  return null
+}
+
 export async function handleSourceRateLimitResponse(
   sourceId: string,
   store: SourceRateLimitStore | null,
   status: number,
   retryAfterHeader: string | null
 ): Promise<void> {
-  if (status !== 429 || !store) {
+  if (status !== 429) {
     return
   }
 
-  const parsedRetryAfter = retryAfterHeader
-    ? Number.parseInt(retryAfterHeader, 10)
-    : Number.NaN
-  const seconds = Number.isFinite(parsedRetryAfter) && parsedRetryAfter > 0
-    ? parsedRetryAfter
-    : 120
+  const parsedSeconds = parseRetryAfterSeconds(retryAfterHeader) ?? 120
+  const seconds = Math.min(Math.max(parsedSeconds, 1), MAX_QUEUE_DELAY_SECONDS)
 
-  await store.setCooldown(sourceId, seconds)
-  throw new QueueRetryAfterError(`Source ${sourceId} returned HTTP 429`, Math.max(seconds, 1))
+  if (store) {
+    await store.setCooldown(sourceId, seconds)
+  }
+  throw new QueueRetryAfterError(`Source ${sourceId} returned HTTP 429`, seconds)
 }

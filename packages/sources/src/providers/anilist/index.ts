@@ -118,9 +118,7 @@ function buildTranslations(media: AniListMedia): SourceMangaTranslations {
 }
 
 /** Pick the primary story author from AniList staff edges. */
-function pickAniListStoryAuthor(media: AniListMedia & {
-  staff?: { edges?: Array<{ role?: string | null, node?: { name?: { full?: string | null } | null } | null }> }
-}): string | null {
+function pickAniListStoryAuthor(media: AniListMedia): string | null {
   const edges = media.staff?.edges ?? []
   const story = edges.find(edge =>
     typeof edge.role === 'string' && /story|author/i.test(edge.role)
@@ -305,12 +303,7 @@ export class AniListSource implements MangaSource {
   }
 
   /** Convert a raw AniList media object into our SourceManga shape. */
-  private toSourceManga(media: AniListMedia & {
-    staff?: { edges?: Array<{ role?: string | null, node?: { name?: { full?: string | null } | null } | null }> }
-    countryOfOrigin?: string | null
-    isAdult?: boolean | null
-    favourites?: number | null
-  }): SourceManga {
+  private toSourceManga(media: AniListMedia): SourceManga {
     return {
       id: `${ANILIST_ID_PREFIX}${media.id}`,
       title: pickAniListTitle(media.title),

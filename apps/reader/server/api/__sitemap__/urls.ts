@@ -1,3 +1,4 @@
+import { useRuntimeConfig } from 'nitropack/runtime'
 import type { MangaListItem, MangaListResponse } from '@skald-scan/shared'
 
 const PAGE_SIZE = 100
